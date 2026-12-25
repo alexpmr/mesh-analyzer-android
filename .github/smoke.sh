@@ -4,8 +4,14 @@ set -eu
 app=com.pt2vhf.meshanalyzer
 mkdir -p smoke
 trap 'adb logcat -d > smoke/logcat.txt' EXIT
-adb root
-adb wait-for-device
+# Right after the boot, the emulator's connection may close while adb restarts as root.
+for _ in $(seq 10); do
+    adb root || true
+    adb wait-for-device
+    if [ "$(adb shell id -u)" = 0 ]; then break; fi
+    sleep 3
+done
+[ "$(adb shell id -u)" = 0 ]
 adb install app.apk
 for p in ACCESS_FINE_LOCATION ACCESS_COARSE_LOCATION BLUETOOTH_SCAN BLUETOOTH_CONNECT POST_NOTIFICATIONS; do
     adb shell pm grant $app android.permission.$p
@@ -33,7 +39,10 @@ X
     adb shell am start -W -n $app/.MainActivity
     sleep 2
     adb exec-out screencap -p > smoke/splash.png
-    sleep 25
+    # As in the Windows version, the opening screen stays until it is closed.
+    screen_has 'Powered by www.PT2VHF.com'
+    tap 'Fechar'
+    sleep 17
 }
 
 # Taps the centre of what is called $1, from its bounds="[x1,y1][x2,y2]".
