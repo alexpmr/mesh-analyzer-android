@@ -108,7 +108,7 @@ import kotlinx.coroutines.launch
 
 private const val CHECK_AGAIN_MS = 12 * 60 * 60_000L
 private const val CHECK_RETRY_MS = 60_000L
-private const val PRIVACY_URL = "https://www.pt2vhf.com/privacidade-meshmapper"
+private const val PRIVACY_URL = "https://www.pt2vhf.com/privacidade-meshanalyzer"
 
 private val colors = darkColorScheme(
     primary = Color(0xFF4ADE80),
