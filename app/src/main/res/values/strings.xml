@@ -196,6 +196,8 @@
 
     <string name="channel_name">Conectado ao rádio</string>
     <string name="version">Versão %1$s</string>
+    <string name="splash_banner">Powered by www.PT2VHF.com: APRS Client, SAT Tool, QSL Manager, SDR Tool, Mesh Analyzer, Prop Tool e Prog Tool</string>
+    <string name="splash_site">www.PT2VHF.com</string>
     <string name="trademark">Meshtastic® é marca registrada da Meshtastic LLC. Este app não é afiliado nem endossado pelo projeto Meshtastic.</string>
 
     <string name="status_in_use_alone">O rádio parece estar em uso pelo app oficial do Meshtastic. Desconecte-o lá para receber nós e mensagens aqui, ou ligue “Só cobertura” em Configurações. O app tenta conectar em alguns segundos.</string>

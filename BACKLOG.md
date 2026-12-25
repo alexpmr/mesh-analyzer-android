@@ -1,0 +1,14 @@
+# Backlog — PT2VHF Mesh Analyzer para Android
+
+Issue da v0.1: https://github.com/alexpmr/mesh-analyzer-android/issues/1
+
+## v0.1 — mapa, mensagens e mapeamento de cobertura
+
+No código: nós, enlaces, tráfego e mensagens; mapeamento do PT2VHF Mesh Mapper; envio com `client: "mesh-android"`; tela de abertura igual à da versão Windows.
+
+Pendente antes de publicar:
+- Testar com rádio real: Bluetooth e cabo, NodeDB, receber e enviar em canal e conversa direta, medições no mapa público.
+- Site: campo `client` no envio (PR 206 do PT2VHF-Site) publicado antes da primeira versão do app.
+- Site: produto do app no `update.php` e no `updates.json`. O app consulta `product=meshanalyzer`; os outros apps Android do site usam `aprs-android` e `sat-android`, então vale decidir o nome antes de criar.
+- Site: política de privacidade que cite o Mesh Analyzer.
+- Google Play: ficha do app, chave de upload e workflow do AAB (segredos cadastrados pelo dono do repositório).

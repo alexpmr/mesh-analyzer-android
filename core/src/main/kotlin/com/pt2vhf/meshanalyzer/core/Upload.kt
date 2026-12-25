@@ -17,6 +17,8 @@ private class Batch(
     val schema: Int,
     @SerialName("install_id") val installId: String,
     @SerialName("app_version") val appVersion: String,
+    /** Tells the site which app sent it, as the Mesh Mapper sends none: it keeps the version as android:0.1. */
+    val client: String,
     val samples: List<Item>,
 )
 
@@ -39,6 +41,7 @@ fun uploadBody(installId: String, appVersion: String, samples: List<Sample>): St
         schema = 1,
         installId = installId,
         appVersion = appVersion,
+        client = "mesh-android",
         samples = samples.map {
             Item(
                 t = it.timeMillis / 1000,

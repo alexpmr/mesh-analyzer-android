@@ -2,7 +2,7 @@
 
 Versão para celular do PT2VHF Mesh Analyzer, o programa para PC que acompanha redes Meshtastic®. O app se conecta por Bluetooth ou cabo USB a um rádio Meshtastic e mostra os nós da rede, os enlaces no mapa, o tráfego ao vivo e as mensagens, que também dá para enviar. Traz ainda tudo o que o PT2VHF Mesh Mapper faz: cada pacote ouvido por LoRa vira um ponto de cobertura no lugar onde o celular estava.
 
-Nós, posições, enlaces, tráfego e mensagens ficam só no celular. No primeiro uso, o app explica o que coleta e pede o aceite. Depois, a menos que você desligue o envio em Configurações, só as medições de cobertura vão para o mapa público em [pt2vhf.com/meshmapper](https://www.pt2vhf.com/meshmapper): local, hora, RSSI, SNR, preset, saltos, lugares onde nada foi ouvido e um código aleatório da instalação.
+Nós, posições, enlaces, tráfego e mensagens ficam só no celular. No primeiro uso, o app explica o que coleta e pede o aceite. Depois, a menos que você desligue o envio em Configurações, só as medições de cobertura vão para o mapa público em [pt2vhf.com/meshmapper](https://www.pt2vhf.com/meshmapper): local, hora, RSSI, SNR, preset, saltos, lugares onde nada foi ouvido e um código aleatório da instalação. O envio leva `"client":"mesh-android"`, e o site grava a versão do app como `android:0.1`, para separar estas medições das do Mesh Mapper no mesmo banco.
 
 ## Nós, enlaces, tráfego e mensagens
 
@@ -49,7 +49,7 @@ A engrenagem abre as Configurações. O botão de enquadrar mostra toda a área 
 
 ## Tela de abertura
 
-Aparece por 5 segundos quando o app abre, no estilo do PT2VHF SDR Tool. A conexão com o rádio e o mapa já começam por baixo dela. Voltar ao app com o rádio conectado não a mostra.
+Igual à da versão Windows: o banner do PT2VHF, que abre www.pt2vhf.com, o nome e a versão do app, com a data, e o botão Fechar. Não tem contador: fica até você fechar, pelo botão ou pelo Voltar. A conexão com o rádio e o mapa já começam por baixo dela. Voltar ao app com o rádio conectado não a mostra. O banner é o mesmo arquivo do Windows, conferido por SHA-256 nos testes.
 
 ## Rádios conhecidos
 

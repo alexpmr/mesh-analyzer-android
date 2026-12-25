@@ -175,7 +175,7 @@ class CoreTest {
         val unknown = heard.copy(preset = null, signal = Signal(-97, 5.25f, 0f, null))
         val place = """"t":1800000000,"lat":-15.79389,"lon":-47.88278,"acc":8.0"""
         assertEquals(
-            """{"schema":1,"install_id":"id","app_version":"0.1.0","samples":[""" +
+            """{"schema":1,"install_id":"id","app_version":"0.1.0","client":"mesh-android","samples":[""" +
                 """{$place,"rssi":-97,"snr":5.25,"preset":"LONG_FAST","hops":2},""" +
                 """{$place,"rssi":-97,"snr":5.25},""" +
                 """{$place,"preset":"LONG_FAST","silent":true}]}""",
