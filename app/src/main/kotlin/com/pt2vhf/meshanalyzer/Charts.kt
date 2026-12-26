@@ -176,7 +176,7 @@ private fun RepeaterRow(health: RepeaterHealth, onClick: () -> Unit) = androidx.
                 stringResource(R.string.repeater_hours, health.hours, health.listened),
                 health.node.battery?.let { stringResource(R.string.repeater_battery, context.batteryText(it)) },
                 stringResource(R.string.repeater_routes, health.routes),
-                health.node.heardAt?.let { stringResource(R.string.repeater_heard, context.ago(it).replaceFirstChar(Char::lowercase)) },
+                health.node.heardAt?.let { stringResource(R.string.repeater_heard, context.ago(it).toString().replaceFirstChar { first -> first.lowercase() }) },
             ).joinToString(" · "),
             style = MaterialTheme.typography.bodySmall,
         )
