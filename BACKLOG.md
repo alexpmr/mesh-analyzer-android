@@ -69,10 +69,10 @@ Só registrados, a pedido do mantenedor em 26/12/2026; não implementar até o p
     - `◷` areia `#efd1a2`: enviando (`SENDING`).
     - `✓` verde `#34c759`: o rádio do usuário aceitou (`SENT`). Ainda não prova que alguém ouviu.
     - `✓✓` verde: algum nó repetiu a mensagem (`REPEATED`) ou, em conversa particular, o destinatário confirmou (`DELIVERED`). Não quer dizer lida.
-    - `!` rosado `#f8afaf`: falhou ou ninguém confirmou (`FAILED`, `UNCONFIRMED`), com Reenviar ao tocar. O mantenedor não citou este caso.
-    - Hora: no PC, mensagem de hoje mostra "agora", "há 5 minutos" ou "há 2 horas", e as outras, data e hora completas. Sugestão: ao tocar, mostrar sempre a data e a hora completas e o estado por extenso, também para leitores de tela.
+    - `!` rosado `#f8afaf`: falhou ou ninguém confirmou (`FAILED`, `UNCONFIRMED`), com Reenviar no toque longo. O mantenedor não citou este caso.
+    - Hora: no PC, mensagem de hoje mostra "agora", "há 5 minutos" ou "há 2 horas", e as outras, data e hora completas. Sugestão: pôr a data e a hora completas e o estado por extenso nos Detalhes da entrega, e também para leitores de tela.
   - Responder com citação, em bloco no balão. O PC manda a citação no próprio texto (`↪ Autor: trecho`, e a resposta na linha de baixo): usar o mesmo formato, para os dois se entenderem.
-  - Ao tocar no balão: Responder, Reenviar (só as que falharam, avisando que pode duplicar) e Detalhes da entrega (saltos, último retransmissor, SNR, RSSI e Ver rota).
+  - **Com toque longo** na mensagem ("long press em uma mensagem, permitir responder, reenviar e ver os detalhes da entrega", mantenedor em 26/12/2026; no PC é um clique): Responder, Reenviar (só as que falharam, avisando que pode duplicar) e Detalhes da entrega (saltos, último retransmissor, SNR, RSSI e Ver rota). Hoje o toque longo seleciona o texto para copiar: pôr "Copiar" no mesmo menu (sugestão).
   - Busca no histórico, com período (7 dias, 30 dias, 1 ano, tudo) e ida até a mensagem.
   - Ao escrever: seletor de emojis, atalhos como `:)` virando emoji, e sugestão de nomes ao digitar `@`.
   - Botão "↓ Novas mensagens" ao ler o histórico, em vez de pular para o fim.
