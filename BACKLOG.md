@@ -118,7 +118,7 @@ Só registrados, a pedido do mantenedor em 26/12/2026; não implementar até o p
   - Leitura: vale para conversas particulares. No canal não há um destinatário para confirmar.
   - Guardar quando o rádio recusar, quando ninguém confirmar ou quando a mensagem foi repetida mas o destinatário não confirmou em 3 minutos (hoje fica em `REPEATED` para sempre).
   - Enviar quando chegar pelo rádio um pacote novo do destinatário, alguns segundos depois. O que o rádio entrega ao conectar, já antigo, não conta. O app precisa estar conectado.
-  - Estado próprio "aguardando o nó", diferente do `!`, e no toque longo: enviar agora ou cancelar (sugestão).
-  - Limites (sugestão): valer por 24 horas, no máximo 5 tentativas, uma mensagem por vez e na ordem em que foram escritas, parando com o canal ocupado. Depois, vira falha, com Reenviar.
+  - **Decidido pelo mantenedor em 26/12/2026:** estado próprio "aguardando o nó", opção de cancelar e validade de 24 horas. No toque longo, também "enviar agora" (sugestão).
+  - Outros limites (sugestão): no máximo 5 tentativas, uma mensagem por vez e na ordem em que foram escritas, parando com o canal ocupado. Vencido o prazo ou as tentativas, vira falha, com Reenviar.
   - Duplicata: se só a confirmação se perdeu, a mensagem já chegou. Tentar de novo com o mesmo número de pacote, que o nó de destino pode reconhecer como repetido; conferir no firmware e com rádio real, porque ele só lembra dos pacotes por um tempo. Uma confirmação atrasada cancela o reenvio.
   - Ligado por padrão, com opção de desligar (sugestão).
