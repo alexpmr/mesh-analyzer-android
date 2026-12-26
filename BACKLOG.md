@@ -47,6 +47,13 @@ Só registrados, a pedido do mantenedor em 26/12/2026; não implementar até o p
   - Hoje, na lista de rádios, o app já mostra "Em uso por outro app deste celular" quando o rádio está conectado por Bluetooth. No cabo USB não há esse aviso.
   - Forma escolhida pelo mantenedor em 26/12/2026 ("de acordo"): ao entrar, se o rádio estiver em uso, avisar e oferecer um botão que abre a tela do Meshtastic nas configurações do Android, onde o usuário toca em "Forçar parada"; na volta, conectar sozinho.
   - Cuidado: o Android não diz qual app está usando o rádio, então o aviso deve dizer que "pode ser" o Meshtastic, e só oferecer o botão se ele estiver instalado.
+- **Cobertura como mapa de calor** ("mapa de cobertura, transformar em um mapa de calor ao invés de vários círculos. mesmo que transborde um pouco").
+  - Interpretação: "transborde" é a mancha de calor poder passar um pouco da área realmente medida.
+  - Hoje a cobertura deste celular (quadrados de uns 55 m) e a de todos (áreas de uns 110 m) são desenhadas com um círculo por ponto, na cor da qualidade do sinal (`CoverageMap.kt`).
+  - Sugestão: manchas contínuas nas duas, mantendo as cores de forte, médio e fraco.
+  - Cuidado: o mapa de calor pronto do MapLibre pinta pela quantidade de pontos, então muitos pontos fracos juntos pareceriam sinal forte. A cor deve vir da qualidade do sinal, não da quantidade de medições.
+  - Cuidado: os lugares sem sinal não podem ser somados ao calor nem encobertos pela mancha dos vizinhos. O transbordo deve ser pequeno e só no desenho: os dados e o que é enviado ao servidor não mudam.
+  - Manter por cima a marca dos lugares onde este rádio também foi ouvido.
 
 ## 0.1.2
 
