@@ -78,6 +78,7 @@ private enum class Page(@param:StringRes val label: Int, @param:StringRes val ab
     MESSAGES(R.string.messages, R.string.page_messages_about),
     NOTICES(R.string.page_notices, R.string.page_notices_about),
     KEPT(R.string.page_kept, R.string.page_kept_about),
+    BACKUP(R.string.page_backup, R.string.page_backup_about),
     SYSTEM(R.string.page_system, R.string.page_system_about),
 }
 
@@ -125,6 +126,7 @@ fun SettingsScreen(app: AnalyzerApp, camera: MapCamera, radios: RadioChoices, se
                             Page.MESSAGES -> MessagesPage(app)
                             Page.NOTICES -> NoticesPage(app)
                             Page.KEPT -> KeptPage(app)
+                            Page.BACKUP -> BackupPage(app)
                             Page.SYSTEM -> SystemPage(app, latest)
                         }
                     }

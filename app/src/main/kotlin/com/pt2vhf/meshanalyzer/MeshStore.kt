@@ -117,7 +117,7 @@ data class SeenLink(val link: Link, val seenAt: Long, val times: Int)
  * The network as the radio hears it: nodes, links, packets and messages. All of it stays on this phone. Calls block; keep
  * them off the main thread.
  */
-class MeshStore(private val context: Context, @Volatile var keptPackets: Int = 100_000) : SQLiteOpenHelper(context, "mesh.db", null, 3) {
+class MeshStore(private val context: Context, @Volatile var keptPackets: Int = 100_000, name: String = "mesh.db") : SQLiteOpenHelper(context, name, null, VERSION) {
     /** Whether messages that do not arrive are sent again. */
     @Volatile
     var keepsUndelivered = true
@@ -155,7 +155,7 @@ class MeshStore(private val context: Context, @Volatile var keptPackets: Int = 1
         )
         db.execSQL("CREATE INDEX message_talk ON message(radio, peer, channel, id)")
         db.execSQL("CREATE TABLE channel (radio INTEGER NOT NULL, idx INTEGER NOT NULL, name TEXT NOT NULL, PRIMARY KEY (radio, idx)) WITHOUT ROWID")
-        onUpgrade(db, 1, 3)
+        onUpgrade(db, 1, VERSION)
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
@@ -614,8 +614,9 @@ class MeshStore(private val context: Context, @Volatile var keptPackets: Int = 1
         return result
     }
 
-    private companion object {
-        const val MESSAGE = "id, time, channel, peer, sender, text, reaction, delivery, packet_id, receipt, tries, due"
+    companion object {
+        const val VERSION = 3
+        private const val MESSAGE = "id, time, channel, peer, sender, text, reaction, delivery, packet_id, receipt, tries, due"
     }
 }
 

@@ -598,4 +598,22 @@
     <string name="danger_bluetooth">Esta mudança pode desligar o Bluetooth do rádio ou pedir outro pareamento. Se isso acontecer, só será possível conectar pelo cabo.</string>
     <string name="danger_cable">Esta mudança pode impedir a conexão pelo cabo USB.</string>
     <string name="danger_keys">O modo de radioamador licenciado tira a criptografia dos canais, e o rádio deixa de falar com canais criptografados.</string>
+
+    <string name="page_backup">Cópia de segurança</string>
+    <string name="page_backup_about">Guardar tudo em um arquivo e trazer de volta</string>
+    <string name="backup_text">Guarda em um arquivo as conversas, os nós, os apelidos, os favoritos, a cobertura e as configurações do app.</string>
+    <string name="backup_warning">O arquivo tem suas mensagens e os lugares por onde você passou, sem senha. Guarde-o onde só você tenha acesso.</string>
+    <string name="backup_save">Salvar uma cópia</string>
+    <string name="backup_done">Cópia salva</string>
+    <string name="backup_failed">Não foi possível salvar a cópia</string>
+    <string name="backup_busy">Um momento…</string>
+    <string name="restore_text">Restaurar troca tudo o que está no app pelo que está na cópia. O envio ao mapa público, os sinais de teste, as perguntas automáticas e a resposta a “teste” não são ligados pela cópia. Os mapas baixados não entram nela.</string>
+    <string name="restore_open">Restaurar uma cópia</string>
+    <string name="restore_ask">Trocar tudo pela cópia?</string>
+    <string name="restore_facts">Cópia de %1$s, feita na versão %2$s, com %3$d mensagens e %4$d medições. O que está no app agora será apagado, e o app vai reabrir.</string>
+    <string name="restore_replace">Apagar e restaurar</string>
+    <string name="restore_not_a_copy">Este arquivo não é uma cópia do Mesh Analyzer para Android.</string>
+    <string name="restore_newer">Esta cópia foi feita por uma versão mais nova do app. Atualize o app e tente de novo.</string>
+    <string name="restore_damaged">A cópia está danificada. Nada mudou no app.</string>
+    <string name="restore_failed">Não foi possível ler a cópia. Nada mudou no app.</string>
 </resources>

@@ -58,8 +58,8 @@ private fun SharedPreferences.look(key: String, usual: LineLook) =
         LineLook(color.toIntOrNull() ?: return@Choice null, width.toIntOrNull() ?: return@Choice null, LineKind.entries.find { it.name == kind } ?: return@Choice null)
     }
 
-class Settings(context: Context) {
-    private val prefs = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
+class Settings(context: Context, name: String = "settings") {
+    private val prefs = context.getSharedPreferences(name, Context.MODE_PRIVATE)
 
     private val _radio = MutableStateFlow(prefs.getString("radio", null)?.let { Radio(it, prefs.getString("radio_name", null)) })
     val radio: StateFlow<Radio?> = _radio.asStateFlow()

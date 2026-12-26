@@ -22,6 +22,7 @@ open class AnalyzerApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        finishRestore()
         startMap()
     }
 

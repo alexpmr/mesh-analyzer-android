@@ -21,7 +21,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 /** Every reading, and which ones still have to reach the site. Calls block; keep them off the main thread. */
-class SampleStore(context: Context) : SQLiteOpenHelper(context, "samples.db", null, 4) {
+class SampleStore(context: Context, name: String = "samples.db") : SQLiteOpenHelper(context, name, null, VERSION) {
     private val _version = MutableStateFlow(0)
 
     /** Changes whenever the stored readings or the queue do. */
@@ -187,8 +187,9 @@ class SampleStore(context: Context) : SQLiteOpenHelper(context, "samples.db", nu
 
     private fun changed() = synchronized(_version) { _version.value++ }
 
-    private companion object {
-        const val COLUMNS = "id, time, lat, lon, acc, rssi, snr, margin, hops, preset, heard_back"
+    companion object {
+        const val VERSION = 4
+        private const val COLUMNS = "id, time, lat, lon, acc, rssi, snr, margin, hops, preset, heard_back"
     }
 }
 
