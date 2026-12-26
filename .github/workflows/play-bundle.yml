@@ -34,19 +34,22 @@ jobs:
           done
           printenv ANDROID_KEYSTORE_BASE64 | base64 -d > "$RUNNER_TEMP/upload.jks"
           echo "SIGNING_STORE_FILE=$RUNNER_TEMP/upload.jks" >> "$GITHUB_ENV"
-      - run: ./gradlew :core:test :app:testDebugUnitTest :app:${{ inputs.apk && 'assemble' || 'bundle' }}Release
-      - name: Keep the APK in a draft release
+      - run: ./gradlew :core:test :app:testDebugUnitTest :app:${{ inputs.apk && 'assembleRelease -PsplitApks' || 'bundleRelease' }}
+      - name: Keep the APKs in a draft release
         if: inputs.apk
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           version=$(sed -n 's/.*versionName = "\(.*\)".*/\1/p' app/build.gradle.kts)
           code=$(sed -n 's/.*versionCode = \([0-9]*\).*/\1/p' app/build.gradle.kts)
-          file="mesh-analyzer-$version-$code.apk"
-          cp app/build/outputs/apk/release/app-release.apk "$file"
-          "$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner" verify --verbose --print-certs "$file"
-          sha256sum "$file" > "$file.sha256"
-          gh release create "apk-$GITHUB_RUN_NUMBER" "$file" "$file.sha256" --draft --target "$GITHUB_SHA" \
+          # Quase todo celular é arm64-v8a; armeabi-v7a fica para os antigos.
+          for abi in arm64-v8a armeabi-v7a; do
+            file="mesh-analyzer-$version-$code-$abi.apk"
+            cp "app/build/outputs/apk/release/app-$abi-release.apk" "$file"
+            "$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner" verify --verbose --print-certs "$file"
+            sha256sum "$file" > "$file.sha256"
+          done
+          gh release create "apk-$GITHUB_RUN_NUMBER" mesh-analyzer-*.apk mesh-analyzer-*.sha256 --draft --target "$GITHUB_SHA" \
             --title "APK de teste $version ($code)" --notes "Gerado pela execução $GITHUB_RUN_ID."
       - name: Check the signature
         if: ${{ !inputs.apk }}
