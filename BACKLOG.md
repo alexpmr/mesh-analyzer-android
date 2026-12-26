@@ -35,6 +35,12 @@ Só registrados, a pedido do mantenedor em 26/12/2026; não implementar até o p
   - Sugestão para o que mudaria: tentar de novo também por tempo, com intervalos crescentes, mesmo sem ouvir o destinatário; insistir no canal quando o rádio recusar ou estiver ocupado; esperar o canal livre; e mostrar "tentando de novo" em vez de falha enquanto houver tentativas.
   - Cuidados: cada envio sai com número novo, então insistir quando só a confirmação se perdeu duplica a mensagem; no canal, onde ninguém confirma, o risco é maior, e por isso a sugestão é repetir só o que o rádio não chegou a transmitir. Manter um teto de envios e parar com o canal ocupado, para não encher a rede.
   - A definir: quantas tentativas, por quanto tempo e se vale para canais.
+- **Área para configurar o dispositivo** ("uma área para configurar o dispositivo. Irá baixar todas as configurações e ao salvar, irá salvar tudo no lora").
+  - Interpretação: "salvar tudo no lora" é gravar no rádio LoRa conectado ao app, por USB ou Bluetooth. Configurar outros nós à distância, pela rede, fica fora.
+  - Sugestão: ao abrir, ler do rádio todas as configurações (nome, LoRa, dispositivo, posição, energia, rede, tela, Bluetooth, canais e módulos) e mostrar por grupo; editar tudo e gravar de uma vez com um só "Salvar", mostrando antes o que mudou.
+  - Referência na versão PC: `device_config.py` (campos, limites e recusa se a configuração mudou desde a leitura) e `radio_backup.py` (gravação em transação e cópia de segurança).
+  - Cuidados: o rádio pode reiniciar ao gravar, então reconectar, ler de novo e só então dizer que salvou; se falhar no meio, dizer o que foi e o que não foi gravado; confirmar antes de mudar região, canais ou Bluetooth, que podem tirar o rádio da rede ou cortar a conexão; não mostrar senhas nem chaves.
+  - A conferir antes de implementar: o que a biblioteca do Meshtastic usada no app permite ler e gravar.
 
 ## 0.1.2
 
