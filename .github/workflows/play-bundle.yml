@@ -3,7 +3,7 @@ name: Pacote do Google Play
 on:
   workflow_dispatch:
 permissions:
-  contents: read
+  contents: write # para guardar o AAB num rascunho de release
 
 jobs:
   bundle:
@@ -31,11 +31,18 @@ jobs:
       - run: ./gradlew :core:test :app:testDebugUnitTest :app:bundleRelease
       - name: Check the signature
         run: jarsigner -verify app/build/outputs/bundle/release/app-release.aab | grep 'jar verified'
-      - uses: actions/upload-artifact@v4
-        with:
-          name: play-bundle
-          path: app/build/outputs/bundle/release/app-release.aab
-          if-no-files-found: error
+      # Um rascunho só aparece para quem escreve no repositório. Daqui o AAB vai para a pasta do Alex, já descompactado.
+      - name: Keep the bundle in a draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(sed -n 's/.*versionName = "\(.*\)".*/\1/p' app/build.gradle.kts)
+          code=$(sed -n 's/.*versionCode = \([0-9]*\).*/\1/p' app/build.gradle.kts)
+          file="mesh-analyzer-$version-$code.aab"
+          cp app/build/outputs/bundle/release/app-release.aab "$file"
+          sha256sum "$file" > "$file.sha256"
+          gh release create "play-$GITHUB_RUN_NUMBER" "$file" "$file.sha256" --draft --target "$GITHUB_SHA" \
+            --title "Pacote do Google Play $version ($code)" --notes "Gerado pela execução $GITHUB_RUN_ID."
       - name: Remove the upload key
         if: always()
         run: rm -f "$RUNNER_TEMP/upload.jks"
