@@ -41,6 +41,12 @@ Só registrados, a pedido do mantenedor em 26/12/2026; não implementar até o p
   - Referência na versão PC: `device_config.py` (campos, limites e recusa se a configuração mudou desde a leitura) e `radio_backup.py` (gravação em transação e cópia de segurança).
   - Cuidados: o rádio pode reiniciar ao gravar, então reconectar, ler de novo e só então dizer que salvou; se falhar no meio, dizer o que foi e o que não foi gravado; confirmar antes de mudar região, canais ou Bluetooth, que podem tirar o rádio da rede ou cortar a conexão; não mostrar senhas nem chaves.
   - A conferir antes de implementar: o que a biblioteca do Meshtastic usada no app permite ler e gravar.
+- **Ao entrar, fechar o app Meshtastic se estiver aberto** ("ao entrar, fechar o app meshtastic se estiver aberto").
+  - Interpretação: o objetivo é liberar o rádio, que o app Meshtastic pode estar ocupando.
+  - Limite do Android: um app comum não consegue encerrar outro. Desde o Android 14, `killBackgroundProcesses` só vale para o próprio app, e o Google pede para não tentar isso nem em versões antigas ([documentação](https://developer.android.com/about/versions/14/behavior-changes-all#kill-own-background-processes)).
+  - Hoje, na lista de rádios, o app já mostra "Em uso por outro app deste celular" quando o rádio está conectado por Bluetooth. No cabo USB não há esse aviso.
+  - Alternativa: ao entrar, se o rádio estiver em uso, avisar e oferecer um botão que abre a tela do Meshtastic nas configurações do Android, onde o usuário toca em "Forçar parada"; na volta, conectar sozinho.
+  - Cuidado: o Android não diz qual app está usando o rádio, então o aviso deve dizer que "pode ser" o Meshtastic, e só oferecer o botão se ele estiver instalado.
 
 ## 0.1.2
 
