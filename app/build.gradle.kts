@@ -19,8 +19,8 @@ android {
         applicationId = "com.pt2vhf.meshanalyzer"
         minSdk = 26
         targetSdk = 37
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 2
+        versionName = "0.1.1"
         // The day this version was built, shown next to its number.
         val builtOn = LocalDate.now(ZoneId.of("America/Sao_Paulo")).format(DateTimeFormatter.ofPattern("dd/MM/yyyy"))
         buildConfigField("String", "BUILT_ON", "\"$builtOn\"")
@@ -57,6 +57,9 @@ android {
             }
         }
         packaging { jniLibs { useLegacyPackaging = true } }
+    } else {
+        // Without 32-bit x86, which phones no longer use. The splits above take their own list and refuse this one.
+        defaultConfig { ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") } }
     }
     testOptions { unitTests.isIncludeAndroidResources = true }
     compileOptions {
