@@ -24,7 +24,7 @@ Só registrados, a pedido do mantenedor em 26/12/2026; não implementar até o p
   - Desenho pela função (role) que o nó informa: um para cada uma das 13 (rádio portátil = Client, casa com antena = Client Base, torre = Router etc.) e losango com "?" quando não é informada.
   - Círculo `#142533` com traço `#f0f5f8` e anel de 2,5: verde `#2ecc71` se ouvido nas últimas 2 horas, laranja `#e9a94d` se não.
   - Nome acima do marcador, em etiqueta escura.
-  - Esmaecido (40%): no PC, nó que não respondeu a 2 ou mais checagens de presença nem transmitiu desde a última. O Android não faz essas checagens: definir o critério ao implementar.
+  - Esmaecido (40%): no PC, nó que não respondeu a 2 ou mais checagens de presença nem transmitiu desde a última. Depende das checagens da coluna Presença, abaixo.
   - Hoje o Android usa a cor para outra coisa (laranja: seu rádio; azul: por rádio; roxo: MQTT). Definir como mostrar o próprio rádio e o MQTT, e atualizar o texto de "Ver no mapa".
 - **Mapa: deixar só o mapa** ("tirar a parte inferior que mostra o texto sobre a cobertura. Deixar só o mapa mesmo"). O painel de baixo também tem Parar/Iniciar, Escolher rádio, o aviso do estado da conexão e o "Mais" (Meu sinal, Minhas estatísticas, Histórico, trocar rádio, versão e marca registrada): ao tirá-lo, achar outro lugar para eles.
 - **Configurações: escolher o que ver no mapa** ("inclua uma opção de seleção do que se quer ver, dentro de configuração. Use as mesmas opções da versão pc"). Referência: menu **Ver** do PC (`mapVisibilityPanel` em `mesh_analyzer/ui.html`, v0.7.8).
@@ -38,7 +38,12 @@ Só registrados, a pedido do mantenedor em 26/12/2026; não implementar até o p
 - **Aba Nós em tabela, como no PC** ("mostre dessa forma como na versão PC"; a imagem de exemplo é a tabela de nós do PC). Referência: `nodeCols` em `mesh_analyzer/ui.html`.
   - Colunas da imagem: apelido, nome longo, nome curto, chave, função (role), hardware, saltos, bateria, tensão, distância, SNR, última interação, última posição, presença e ID. No topo, busca, total de nós e o ponto de onde saem as distâncias.
   - Escolher em Configurações quais colunas aparecem, e ordenar por qualquer uma tocando no título ("todas as colunas podem permitir organizar por elas"). Como no PC, guardar a escolha e a ordem.
-  - O app ainda não guarda: apelido, chave, hora da última posição e presença. A distância dá para calcular: do rádio ou, sem posição dele, do celular (sugestão). A presença depende das checagens automáticas do PC, que transmitem; sem elas a coluna ficaria vazia. Decidir se entra.
+  - O app ainda não guarda: apelido, chave, hora da última posição e presença. A distância dá para calcular: do rádio ou, sem posição dele, do celular (sugestão). A presença depende do item seguinte.
   - Sugestão para a tela estreita: rolagem lateral, com o nome fixo à esquerda e poucas colunas ligadas de fábrica.
+- **Coluna Presença, com checagens automáticas** ("pode incluir", mantenedor em 26/12/2026). As checagens **fazem o rádio transmitir sozinho**. Como o PC faz (`mesh_analyzer/automations.py`, v0.7.8), ligado de fábrica e com opção de desligar:
+  - Checa nós ouvidos por rádio e calados há mais de 2 horas e até 72 horas. Pula Client Mute, Tracker, TAK Tracker e Sensor, que não respondem ou dormem.
+  - Até 24 consultas automáticas por hora, metade para presença, com pelo menos 60 segundos entre elas; para com o canal acima de 25% ou a transmissão do próprio rádio acima de 7%.
+  - Sem resposta, tenta de novo em 30 minutos, 1 h, 2 h, até 24 h. A coluna mostra "respondeu há…" ou "sem resposta (n)", e dois ou mais silêncios esmaecem o nó no mapa.
+  - Sugestão para o Android: vir desligado, com aviso ao ligar, como o modo ativo, e transmitir só com o app conectado ao rádio.
 - **Aba Nós: só online ou todos** ("uma opção na aba nós para mostrar só os nós online ou tudo"). Decidido pelo mantenedor em 26/12/2026: online é o nó ouvido nas últimas 2 horas, o mesmo critério do anel verde do mapa.
 - **Pedir os dados do nó (node info)** ("ao clicar um nó, permita fazer as perguntas de node info, posição, bateria, etc."). Rota, telemetria (bateria, tensão, uso do canal) e posição já estão no código, nos detalhes do nó, abertos pela aba Nós ou pelo mapa. Dos quatro pedidos do PC (`remote_queries.py`), falta só o node info: nome, hardware, função e chave. O pedido leva os dados do próprio rádio; conferir com rádio real se um pedido vazio, como o do PC, não apaga o nome dele no outro nó.
