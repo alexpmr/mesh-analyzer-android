@@ -31,7 +31,8 @@ work = { module = "androidx.work:work-runtime", version.ref = "work" }
 androidx-annotation = { module = "androidx.annotation:annotation", version = "1.10.0" }
 androidx-core = { module = "androidx.core:core-ktx", version.ref = "core" }
 test-core = { module = "androidx.test:core", version = "1.7.0" }
-maplibre = { module = "org.maplibre.gl:android-sdk", version.ref = "maplibre" }
+# OpenGL: smaller than the default Vulkan one, which also keeps phones without Vulkan from installing the app.
+maplibre = { module = "org.maplibre.gl:android-sdk-opengl", version.ref = "maplibre" }
 work-testing = { module = "androidx.work:work-testing", version.ref = "work" }
 robolectric = { module = "org.robolectric:robolectric", version.ref = "robolectric" }
 junit = { module = "junit:junit", version.ref = "junit" }
