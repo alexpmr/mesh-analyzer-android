@@ -62,3 +62,17 @@ Só registrados, a pedido do mantenedor em 26/12/2026; não implementar até o p
   - Política (`privacidade-meshanalyzer.html` no pt2vhf-site): a seção "Modo ativo, opcional" diz que vem desligado e tem aviso próprio; mudar antes de publicar a versão. Conferir também o README e os textos do app.
   - Segurança de dados do Play: ligar o modo por padrão não acrescenta tipo de dado, pois a localização precisa já é enviada. Conferir as respostas quando o formulário for preenchido; elas mudam se o servidor passar a receber mais dados.
   - Soma-se às checagens automáticas dos nós: decidir um teto comum de transmissões.
+- **Aba Mensagens com o layout do PC** ("use o mesmo layout da versão pc"). Referência: `viewMessages`, `renderChat` e `messageBubbleHtml` em `mesh_analyzer/ui.html`, v0.7.8. O que o PC tem e o Android não:
+  - Lista: canal principal sempre em primeiro e favoritos (★) logo abaixo, depois as conversas pela mais recente e os demais nós conhecidos, mesmo sem conversa; campo para pesquisar nó.
+  - Balões no canal: avatar com as iniciais, remetente em cima com cor própria, nome curto e ID; mensagens seguidas da mesma pessoa agrupadas.
+  - Estado do envio em símbolos (◷ enviando, ✓ aceita pelo rádio, ✓✓ propagada ou entregue, ! falha); no Android é texto. ✓✓ não quer dizer lida.
+  - Responder com citação, em bloco no balão. O PC manda a citação no próprio texto (`↪ Autor: trecho`, e a resposta na linha de baixo): usar o mesmo formato, para os dois se entenderem.
+  - Ao tocar no balão: Responder, Reenviar (só as que falharam, avisando que pode duplicar) e Detalhes da entrega (saltos, último retransmissor, SNR, RSSI e Ver rota).
+  - Busca no histórico, com período (7 dias, 30 dias, 1 ano, tudo) e ida até a mensagem.
+  - Ao escrever: seletor de emojis, atalhos como `:)` virando emoji, e sugestão de nomes ao digitar `@`.
+  - Botão "↓ Novas mensagens" ao ler o histórico, em vez de pular para o fim.
+  - Já existe no Android: prévia da última mensagem, não lidas, contador até 220 bytes.
+  - Celular: no PC, lista e conversa ficam lado a lado. Sugestão: manter uma tela para cada, como hoje, e lado a lado só em tablet ou com o celular deitado.
+  - Depende de favoritos e apelidos, que o app ainda não tem.
+  - Fora do layout do PC, só sugestão: reagir com emoji. O app já mostra as reações que chegam.
+  - Fora deste item, por enquanto: "Canais…" (editar os canais do rádio) e as mensagens agendadas e respostas automáticas do PC.
