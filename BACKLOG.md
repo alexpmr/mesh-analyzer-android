@@ -78,6 +78,10 @@ Só registrados, a pedido do mantenedor em 26/12/2026; não implementar até o p
   - Botão "↓ Novas mensagens" ao ler o histórico, em vez de pular para o fim.
   - Já existe no Android: prévia da última mensagem, não lidas, contador até 220 bytes.
   - Celular: no PC, lista e conversa ficam lado a lado. Sugestão: manter uma tela para cada, como hoje, e lado a lado só em tablet ou com o celular deitado.
-  - Depende de favoritos e apelidos, que o app ainda não tem.
+  - Depende de favoritar nós (item abaixo) e de apelidos, que o app ainda não tem.
   - Fora do layout do PC, só sugestão: reagir com emoji. O app já mostra as reações que chegam.
   - Fora deste item, por enquanto: "Canais…" (editar os canais do rádio) e as mensagens agendadas e respostas automáticas do PC.
+- **Favoritar nós** ("nos nós, permitir favoritar. Na aba mensagens, nós favoritos ficam em primeiro lugar").
+  - Estrela para marcar e desmarcar, nos detalhes do nó e na lista da aba Nós. Na tabela, a estrela é também uma coluna que ordena (sugestão).
+  - Na aba Mensagens, leitura: primeiros entre os nós, logo abaixo do canal principal, como no PC; entre eles, a conversa mais recente em cima.
+  - No PC, a lista de favoritos é a mesma do rádio, nos dois sentidos (`setFavorite`/`removeFavorite`): favoritar com o rádio conectado também marca nele, e sem rádio fica pendente até conectar. Sugestão: fazer igual, enviando cada mudança uma vez por conexão. É comando local, sem transmissão. Conferir com rádio real.
