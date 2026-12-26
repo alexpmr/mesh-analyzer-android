@@ -47,3 +47,9 @@ Só registrados, a pedido do mantenedor em 26/12/2026; não implementar até o p
   - Sugestão para o Android: vir desligado, com aviso ao ligar, como o modo ativo, e transmitir só com o app conectado ao rádio.
 - **Aba Nós: só online ou todos** ("uma opção na aba nós para mostrar só os nós online ou tudo"). Decidido pelo mantenedor em 26/12/2026: online é o nó ouvido nas últimas 2 horas, o mesmo critério do anel verde do mapa.
 - **Pedir os dados do nó (node info)** ("ao clicar um nó, permita fazer as perguntas de node info, posição, bateria, etc."). Rota, telemetria (bateria, tensão, uso do canal) e posição já estão no código, nos detalhes do nó, abertos pela aba Nós ou pelo mapa. Dos quatro pedidos do PC (`remote_queries.py`), falta só o node info: nome, hardware, função e chave. O pedido leva os dados do próprio rádio; conferir com rádio real se um pedido vazio, como o do PC, não apaga o nome dele no outro nó.
+- **Configurações: completar os nós sozinho** ("um recurso que permita de forma automática, completar com as informações que faltam, como node info, bateria, posição, etc. para que os nós fiquem o mais completos possível"). O PC já faz: `NodeEnrichment` em `mesh_analyzer/automations.py`. Também **faz o rádio transmitir sozinho**.
+  - Pede o que falta ou ficou velho aos nós ouvidos nas últimas 24 horas. No PC, os prazos são: node info 30 dias, posição 7 dias, telemetria 1 dia e rota 14 dias.
+  - Uma fila única com as checagens de presença, com os mesmos limites (até 24 pedidos por hora, 60 segundos entre eles, parar com o canal ocupado), para os dois juntos não passarem do teto. É assim no PC.
+  - Os pedidos feitos à mão passam na frente e respeitam os mesmos intervalos.
+  - Em Configurações: ligar e desligar, e escolher quais dados pedir. Sugestão: vir desligado, com aviso ao ligar, valendo também para a presença.
+  - Depende do pedido de node info.
