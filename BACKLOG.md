@@ -14,6 +14,28 @@ Pendente antes de publicar:
 - Google Play: a 0.1.0 está no teste interno desde 25/12/2026 (`com.pt2vhf.meshanalyzer`). Falta a ficha do app, necessária para o teste fechado.
 - Mapa em OpenGL desde a 0.1.1: conferir a fluidez em celular real.
 
+## Próxima versão
+
+Só registrados, a pedido do mantenedor em 26/12/2026; não implementar até o pedido de versão nova:
+
+- **Toque longo em um nó, com opção de mudar o apelido** ("long press sobre um nó, permitir também alterar seu nome (apelido)").
+  - Interpretação: é o apelido local, salvo só neste celular, sem mudar o nome do nó na rede.
+  - O apelido já existe na 0.1.2, mas só pelos detalhes do nó (toque simples, "Dar um apelido" ou "Mudar o apelido"). Falta o atalho pelo toque longo.
+  - Sugestão: um menu com Mudar o apelido, Favoritar, Mensagem, Ver no mapa e as perguntas ao nó, igual na aba Nós e nos marcadores do mapa.
+- **Trace route com resultado amigável e caminhos no mapa** ("no trace route, mostrar o resultado de forma amigável, com opção de mostrar no mapa os caminhos como no mesh monitor").
+  - Hoje os detalhes do nó mostram a ida e a volta em duas linhas de texto, com o SNR de cada salto (`Questions.kt`). A camada "Rotas e gargalos" desenha todas as rotas ouvidas, não uma escolhida.
+  - Referência, lida como o projeto MeshMonitor: na [documentação](https://meshmonitor.org/features/maps.html), "Show on Map" mostra o caminho com o SNR de cada salto; nos [detalhes do nó](https://meshmonitor.org/features/settings.html#traceroute-path), setas ligam os nós, com a ida em cima e a volta embaixo, tracejada.
+  - Sugestão para o resultado: os nós em sequência, com nome, seta e SNR colorido pela qualidade, a ida e a volta separadas, e o número de saltos.
+  - Sugestão para o mapa: botão "Ver no mapa" que enquadra e destaca só aquela rota, ida contínua e volta tracejada, lado a lado quando usam o mesmo trecho, com setas e SNR, e um botão para limpar.
+  - Um nó sem posição não tem onde ser desenhado: avisar quais faltam e não ligar os vizinhos dele como se o enlace fosse direto. Dizer quando a volta não foi informada.
+- **Mais paciência ao enviar mensagem** ("mais paciência ao enviar uma mensagem, persistindo mais não seguir por rf no momento").
+  - Interpretação: se a mensagem não sai por RF na hora, o app insiste mais antes de mostrar falha.
+  - Hoje, em conversa particular: sem confirmação em 3 minutos, ou com erro que pode passar, a mensagem fica "esperando o nó voltar" e vai de novo quando o destinatário é ouvido, com 5 minutos de descanso depois de uma tentativa que falhou, até 5 envios ou 24 horas. O app só insiste quando ouve o nó, nunca por tempo.
+  - Hoje, em canal: não há nova tentativa. Se o rádio recusa, não aceita em 30 segundos ou não ouve ninguém repetir, aparece o `!` e resta Reenviar à mão.
+  - Sugestão para o que mudaria: tentar de novo também por tempo, com intervalos crescentes, mesmo sem ouvir o destinatário; insistir no canal quando o rádio recusar ou estiver ocupado; esperar o canal livre; e mostrar "tentando de novo" em vez de falha enquanto houver tentativas.
+  - Cuidados: cada envio sai com número novo, então insistir quando só a confirmação se perdeu duplica a mensagem; no canal, onde ninguém confirma, o risco é maior, e por isso a sugestão é repetir só o que o rádio não chegou a transmitir. Manter um teto de envios e parar com o canal ocupado, para não encher a rede.
+  - A definir: quantas tentativas, por quanto tempo e se vale para canais.
+
 ## 0.1.2
 
 Pedido pelo mantenedor em 26/12/2026 ("pode fazer a nova versão"). No código, PR 7:
