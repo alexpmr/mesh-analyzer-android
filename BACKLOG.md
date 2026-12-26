@@ -122,3 +122,7 @@ Só registrados, a pedido do mantenedor em 26/12/2026; não implementar até o p
   - Outros limites (sugestão): no máximo 5 tentativas, uma mensagem por vez e na ordem em que foram escritas, parando com o canal ocupado. Vencido o prazo ou as tentativas, vira falha, com Reenviar.
   - Duplicata: se só a confirmação se perdeu, a mensagem já chegou. Tentar de novo com o mesmo número de pacote, que o nó de destino pode reconhecer como repetido; conferir no firmware e com rádio real, porque ele só lembra dos pacotes por um tempo. Uma confirmação atrasada cancela o reenvio.
   - Ligado por padrão, com opção de desligar (sugestão).
+- **Configurações > Sistema: mapa claro, escuro ou automático.** Hoje há só o botão "Mapa escuro", na seção Mapa.
+  - Automático segue o tema claro ou escuro do celular e muda na hora. Sugestão: automático como padrão, mantendo a escolha de quem já ligou o mapa escuro.
+  - Trocar o botão atual pelas três opções, no lugar pedido, para não haver duas configurações do mesmo mapa. Mudar o `smoke.sh`, que toca em "Mapa escuro".
+  - Mapa sem internet: o download guarda só o estilo em uso, claro ou escuro. No automático, avisar qual foi baixado ou baixar os dois (sugestão), para o mapa não ficar vazio à noite.
