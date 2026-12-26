@@ -255,6 +255,23 @@
     <string name="link_neighbor">vizinho informado</string>
     <string name="link_route">rota de traceroute</string>
     <string name="link_mqtt">internet (MQTT)</string>
+    <string name="ask">Perguntar ao nó</string>
+    <string name="ask_route">Rota</string>
+    <string name="ask_telemetry">Telemetria</string>
+    <string name="ask_position">Posição</string>
+    <string name="ask_text">Cada pedido faz seu rádio transmitir uma vez ou mais. O nó pode não responder, ou levar até um minuto.</string>
+    <string name="ask_offline">Conecte o rádio, com \"Só cobertura\" desligado, para perguntar.</string>
+    <string name="ask_busy">Esperando a resposta de %1$s.</string>
+    <string name="ask_queued">Espera alguns segundos desde o pedido anterior.</string>
+    <string name="ask_waiting">Esperando a resposta…</string>
+    <string name="ask_silent">Sem resposta.</string>
+    <string name="ask_not_sent">O pedido não chegou ao seu rádio.</string>
+    <string name="ask_nothing">O nó recebeu o pedido, mas não informou o dado.</string>
+    <string name="ask_too_soon">O rádio recusou: muitos pedidos ou transmissões em pouco tempo. Tente mais tarde.</string>
+    <string name="route_hop">%1$s (SNR %2$.1f dB)</string>
+    <string name="route_there">Ida: %1$s</string>
+    <string name="route_back">Volta: %1$s</string>
+    <string name="route_back_unknown">Volta: não informada</string>
     <string name="write">Mensagem</string>
     <string name="see_on_map">Ver no mapa</string>
 

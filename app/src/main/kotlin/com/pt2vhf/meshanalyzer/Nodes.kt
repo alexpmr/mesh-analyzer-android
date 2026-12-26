@@ -199,6 +199,10 @@ fun NodeDialog(app: AnalyzerApp, num: Int, onShow: (lat: Double, lon: Double) ->
                     Fact(R.string.fact_altitude, node?.altitudeM?.let { stringResource(R.string.metres, it) })
                 }
                 HorizontalDivider()
+                if (num != own) {
+                    AskNode(num, shown.names)
+                    HorizontalDivider()
+                }
                 Section(R.string.links)
                 if (shown.links.isEmpty()) Text(stringResource(R.string.links_none), style = MaterialTheme.typography.bodySmall)
                 for ((link, seenAt) in shown.links.take(30)) {

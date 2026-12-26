@@ -1,0 +1,87 @@
+package com.pt2vhf.meshanalyzer.core
+
+import okio.ByteString.Companion.toByteString
+import org.meshtastic.proto.Data
+import org.meshtastic.proto.DeviceMetrics
+import org.meshtastic.proto.MeshPacket
+import org.meshtastic.proto.PortNum
+import org.meshtastic.proto.Position
+import org.meshtastic.proto.RouteDiscovery
+import org.meshtastic.proto.Routing
+import org.meshtastic.proto.Telemetry
+
+/** How long an answer may take, as it crosses the network twice. One that comes later still counts. */
+const val ANSWER_TIMEOUT_MS = 60_000L
+
+/** What a node can be asked. The firmware refuses a second one of a kind too soon, so [gapMs] goes between them. */
+enum class Ask(val port: PortNum, val gapMs: Long) {
+    ROUTE(PortNum.TRACEROUTE_APP, 30_000),
+    TELEMETRY(PortNum.TELEMETRY_APP, 10_000),
+    POSITION(PortNum.POSITION_APP, 10_000),
+}
+
+sealed interface Outcome {
+    /** Not sent yet, because the one before it was a moment ago. */
+    data object Queued : Outcome
+    data object Waiting : Outcome
+    data class Answered(val packet: MeshPacket) : Outcome
+
+    /** The node, a radio on the way or the connected one said no. */
+    data class Refused(val error: Routing.Error) : Outcome
+    data object Silent : Outcome
+
+    /** It did not get to the connected radio. */
+    data object NotSent : Outcome
+}
+
+/** Something asked of [node] in the packet [id]. */
+data class Question(val id: Int, val node: Int, val ask: Ask, val outcome: Outcome) {
+    val isPending get() = outcome == Outcome.Queued || outcome == Outcome.Waiting
+
+    /** This question once [packet] has come. Only what names the question answers it: nodes also tell these things unasked. */
+    fun after(packet: MeshPacket): Question {
+        val data = packet.decoded?.takeIf { it.request_id == id } ?: return this
+        if (packet.from == node && data.portnum == ask.port) return copy(outcome = Outcome.Answered(packet))
+        if (data.portnum != PortNum.ROUTING_APP || outcome is Outcome.Answered) return this
+        return when (val error = data.payload.read(Routing.ADAPTER::decode)?.error_reason ?: Routing.Error.NONE) {
+            // It arrived, or someone repeated it; the answer itself is another packet.
+            Routing.Error.NONE -> this
+            Routing.Error.MAX_RETRANSMIT -> copy(outcome = Outcome.Silent)
+            else -> copy(outcome = Outcome.Refused(error))
+        }
+    }
+
+    /** The packet that asks, on the [channel] where the node was heard. It tells nothing of this radio but its number. */
+    fun packet(channel: Int): MeshPacket {
+        val payload = when (ask) {
+            Ask.ROUTE -> RouteDiscovery.ADAPTER.encode(RouteDiscovery.Builder().build())
+            Ask.TELEMETRY -> Telemetry.ADAPTER.encode(Telemetry.Builder().device_metrics(DeviceMetrics.Builder().build()).build())
+            Ask.POSITION -> Position.ADAPTER.encode(Position.Builder().build())
+        }
+        return MeshPacket.Builder()
+            .id(id)
+            .to(node)
+            .channel(channel)
+            .want_ack(true)
+            .decoded(Data.Builder().portnum(ask.port).payload(payload.toByteString()).want_response(true).build())
+            .build()
+    }
+}
+
+/** A radio that got the packet, and the SNR it got it with; null when it did not tell. */
+data class Hop(val node: Int, val snr: Float?)
+
+/** The ways there and back, each from its first radio on. [back] is empty when the answer does not tell it. */
+data class Route(val there: List<Hop>, val back: List<Hop>)
+
+/** The route in the [answer] to a traceroute; null when it is broken. */
+fun routeIn(answer: MeshPacket): Route? {
+    val found = answer.decoded?.payload?.read(RouteDiscovery.ADAPTER::decode) ?: return null
+    fun way(through: List<Int>, to: Int, snrs: List<Int>) =
+        (through + to).mapIndexed { i, node -> Hop(node, snrs.getOrNull(i)?.takeIf { it != UNKNOWN_ROUTE_SNR }?.let { it / 4f }) }
+    val tellsBack = found.route_back.isNotEmpty() || found.snr_back.isNotEmpty()
+    return Route(
+        way(found.route, answer.from, found.snr_towards),
+        if (tellsBack) way(found.route_back, answer.to, found.snr_back) else emptyList(),
+    )
+}

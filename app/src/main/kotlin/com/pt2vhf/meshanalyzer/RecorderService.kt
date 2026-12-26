@@ -18,6 +18,7 @@ import androidx.core.location.LocationListenerCompat
 import androidx.core.location.LocationManagerCompat
 import androidx.core.location.LocationRequestCompat
 import com.pt2vhf.meshanalyzer.core.ActiveMode
+import com.pt2vhf.meshanalyzer.core.Ask
 import com.pt2vhf.meshanalyzer.core.Battery
 import com.pt2vhf.meshanalyzer.core.CONNECT_SETTLE_MS
 import com.pt2vhf.meshanalyzer.core.CUSTOM_PRESET
@@ -99,7 +100,8 @@ data class Tests(val sent: Int = 0, val heardBack: Int = 0, val busy: Boolean = 
 
 /**
  * Keeps the radio connected, and stores what it hears of the network and a reading for each packet. It makes the radio
- * transmit only the messages the person sends and, in the active mode, which the person has to turn on, test signals.
+ * transmit only the messages the person sends, what the person asks of a node and, in the active mode, which the person
+ * has to turn on, test signals.
  */
 class RecorderService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -460,6 +462,7 @@ class RecorderService : Service() {
         client.fromRadio.collect { message ->
             val packet = message.packet ?: return@collect
             val own = client.configBundle.value?.myInfo?.my_node_num ?: return@collect
+            questions.onPacket(packet)
             val now = System.currentTimeMillis()
             val new = withContext(Dispatchers.IO) { app.mesh.add(packet, contentsOf(packet, own, now), own, now) }
             if (new != null) notifyMessage(new, own)
@@ -561,6 +564,12 @@ class RecorderService : Service() {
 
         fun send(app: AnalyzerApp, radio: MeshRadio, talk: Talk, text: String) {
             sending.launch { radio.sendText(app.mesh, talk, text) }
+        }
+
+        val questions = Questions()
+
+        fun ask(radio: MeshRadio, node: Int, ask: Ask) {
+            sending.launch { radio.ask(questions, node, ask) }
         }
 
         fun intent(context: Context) = Intent(context, RecorderService::class.java)

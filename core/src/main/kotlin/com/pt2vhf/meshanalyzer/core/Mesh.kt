@@ -24,7 +24,7 @@ const val MAX_TEXT_BYTES = 220
 private const val MAX_CLOCK_LEAD_MS = 60_000L
 
 // The firmware writes the SNR of a route in quarters of a dB, and this when it does not know it.
-private const val UNKNOWN_ROUTE_SNR = -128
+internal const val UNKNOWN_ROUTE_SNR = -128
 
 /** What is known of a node, or what one packet tells of it: null is what it leaves out. */
 data class NodeFacts(

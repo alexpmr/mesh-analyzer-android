@@ -7,11 +7,15 @@ Nós, posições, enlaces, tráfego e mensagens ficam só no celular. No primeir
 ## Nós, enlaces, tráfego e mensagens
 
 - **Mapa**: os nós ouvidos nos últimos 7 dias que informam a posição, e os enlaces entre eles. O botão de camadas escolhe o que aparece.
-- **Nós**: todos os que o rádio conhece, com busca. Tocar em um mostra os detalhes, os enlaces e o botão para escrever a ele.
+- **Nós**: todos os que o rádio conhece, com busca. Tocar em um mostra os detalhes, os enlaces, o botão para escrever a ele e os pedidos de rota, telemetria e posição.
 - **Mensagens**: conversas por canal e particulares, com aviso do Android quando chega uma nova.
 - **Tráfego**: os pacotes que o rádio entrega, com filtro por tipo. O celular guarda os 20.000 mais recentes.
 
 Um enlace vem de um pacote ouvido direto, da lista de vizinhos que um nó informa ou de um traceroute. O que passou por MQTT aparece marcado, pode ser escondido e nunca conta como cobertura.
+
+## Perguntar a um nó
+
+Nos detalhes de um nó, "Rota" faz um traceroute e mostra a ida e a volta com o SNR de cada salto, "Telemetria" pede bateria, tensão e uso do canal, e "Posição" pede onde ele está. O app só pergunta quando você toca, um pedido por vez, com 30 segundos entre rotas e 10 entre os outros. Só conta como resposta o pacote que cita o pedido; depois de um minuto aparece "Sem resposta", e uma resposta atrasada ainda entra. O pedido de posição vai vazio, sem a sua. A resposta também atualiza o nó, o tráfego e os enlaces. Precisa do rádio só para o app, com "Só cobertura" desligado.
 
 ## Versão nova
 

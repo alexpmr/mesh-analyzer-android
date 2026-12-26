@@ -182,6 +182,7 @@ tap 'Nós'
 adb exec-out screencap -p > smoke/nodes.png
 tap 'Repetidor Teste'
 adb exec-out screencap -p > smoke/node.png
+screen_has 'Perguntar ao nó'
 tap 'Ver no mapa'
 adb exec-out screencap -p > smoke/node-on-map.png
 tap 'Mensagens'

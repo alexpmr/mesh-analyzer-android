@@ -106,6 +106,7 @@ private fun NetworkOptions(app: AnalyzerApp) {
             TextButton(onClick = {
                 erasing = false
                 scope.launch(Dispatchers.IO) { app.mesh.clear() }
+                RecorderService.questions.clear()
             }) { Text(stringResource(R.string.erase)) }
         },
         dismissButton = { TextButton(onClick = { erasing = false }) { Text(stringResource(R.string.cancel)) } },
