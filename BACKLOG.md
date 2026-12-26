@@ -40,4 +40,4 @@ Só registrados, a pedido do mantenedor em 26/12/2026; não implementar até o p
   - Escolher em Configurações quais colunas aparecem, e ordenar por qualquer uma tocando no título ("todas as colunas podem permitir organizar por elas"). Como no PC, guardar a escolha e a ordem.
   - O app ainda não guarda: apelido, chave, hora da última posição e presença. A distância dá para calcular: do rádio ou, sem posição dele, do celular (sugestão). A presença depende das checagens automáticas do PC, que transmitem; sem elas a coluna ficaria vazia. Decidir se entra.
   - Sugestão para a tela estreita: rolagem lateral, com o nome fixo à esquerda e poucas colunas ligadas de fábrica.
-- **Aba Nós: só online ou todos** ("uma opção na aba nós para mostrar só os nós online ou tudo"). O PC não tem esse filtro nem define "online"; sugestão: ouvido nas últimas 2 horas, o mesmo critério do anel verde do mapa.
+- **Aba Nós: só online ou todos** ("uma opção na aba nós para mostrar só os nós online ou tudo"). Decidido pelo mantenedor em 26/12/2026: online é o nó ouvido nas últimas 2 horas, o mesmo critério do anel verde do mapa.
