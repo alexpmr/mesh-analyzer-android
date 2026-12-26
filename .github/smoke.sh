@@ -3,7 +3,23 @@
 set -eu
 app=com.pt2vhf.meshanalyzer
 mkdir -p smoke
-trap 'adb logcat -d > smoke/logcat.txt' EXIT
+# On a failure, tells which step it was and what the phone was going through, as adb may fail without a word.
+finish() {
+    status=$?
+    set +e
+    trap - EXIT
+    adb logcat -d > smoke/logcat.txt
+    echo "Step: $step. Status: $status. Reading the log: $?."
+    if [ $status != 0 ]; then
+        adb devices
+        adb shell 'cat /proc/uptime; free -m; getprop sys.boot_completed; pidof system_server adbd'
+        grep -aiE 'beginning of crash|FATAL|tombstone|lowmemorykiller|am_crash|WATCHDOG|adbd|signal [0-9]+ ' smoke/logcat.txt | tail -40
+        tail -60 smoke/logcat.txt
+    fi
+    exit $status
+}
+step=start
+trap finish EXIT
 # Right after the boot, the emulator's connection may close while adb restarts as root.
 for _ in $(seq 10); do
     adb root || true
@@ -45,6 +61,7 @@ X
 
 # Taps the centre of what is called $1, from its bounds="[x1,y1][x2,y2]".
 tap() {
+    step="tap $1"
     adb wait-for-device
     adb shell uiautomator dump /sdcard/ui.xml && adb pull /sdcard/ui.xml smoke/ui.xml
     xy=$(python3 - "$1" <<'P'
@@ -219,5 +236,10 @@ adb shell input keyevent BACK
 sleep 3
 adb exec-out screencap -p > smoke/quit.png
 tap 'Sair'
-if adb shell dumpsys activity services $app | grep -q 'isForeground=true'; then echo 'Still recording after quitting'; exit 1; fi
-if adb shell dumpsys activity recents | grep -q "Recent #.*$app"; then echo 'Still open after quitting'; exit 1; fi
+step='after quitting'
+adb wait-for-device
+# Read apart from the check, so that adb failing does not pass for an app that is gone.
+adb shell dumpsys activity services $app > smoke/services.txt
+if grep -q 'isForeground=true' smoke/services.txt; then echo 'Still recording after quitting'; exit 1; fi
+adb shell dumpsys activity recents > smoke/recents.txt
+if grep -q "Recent #.*$app" smoke/recents.txt; then echo 'Still open after quitting'; exit 1; fi
