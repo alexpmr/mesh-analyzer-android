@@ -95,3 +95,12 @@ Só registrados, a pedido do mantenedor em 26/12/2026; não implementar até o p
   - Cor e espessura, separadas para rádio e MQTT, com os valores do PC (`mapRfColor`, `mapRfWidth`, `mapInternetColor`, `mapInternetWidth`): rádio amarelo `#ffff00`, espessura 2; MQTT vermelho `#ff3322`, espessura 3; de 1 a 12. Hoje o Android usa azul para rádio e roxo para MQTT, fixos em `MeshMap.kt`.
   - Tipo de linha: o PC não deixa escolher; é contínua para rádio e pontilhada para MQTT. Sugestão: contínua, tracejada ou pontilhada para cada um, com o padrão do PC, e um aviso quando os dois ficarem iguais, porque o traço é o que separa enlace de rádio de internet.
   - Botão para restaurar os padrões, como no PC, e uma linha de exemplo ao lado das opções (sugestão). Conferir se o amarelo aparece bem no mapa claro.
+- **Configurações > Retenções** ("usar o mesmo da versão pc"). Referência: `retentionLabels` e `retentionOptions` em `mesh_analyzer/ui.html`.
+  - Prazo separado para cada tipo: Nunca apagar, 1, 7, 30, 90, 180, 365, 730 ou 1825 dias. **Padrão de todos: Nunca apagar.** A limpeza roda a cada hora.
+  - Tipos do PC: nós e identificação, pacotes e tráfego, mensagens e conversas, histórico de posições, traceroutes, enlaces, logs e eventos, waypoints.
+  - "Limpar" em cada tipo e "Executar limpeza agora", os dois com confirmação. O botão "Apagar nós, tráfego e mensagens" que já existe continua como atalho (sugestão).
+  - No celular só valem hoje nós, pacotes, mensagens e enlaces. O app não guarda histórico de posições (só a última), nem traceroutes, waypoints ou eventos em separado: incluir cada tipo quando passar a guardar.
+  - **Tráfego:** hoje ficam só os 20.000 pacotes mais recentes (`MeshStore.kt`). "Nunca apagar" de verdade faria o banco crescer sem limite. Sugestão: manter um teto de quantidade, maior e escolhido pela pessoa, junto com o prazo, e mostrar o espaço usado. Decisão do mantenedor.
+  - Nada disso reduz o que o app guarda hoje. Favoritos e apelidos não devem sumir com a limpeza de nós (sugestão).
+  - As medições de cobertura não estão nas retenções do PC: continuam sem prazo, a menos que o mantenedor peça.
+  - Mudar o limite de 20.000 no README e na política de privacidade, que o citam.
