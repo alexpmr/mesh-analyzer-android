@@ -57,6 +57,9 @@ android {
             }
         }
         packaging { jniLibs { useLegacyPackaging = true } }
+    } else {
+        // Without 32-bit x86, which phones no longer use. The splits above take their own list and refuse this one.
+        defaultConfig { ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") } }
     }
     testOptions { unitTests.isIncludeAndroidResources = true }
     compileOptions {
