@@ -30,7 +30,6 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -175,9 +174,9 @@ private fun RepeaterRow(health: RepeaterHealth, onClick: () -> Unit) = androidx.
         Text(
             listOfNotNull(
                 stringResource(R.string.repeater_hours, health.hours, health.listened),
-                health.node.battery?.let { context.batteryText(it) },
-                pluralStringResource(R.plurals.repeater_routes, health.routes, health.routes),
-                health.node.heardAt?.let { stringResource(R.string.repeater_heard, context.ago(it)) },
+                health.node.battery?.let { stringResource(R.string.repeater_battery, context.batteryText(it)) },
+                stringResource(R.string.repeater_routes, health.routes),
+                health.node.heardAt?.let { stringResource(R.string.repeater_heard, context.ago(it).replaceFirstChar(Char::lowercase)) },
             ).joinToString(" · "),
             style = MaterialTheme.typography.bodySmall,
         )

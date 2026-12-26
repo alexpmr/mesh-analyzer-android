@@ -524,13 +524,10 @@
     <string name="repeaters_text">A porcentagem é a parte das horas em que o repetidor deu sinal de vida, contando só as horas em que o app recebeu pacotes do rádio. Vale como sinal um pacote dele, passar por uma rota ou aparecer como vizinho de outro nó.</string>
     <string name="repeaters_none">Nenhum nó com função de repetidor ainda.</string>
     <string name="repeater_hours">%1$d de %2$d h ouvidas</string>
-    <string name="repeater_heard">ouvido %1$s</string>
+    <string name="repeater_heard">último sinal: %1$s</string>
     <string name="no_data">sem dados</string>
-    <plurals name="repeater_routes">
-        <item quantity="one">%1$d rota</item>
-        <item quantity="many">%1$d de rotas</item>
-        <item quantity="other">%1$d rotas</item>
-    </plurals>
+    <string name="repeater_routes">rotas: %1$d</string>
+    <string name="repeater_battery">bateria: %1$s</string>
 
     <string name="link_analysis">Análise de enlace</string>
     <string name="link_to">Até %1$s</string>
