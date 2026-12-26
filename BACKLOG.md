@@ -65,7 +65,12 @@ Só registrados, a pedido do mantenedor em 26/12/2026; não implementar até o p
 - **Aba Mensagens com o layout do PC** ("use o mesmo layout da versão pc"). Referência: `viewMessages`, `renderChat` e `messageBubbleHtml` em `mesh_analyzer/ui.html`, v0.7.8. O que o PC tem e o Android não:
   - Lista: canal principal sempre em primeiro e favoritos (★) logo abaixo, depois as conversas pela mais recente e os demais nós conhecidos, mesmo sem conversa; campo para pesquisar nó.
   - Balões no canal: avatar com as iniciais, remetente em cima com cor própria, nome curto e ID; mensagens seguidas da mesma pessoa agrupadas.
-  - Estado do envio em símbolos (◷ enviando, ✓ aceita pelo rádio, ✓✓ propagada ou entregue, ! falha); no Android é texto. ✓✓ não quer dizer lida.
+  - Embaixo de cada mensagem enviada, data/hora e estado ("mostrar a data/hora embaixo, o status (relógio quando emitindo), 1 tick verde enviado e 2 quando algum nó recebeu, ou algo assim, como está lá", mantenedor em 26/12/2026). Hoje o Android mostra data, hora e o estado em texto. Como no PC:
+    - `◷` areia `#efd1a2`: enviando (`SENDING`).
+    - `✓` verde `#34c759`: o rádio do usuário aceitou (`SENT`). Ainda não prova que alguém ouviu.
+    - `✓✓` verde: algum nó repetiu a mensagem (`REPEATED`) ou, em conversa particular, o destinatário confirmou (`DELIVERED`). Não quer dizer lida.
+    - `!` rosado `#f8afaf`: falhou ou ninguém confirmou (`FAILED`, `UNCONFIRMED`), com Reenviar ao tocar. O mantenedor não citou este caso.
+    - Hora: no PC, mensagem de hoje mostra "agora", "há 5 minutos" ou "há 2 horas", e as outras, data e hora completas. Sugestão: ao tocar, mostrar sempre a data e a hora completas e o estado por extenso, também para leitores de tela.
   - Responder com citação, em bloco no balão. O PC manda a citação no próprio texto (`↪ Autor: trecho`, e a resposta na linha de baixo): usar o mesmo formato, para os dois se entenderem.
   - Ao tocar no balão: Responder, Reenviar (só as que falharam, avisando que pode duplicar) e Detalhes da entrega (saltos, último retransmissor, SNR, RSSI e Ver rota).
   - Busca no histórico, com período (7 dias, 30 dias, 1 ano, tudo) e ida até a mensagem.
