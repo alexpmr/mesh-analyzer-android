@@ -71,6 +71,7 @@ private val keptPackets = listOf(20_000, 50_000, 100_000, 500_000)
 
 private enum class Page(@param:StringRes val label: Int, @param:StringRes val about: Int) {
     CONNECTIONS(R.string.page_connections, R.string.page_connections_about),
+    DEVICE(R.string.page_device, R.string.page_device_about),
     MAP(R.string.map, R.string.page_map_about),
     MAPPING(R.string.page_mapping, R.string.page_mapping_about),
     NODES(R.string.nodes, R.string.page_nodes_about),
@@ -117,6 +118,7 @@ fun SettingsScreen(app: AnalyzerApp, camera: MapCamera, radios: RadioChoices, se
                                 HorizontalDivider()
                             }
                             Page.CONNECTIONS -> ConnectionsPage(app, radios)
+                            Page.DEVICE -> DevicePage(app, RecorderService.device)
                             Page.MAP -> MapPage(app, camera)
                             Page.MAPPING -> MappingPage(app, camera, setShare)
                             Page.NODES -> NodesPage(app)

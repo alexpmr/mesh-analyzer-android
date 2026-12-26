@@ -80,6 +80,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
@@ -402,6 +403,13 @@ private fun MainScreen(
                         Toast.makeText(context, now, Toast.LENGTH_SHORT).show()
                     }
                 }
+                var leftToStop by rememberSaveable { mutableStateOf(false) }
+                LifecycleResumeEffect(Unit) {
+                    // Back from stopping the official app, there is nothing else to do but connect.
+                    if (leftToStop && RecorderService.state.value.phase != Phase.CONNECTED) RecorderService.start(context)
+                    leftToStop = false
+                    onPauseOrDispose { }
+                }
                 var hidden by rememberSaveable { mutableStateOf<Phase?>(null) }
                 LaunchedEffect(recorder.phase) { if (recorder.phase != hidden) hidden = null }
                 camera.route?.takeIf { !recorder.needsPerson || recorder.phase == hidden }?.let {
@@ -416,7 +424,10 @@ private fun MainScreen(
                         tonalElevation = 6.dp,
                     ) {
                         Row(Modifier.padding(start = 16.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Text(statusText(recorder, coverageOnly), Modifier.weight(1f, fill = false), style = MaterialTheme.typography.bodySmall)
+                            Column(Modifier.weight(1f, fill = false)) {
+                                Text(statusText(recorder, coverageOnly), style = MaterialTheme.typography.bodySmall)
+                                if (recorder.phase == Phase.IN_USE || recorder.phase == Phase.FAILED) OfficialAppButton { leftToStop = true }
+                            }
                             TextButton(onClick = { hidden = recorder.phase }) { Text(stringResource(R.string.close)) }
                         }
                     }

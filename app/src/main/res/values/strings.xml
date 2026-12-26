@@ -560,4 +560,42 @@
     <string name="link_caution">É uma estimativa: árvores, prédios e a antena real não entram na conta. Relevo: Open-Meteo, com dados Copernicus.</string>
     <string name="link_chart">Altura de %1$.0f a %2$.0f m, com a curvatura da Terra</string>
     <string name="link_legend">Marrom: relevo. Linha branca: visada. Azul: zona de Fresnel. Ponto vermelho: trecho mais apertado.</string>
+
+    <string name="official_app_text">Pode ser o app Meshtastic, instalado neste celular. O Android não deixa um app fechar outro, mas você pode: toque abaixo e escolha “Forçar parada”. Ao voltar, o Mesh Analyzer conecta sozinho.</string>
+    <string name="official_app_open">Abrir a tela do Meshtastic</string>
+
+    <string name="page_device">Configurar o rádio</string>
+    <string name="page_device_about">Ler e mudar os ajustes do rádio conectado</string>
+    <string name="device_offline">Conecte o rádio para ler os ajustes dele.</string>
+    <string name="device_coverage_only">No modo “Só cobertura” o app não conversa com o rádio. Desligue-o em Conexões para configurar.</string>
+    <string name="device_text">São os ajustes do rádio conectado, lidos dele. Nada muda no rádio até você tocar em Salvar e confirmar a lista. Senhas e chaves não são mostradas.</string>
+    <string name="device_reading">Lendo os ajustes do rádio…</string>
+    <string name="device_writing">Gravando no rádio…</string>
+    <string name="device_returning">Esperando o rádio, que pode reiniciar…</string>
+    <string name="device_checking">Conferindo o que ficou gravado…</string>
+    <string name="device_read">Ler os ajustes</string>
+    <string name="device_read_again">Ler de novo</string>
+    <string name="device_read_failed">Não foi possível ler os ajustes. Aproxime-se do rádio e tente de novo.</string>
+    <string name="device_discard">Descartar</string>
+    <plurals name="device_changes">
+        <item quantity="one">%1$d mudança ainda não gravada</item>
+        <item quantity="many">%1$d de mudanças ainda não gravadas</item>
+        <item quantity="other">%1$d mudanças ainda não gravadas</item>
+    </plurals>
+    <string name="device_review">Gravar no rádio?</string>
+    <string name="device_change">de %1$s para %2$s</string>
+    <string name="device_restart">O rádio pode reiniciar. O app espera ele voltar e confere o que ficou gravado.</string>
+    <string name="device_write">Gravar</string>
+    <string name="device_saved">Tudo gravado e conferido no rádio.</string>
+    <string name="device_missing">O rádio não ficou com estas mudanças, ou ajustou o valor:</string>
+    <string name="device_written">Estas foram gravadas:</string>
+    <string name="device_unknown">O rádio não voltou a responder, então não dá para saber o que ficou gravado. Conecte de novo e leia os ajustes. As mudanças eram:</string>
+    <string name="secret_none">Vazia no rádio. Não é mostrada.</string>
+    <string name="secret_kept">Já definida, não é mostrada. Digite só para trocar.</string>
+    <string name="secret_new">valor novo</string>
+    <string name="danger_region">Mudar região ou frequência tira o rádio da rede atual: ele só fala com quem usa os mesmos ajustes. Confira o que é permitido no seu país.</string>
+    <string name="danger_channel">Mudar canais pode cortar a conversa com quem usa o canal antigo.</string>
+    <string name="danger_bluetooth">Esta mudança pode desligar o Bluetooth do rádio ou pedir outro pareamento. Se isso acontecer, só será possível conectar pelo cabo.</string>
+    <string name="danger_cable">Esta mudança pode impedir a conexão pelo cabo USB.</string>
+    <string name="danger_keys">O modo de radioamador licenciado tira a criptografia dos canais, e o rádio deixa de falar com canais criptografados.</string>
 </resources>

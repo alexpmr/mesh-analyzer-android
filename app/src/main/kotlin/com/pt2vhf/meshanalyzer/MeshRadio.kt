@@ -4,6 +4,8 @@ import android.util.Log
 import com.pt2vhf.meshanalyzer.core.Ask
 import com.pt2vhf.meshanalyzer.core.EVERYONE
 import com.pt2vhf.meshanalyzer.core.Outcome
+import com.pt2vhf.meshanalyzer.core.RadioSetup
+import com.pt2vhf.meshanalyzer.core.SettingGroup
 import java.io.IOException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
@@ -26,12 +28,21 @@ private const val HANDING_TIMEOUT_MS = 30_000L
 private const val CANCEL_TIMEOUT_MS = 2_000L
 
 /** The connected radio, while this app has it to itself: it can send messages and ask nodes things. */
-class MeshRadio(private val client: RadioClient, val ownNode: Int) {
+class MeshRadio(private val client: RadioClient, override val ownNode: Int) : Configurable {
     /** The LoRa settings in use. */
     val lora get() = client.configBundle.value?.configs?.firstNotNullOfOrNull { it.lora }
 
     /** The name of the channel that decides the frequency; null when it has none. */
     val mainChannel get() = client.channels.value?.find { it.role == Channel.Role.PRIMARY }?.settings?.name
+
+    /** The channels as last read, so that only those that changed are written. */
+    @Volatile
+    private var channels: List<Channel>? = null
+
+    override suspend fun readSetup(known: RadioSetup?, groups: Set<SettingGroup>, onStep: (Float) -> Unit) =
+        client.readSetup(known, groups, onStep).also { channels = it.channels }
+
+    override suspend fun writeSetup(setup: RadioSetup, groups: Set<SettingGroup>) = client.writeSetup(setup, groups, channels)
 
     /** Sends [text] and stores it. Returns once the radio has taken or refused it; the answers come among the packets. */
     suspend fun sendText(store: MeshStore, talk: Talk, text: String, once: Boolean = false) {

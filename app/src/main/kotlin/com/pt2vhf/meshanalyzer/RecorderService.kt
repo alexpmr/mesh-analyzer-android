@@ -768,6 +768,8 @@ class RecorderService : Service() {
 
         val questions = Questions()
 
+        val device = DeviceEditor(_mesh)
+
         fun ask(radio: MeshRadio, node: Int, ask: Ask) {
             sending.launch { radio.ask(questions, node, ask) }
         }
