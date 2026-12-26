@@ -1,5 +1,5 @@
 name: Pacote do Google Play
-# Só roda quando pedido: gera o AAB assinado com a chave de upload, para enviar ao Play Console.
+# Só roda quando pedido: gera o AAB assinado com a chave de upload e o envia ao teste interno do Google Play.
 on:
   workflow_dispatch:
 permissions:
@@ -43,6 +43,20 @@ jobs:
           sha256sum "$file" > "$file.sha256"
           gh release create "play-$GITHUB_RUN_NUMBER" "$file" "$file.sha256" --draft --target "$GITHUB_SHA" \
             --title "Pacote do Google Play $version ($code)" --notes "Gerado pela execução $GITHUB_RUN_ID."
+          echo "BUNDLE=$file" >> "$GITHUB_ENV"
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+      # Só o teste interno. Produção e teste fechado continuam sendo passos à parte, no Play Console.
+      - id: play
+        uses: google-github-actions/auth@v3
+        with:
+          credentials_json: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          token_format: access_token
+          access_token_scopes: https://www.googleapis.com/auth/androidpublisher
+          create_credentials_file: false
+      - name: Send to the internal test
+        env:
+          PLAY_TOKEN: ${{ steps.play.outputs.access_token }}
+        run: python3 .github/play-upload.py "$BUNDLE" "$VERSION"
       - name: Remove the upload key
         if: always()
         run: rm -f "$RUNNER_TEMP/upload.jks"

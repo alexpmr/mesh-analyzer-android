@@ -1,0 +1,1 @@
+Primeira versão de teste: mapa, nós, mensagens, tráfego e mapeamento de cobertura de redes Meshtastic, por Bluetooth ou cabo USB.
