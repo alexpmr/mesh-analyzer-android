@@ -6,19 +6,19 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import java.security.MessageDigest
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 
 @RunWith(RobolectricTestRunner::class)
 @Config(application = TestApp::class, sdk = [35])
 class SplashTest {
     @Test
-    fun `the opening banner is the one of the Windows version`() {
+    fun `the opening picture has the size that places the bar and the version on it`() {
         val app = ApplicationProvider.getApplicationContext<TestApp>()
-        val bytes = app.resources.openRawResource(R.drawable.welcome_banner).use { it.readBytes() }
-        // The SHA-256 that mesh_analyzer/branding.py of PT2VHF Mesh Analyzer checks for its welcome-banner.jpg.
-        assertEquals(
-            "e32bbad39d666df8e6f58d007f431d8f1594b8710616807100a9d789a141e8f8",
-            MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) },
-        )
+        // Read from the file itself, because Robolectric does not tell the size of a WebP picture.
+        val header = app.resources.openRawResource(R.drawable.splash_art).use { it.readBytes() }.copyOf(30)
+        assertEquals("VP8 ", String(header, 12, 4))
+        val size = ByteBuffer.wrap(header).order(ByteOrder.LITTLE_ENDIAN)
+        assertEquals(ART_WIDTH to ART_HEIGHT, size.getShort(26).toFloat() to size.getShort(28).toFloat())
     }
 }

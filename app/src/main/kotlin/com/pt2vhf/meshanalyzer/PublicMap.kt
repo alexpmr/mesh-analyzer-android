@@ -42,9 +42,12 @@ suspend fun showPublicCoverage(camera: MapCamera): Unit = coroutineScope {
 }
 
 /** What the site answers at [path], or null when it cannot be reached. */
-suspend fun siteText(path: String): String? = withContext(Dispatchers.IO) {
+suspend fun siteText(path: String): String? = textAt(SITE + path)
+
+/** What is at [url], or null when it cannot be reached. */
+suspend fun textAt(url: String): String? = withContext(Dispatchers.IO) {
     try {
-        val connection = URL(SITE + path).openConnection() as HttpURLConnection
+        val connection = URL(url).openConnection() as HttpURLConnection
         connection.connectTimeout = 10_000
         connection.readTimeout = 10_000
         try {
@@ -53,7 +56,7 @@ suspend fun siteText(path: String): String? = withContext(Dispatchers.IO) {
             connection.disconnect()
         }
     } catch (e: IOException) {
-        Log.i("Site", "No answer: $path", e)
+        Log.i("Site", "No answer: $url", e)
         null
     }
 }

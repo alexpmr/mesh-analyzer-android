@@ -17,6 +17,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.withContext
 
 private const val CHANNEL = "messages"
+
+// Android does not let an app change the sound of a kind of notice, so the silent ones are another kind.
+private const val QUIET_CHANNEL = "messages_quiet"
 private const val EXTRA_CHANNEL = "talk_channel"
 private const val EXTRA_NODE = "talk_node"
 
@@ -32,13 +35,17 @@ private val Talk.tag get() = when (this) {
 suspend fun Context.notifyMessage(message: Message, own: Int) {
     if (openTalk.value == message.talk) return
     if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(this, POST_NOTIFICATIONS) != PERMISSION_GRANTED) return
-    val store = (applicationContext as AnalyzerApp).mesh
+    val app = applicationContext as AnalyzerApp
+    val store = app.mesh
     val (sender, channel) = withContext(Dispatchers.IO) {
         val node = store.nodes().find { it.num == message.from }
         (node?.longName ?: nodeId(message.from)) to (message.talk as? Talk.Channel)?.let { store.channels(own)[it.index] ?: it.index.toString() }
     }
     val manager = getSystemService(NotificationManager::class.java)
-    manager.createNotificationChannel(NotificationChannel(CHANNEL, getString(R.string.messages), NotificationManager.IMPORTANCE_DEFAULT))
+    val hasSound = (if (message.talk is Talk.Private) app.settings.soundPrivate else app.settings.soundChannel).on.value
+    val kind = if (hasSound) NotificationChannel(CHANNEL, getString(R.string.messages), NotificationManager.IMPORTANCE_DEFAULT)
+    else NotificationChannel(QUIET_CHANNEL, getString(R.string.messages_quiet), NotificationManager.IMPORTANCE_DEFAULT).apply { setSound(null, null) }
+    manager.createNotificationChannel(kind)
     val open = Intent(this, MainActivity::class.java).setAction(message.talk.tag).apply {
         when (val talk = message.talk) {
             is Talk.Channel -> putExtra(EXTRA_CHANNEL, talk.index)
@@ -48,7 +55,7 @@ suspend fun Context.notifyMessage(message: Message, own: Int) {
     manager.notify(
         message.talk.tag,
         2,
-        NotificationCompat.Builder(this, CHANNEL)
+        NotificationCompat.Builder(this, kind.id)
             .setSmallIcon(R.drawable.ic_message)
             .setContentTitle(if (channel == null) sender else getString(R.string.sender_in_channel, sender, channel))
             .setContentText(message.text)

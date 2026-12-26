@@ -4,7 +4,7 @@ Issue da v0.1: https://github.com/alexpmr/mesh-analyzer-android/issues/1
 
 ## v0.1 — mapa, mensagens e mapeamento de cobertura
 
-No código: nós, enlaces, tráfego e mensagens; mapeamento do PT2VHF Mesh Mapper; envio com `client: "mesh-android"`; tela de abertura igual à da versão Windows.
+No código: nós, enlaces, tráfego e mensagens; mapeamento do PT2VHF Mesh Mapper; envio com `client: "mesh-android"`; tela de abertura no estilo do PT2VHF Mesh Mapper.
 
 Pendente antes de publicar:
 - Testar com rádio real: Bluetooth e cabo, NodeDB, receber e enviar em canal e conversa direta, medições no mapa público.
@@ -13,3 +13,30 @@ Pendente antes de publicar:
 - Site: política de privacidade que cite o Mesh Analyzer (PR 208 do PT2VHF-Site), em `/privacidade-meshanalyzer`, que o app já abre.
 - Google Play: a 0.1.0 está no teste interno desde 25/12/2026 (`com.pt2vhf.meshanalyzer`). Falta a ficha do app, necessária para o teste fechado.
 - Mapa em OpenGL desde a 0.1.1: conferir a fluidez em celular real.
+
+## 0.1.2
+
+Pedido pelo mantenedor em 26/12/2026 ("pode fazer a nova versão"). No código, PR 7:
+
+- Consultar nós pela rede: rota, telemetria, posição e dados do nó.
+- Mapa: marcadores do PC por função, só o mapa na tela, enquadrar só os nós, escolher o que ver, enlaces com cor, espessura e tipo de linha, tema claro, escuro ou automático.
+- Aba Nós em tabela, com colunas e ordem à escolha, só online ou todos, favoritos e apelidos.
+- Presença e completar os nós sozinho: desligados de fábrica, com aviso ao ligar.
+- Modo ativo ligado depois do aceite na primeira abertura; quem já usava o app vê o aviso uma vez.
+- Mensagens com o layout do PC, estados com tiques, toque longo, busca, emojis e guardar a não entregue por 24 horas.
+- Configurações por categoria: Conexões, Mapa, Mapeamento, Nós, Mensagens, Notificações, Retenções e Sistema.
+- Conexões: só rádios Meshtastic na lista, MeshCore marcado como não suportado, e conexão automática com cabo primeiro e pareados depois.
+
+Falta testar com rádio real:
+- Os quatro pedidos aos nós, e se o pedido de dados do nó mantém o nome deste rádio no outro nó.
+- Favoritos nos dois sentidos com a lista do rádio.
+- Reenvio: cada envio sai com número de pacote novo, pois o rádio parece descartar números repetidos vindos do celular (não confirmado no firmware). Se só a confirmação se perder, a mensagem pode chegar duas vezes.
+- Conexão com um rádio só pareado no Android, e a lista Bluetooth nos celulares em que apareciam aparelhos errados.
+- Fluidez do mapa com muitos nós e enlaces.
+
+Antes de publicar: política de privacidade nova no pt2vhf-site.
+
+## A decidir
+
+- **Suporte a rádios MeshCore** (a decidir pelo mantenedor). O app só fala Meshtastic: sem isso, um rádio MeshCore na lista não conecta. O PC usa o protocolo Companion (`meshcore_driver.py`, `meshcore_data.py`), que teria de ser feito em Kotlin para o Bluetooth e o cabo; é um trabalho grande, à parte. Até lá, o app mostra o rádio MeshCore marcado, sem deixar escolher. Se for feito, valem também as opções de MeshCore do menu Ver.
+- **Contar ao mapa público que o rádio foi ouvido.** Hoje isso fica só no celular. Exige mudar o `meshmapper_upload.php` e a política.

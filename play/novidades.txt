@@ -1,1 +1,1 @@
-App menor e compatível com mais celulares. O mapa passou de Vulkan para OpenGL: conte se ele ficou lento ou travou no seu aparelho.
+Mapa novo, com ícones por tipo de nó e escolha do que ver. Nós em tabela, com favoritos, apelidos e perguntas de rota, bateria e posição. Mensagens com sinais de envio, resposta, busca e reenvio quando o nó volta. Conexão automática ao abrir. Configurações por assunto. O app pede seu aceite para testar se a rede ouve o seu rádio. Nova tela de abertura, com a malha sobre o globo, que some sozinha em 5 segundos.

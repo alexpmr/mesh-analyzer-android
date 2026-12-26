@@ -6,9 +6,16 @@ import org.maplibre.android.MapLibre
 open class AnalyzerApp : Application() {
     open val uploadUrl: String = BuildConfig.UPLOAD_URL
     val store by lazy { SampleStore(this) }
-    val mesh by lazy { MeshStore(this) }
+    val mesh by lazy {
+        MeshStore(this, settings.keptPackets.value.value).apply { keepsUndelivered = settings.keepUndelivered.on.value }
+    }
     val settings by lazy { Settings(this) }
     val offlineMaps by lazy { OfflineMaps(this) }
+
+    /** Drops what is older than the person wants to keep. Blocks. */
+    fun dropOld(nowMillis: Long = System.currentTimeMillis()) {
+        for ((kept, days) in settings.keptDays) if (days.value.value > 0) mesh.clear(kept, nowMillis - days.value.value * 24 * 60 * 60_000L)
+    }
 
     override fun onCreate() {
         super.onCreate()

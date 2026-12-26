@@ -77,8 +77,36 @@ class SettingsTest {
 
     @Test
     fun `the options are off until turned on, and stay as they were left`() {
-        assertEquals(false, settings.darkMap.on.value)
-        settings.darkMap.set(true)
-        assertEquals(listOf(true, false, false, false, false), Settings(app).run { listOf(darkMap, active, screenOn, soundHeard, soundLost).map { it.on.value } })
+        assertEquals(false, settings.activeAnswered)
+        settings.screenOn.set(true)
+        assertEquals(listOf(false, true, false, false, false, false), Settings(app).run {
+            listOf(active, screenOn, soundHeard, soundLost, checkPresence, fillIn).map { it.on.value }
+        })
+        settings.active.set(false)
+        assertEquals(true, Settings(app).activeAnswered)
+    }
+
+    @Test
+    fun `whoever had the dark map keeps it, and others follow the phone`() {
+        assertEquals(MapTheme.AUTO, settings.mapTheme.value.value)
+        app.getSharedPreferences("settings", 0).edit().putBoolean("dark_map", true).commit()
+        assertEquals(MapTheme.DARK, Settings(app).mapTheme.value.value)
+        settings.mapTheme.set(MapTheme.LIGHT)
+        assertEquals(MapTheme.LIGHT, Settings(app).mapTheme.value.value)
+    }
+
+    @Test
+    fun `what is picked stays picked`() {
+        val look = LineLook(-1, 5, LineKind.DASHED)
+        settings.radioLinks.set(look)
+        settings.nodeColumns.set(setOf(NodeColumn.ID, NodeColumn.SNR))
+        settings.fillInWith.set(emptySet())
+        settings.keptDays.getValue(Kept.PACKETS).set(30)
+        Settings(app).run {
+            assertEquals(look, radioLinks.value.value)
+            assertEquals(setOf(NodeColumn.ID, NodeColumn.SNR), nodeColumns.value.value)
+            assertEquals(emptySet<Any>(), fillInWith.value.value)
+            assertEquals(listOf(0, 30), listOf(Kept.NODES, Kept.PACKETS).map { keptDays.getValue(it).value.value })
+        }
     }
 }
