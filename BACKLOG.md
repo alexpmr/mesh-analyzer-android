@@ -27,3 +27,10 @@ Só registrados, a pedido do mantenedor em 26/12/2026; não implementar até o p
   - Esmaecido (40%): no PC, nó que não respondeu a 2 ou mais checagens de presença nem transmitiu desde a última. O Android não faz essas checagens: definir o critério ao implementar.
   - Hoje o Android usa a cor para outra coisa (laranja: seu rádio; azul: por rádio; roxo: MQTT). Definir como mostrar o próprio rádio e o MQTT, e atualizar o texto de "Ver no mapa".
 - **Mapa: deixar só o mapa** ("tirar a parte inferior que mostra o texto sobre a cobertura. Deixar só o mapa mesmo"). O painel de baixo também tem Parar/Iniciar, Escolher rádio, o aviso do estado da conexão e o "Mais" (Meu sinal, Minhas estatísticas, Histórico, trocar rádio, versão e marca registrada): ao tirá-lo, achar outro lugar para eles.
+- **Configurações: escolher o que ver no mapa** ("inclua uma opção de seleção do que se quer ver, dentro de configuração. Use as mesmas opções da versão pc"). Referência: menu **Ver** do PC (`mapVisibilityPanel` em `mesh_analyzer/ui.html`, v0.7.8).
+  - Já existem no Android, no botão de camadas do mapa: nós, enlaces por rádio, MQTT (nós e enlaces juntos; no PC, só os enlaces) e minha cobertura.
+  - Faltam: Selecionar tudo / Remover tudo, contagem ao lado de cada opção, waypoints, animar tráfego, mostrar nomes curtos, radar meteorológico com opacidade, rotas de traceroute e gargalos, e o período (24 h, 7 ou 30 dias).
+  - A cobertura do PC é o SNR das recepções diretas por área; a do Android é onde o celular ouviu a rede.
+  - As opções de MeshCore do PC (protocolo, anel violeta, caminhos) não se aplicam: o app só fala com Meshtastic.
+  - A seleção vai para Configurações; decidir se o botão de camadas do mapa continua como atalho.
+- **Ver a cobertura do Mesh Mapper** ("uma opção que é ver a cobertura, que consulta o mapa do app mesh mapper"), na mesma seleção. O app já consulta esse mapa em `https://www.pt2vhf.com/meshmapper_data.php` (`PublicMap.kt`) e o mostra pela opção "Cobertura do mapa público", ligada de fábrica. Falta levar a opção para Configurações com um nome que diga que é o Mesh Mapper.
