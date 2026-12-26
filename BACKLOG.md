@@ -16,7 +16,7 @@ Pendente antes de publicar:
 
 ## Próxima versão
 
-Só registrados, a pedido do mantenedor em 26/12/2026; não implementar até o pedido de versão nova:
+Registrados a pedido do mantenedor em 26/12/2026, que no mesmo dia pediu a versão ("implemente e suba para o play"):
 
 - **Toque longo em um nó, com opção de mudar o apelido** ("long press sobre um nó, permitir também alterar seu nome (apelido)").
   - Interpretação: é o apelido local, salvo só neste celular, sem mudar o nome do nó na rede.
@@ -34,7 +34,7 @@ Só registrados, a pedido do mantenedor em 26/12/2026; não implementar até o p
   - Hoje, em canal: não há nova tentativa. Se o rádio recusa, não aceita em 30 segundos ou não ouve ninguém repetir, aparece o `!` e resta Reenviar à mão.
   - Sugestão para o que mudaria: tentar de novo também por tempo, com intervalos crescentes, mesmo sem ouvir o destinatário; insistir no canal quando o rádio recusar ou estiver ocupado; esperar o canal livre; e mostrar "tentando de novo" em vez de falha enquanto houver tentativas.
   - Cuidados: cada envio sai com número novo, então insistir quando só a confirmação se perdeu duplica a mensagem; no canal, onde ninguém confirma, o risco é maior, e por isso a sugestão é repetir só o que o rádio não chegou a transmitir. Manter um teto de envios e parar com o canal ocupado, para não encher a rede.
-  - A definir: quantas tentativas, por quanto tempo e se vale para canais.
+  - Adotado, pois o mantenedor pediu a versão sem responder sobre canais: em canal, repetir só o que o rádio não chegou a transmitir.
 - **Área para configurar o dispositivo** ("uma área para configurar o dispositivo. Irá baixar todas as configurações e ao salvar, irá salvar tudo no lora").
   - Interpretação: "salvar tudo no lora" é gravar no rádio LoRa conectado ao app, por USB ou Bluetooth. Configurar outros nós à distância, pela rede, fica fora.
   - Sugestão: ao abrir, ler do rádio todas as configurações (nome, LoRa, dispositivo, posição, energia, rede, tela, Bluetooth, canais e módulos) e mostrar por grupo; editar tudo e gravar de uma vez com um só "Salvar", mostrando antes o que mudou.
@@ -54,6 +54,14 @@ Só registrados, a pedido do mantenedor em 26/12/2026; não implementar até o p
   - Cuidado: o mapa de calor pronto do MapLibre pinta pela quantidade de pontos, então muitos pontos fracos juntos pareceriam sinal forte. A cor deve vir da qualidade do sinal, não da quantidade de medições.
   - Cuidado: os lugares sem sinal não podem ser somados ao calor nem encobertos pela mancha dos vizinhos. O transbordo deve ser pequeno e só no desenho: os dados e o que é enviado ao servidor não mudam.
   - Manter por cima a marca dos lugares onde este rádio também foi ouvido.
+- **Avisos da rede** (trazido do PC). Notificar favorito calado, bateria baixa, canal congestionado e citação do seu nome. Base no PC: `alerts.py` (calado há 6 h, bateria abaixo de 20%, canal acima de 30%; um aviso por problema, que só se repete depois de resolvido). Telegram e e-mail ficam fora.
+- **Análise de enlace** (trazido do PC). Relevo, zona de Fresnel e sinal estimado de onde o celular está até um nó. Base no PC: `terrain_profile` em `insights.py`. O relevo vem da internet: o serviço recebe os pontos do caminho, então isso só acontece quando a pessoa pede e precisa estar na política de privacidade.
+- **Cópia de segurança** (trazido do PC). Exportar e restaurar conversas, apelidos, favoritos, cobertura e configurações num arquivo. Base no PC: `backup.py`. O arquivo tem mensagens e locais: avisar antes de exportar.
+- **Gráficos de cada nó** (trazido do PC). Bateria, tensão, SNR e uso do canal ao longo do tempo, a partir dos pacotes guardados. Base no PC: `node_timeline` em `insights.py`.
+- **Saúde dos repetidores** (trazido do PC). Disponibilidade, bateria e rotas que passam por cada um. Só vale para as horas em que o celular esteve ouvindo, e a tela deve dizer isso. Base no PC: `repeaters` em `insights.py`.
+- **Resposta automática a "teste"** (trazido do PC). Devolver SNR, RSSI e saltos a quem chamou, com limite por hora e pausa por remetente. Transmite, então vem desligada. Base no PC: `msgauto.py`.
+
+Fora, por escolha do mantenedor: inglês e espanhol.
 
 ## 0.1.2
 
