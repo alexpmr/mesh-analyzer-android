@@ -347,7 +347,7 @@ private val Delivery.look: Look?
         Delivery.DELIVERED -> Look("✓✓", fine, R.string.delivery_delivered)
         Delivery.UNCONFIRMED -> Look("!", bad, R.string.delivery_unconfirmed)
         Delivery.FAILED -> Look("!", bad, R.string.delivery_failed)
-        Delivery.WAITING -> Look("⏸", busy, R.string.delivery_waiting)
+        Delivery.WAITING -> Look("⏸\uFE0E", busy, R.string.delivery_waiting)
     }
 
 /** Everything known of how [message] travelled. */

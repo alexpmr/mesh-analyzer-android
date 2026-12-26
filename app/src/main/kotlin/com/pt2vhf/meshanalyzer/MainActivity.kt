@@ -97,9 +97,12 @@ import kotlinx.coroutines.withContext
 private const val CHECK_AGAIN_MS = 12 * 60 * 60_000L
 private const val CHECK_RETRY_MS = 60_000L
 
-private val colors = darkColorScheme(
+internal val colors = darkColorScheme(
     primary = Color(0xFF4ADE80),
     onPrimary = Color(0xFF052E16),
+    onPrimaryContainer = Color(0xFF052E16),
+    secondaryContainer = Color(0xFF14532D),
+    onSecondaryContainer = Color(0xFFDCFCE7),
     background = Color(0xFF0B1220),
     surface = Color(0xFF0B1220),
 )

@@ -91,10 +91,12 @@ check_recording() {
     if adb logcat -d | grep -A20 "FATAL EXCEPTION\|ANR in $app"; then exit 1; fi
 }
 
-# First use: the two notices, then the recording starts.
+# First use: the three notices, then the recording starts.
 open_with ''
 adb exec-out screencap -p > smoke/notice-radio.png
 tap 'Continuar'
+adb exec-out screencap -p > smoke/notice-active.png
+tap 'Ligar'
 adb exec-out screencap -p > smoke/notice-location.png
 tap 'Aceitar'
 check_recording first
@@ -111,7 +113,7 @@ INSERT INTO sample (time, lat, lon, acc, rssi, snr, margin, hops, preset, queued
 INSERT INTO passed VALUES (-3160, -9215), (-3161, -9215), (-3161, -9214);
 X
 cat > mesh.sql <<X
-INSERT INTO node VALUES (33, $now, 'Repetidor Teste', 'REP', 'RAK4631', 'ROUTER', -15.79, -47.88, 1100, 87, 4.0, 6.25, 0, 0),
+INSERT INTO node (num, heard, long_name, short_name, hardware, role, lat, lon, altitude, battery, voltage, snr, hops, mqtt) VALUES (33, $now, 'Repetidor Teste', 'REP', 'RAK4631', 'ROUTER', -15.79, -47.88, 1100, 87, 4.0, 6.25, 0, 0),
 (50, $now, 'Outro nó', 'OUT', 'T_BEAM', 'CLIENT', -15.77, -47.87, NULL, 55, 3.8, NULL, 2, 0);
 INSERT INTO link VALUES (33, 50, 'NEIGHBOR', 3.0, $now, 2);
 X
@@ -119,56 +121,69 @@ adb push seed.sql mesh.sql /data/local/tmp/
 adb shell "sqlite3 $db/samples.db < /data/local/tmp/seed.sql && sqlite3 $db/mesh.db < /data/local/tmp/mesh.sql && chown -R \$(stat -c %u:%g $db) $db && restorecon -R $db"
 
 # With radios that have worked before, recording starts by itself.
-open_with '<boolean name="accepted" value="true" /><string name="known_radios">AA:BB:CC:DD:EE:FF Teste&#10;AA:BB:CC:DD:EE:00 Outro</string><int name="log_node_AA:BB:CC:DD:EE:FF" value="1" /><int name="log_sf_AA:BB:CC:DD:EE:FF" value="11" /><string name="log_preset_AA:BB:CC:DD:EE:FF">LONG_FAST</string>'
+open_with '<boolean name="accepted" value="true" /><int name="own_node" value="1" /><string name="known_radios">AA:BB:CC:DD:EE:FF Teste&#10;AA:BB:CC:DD:EE:00 Outro</string><int name="log_node_AA:BB:CC:DD:EE:FF" value="1" /><int name="log_sf_AA:BB:CC:DD:EE:FF" value="11" /><string name="log_preset_AA:BB:CC:DD:EE:FF">LONG_FAST</string>'
+# Who used the app before is asked about the test signals.
+tap 'Ligar'
 check_recording again
 adb exec-out screencap -p > smoke/map.png
-tap 'Enquadrar a cobertura'
+tap 'Enquadrar os nós'
 adb exec-out screencap -p > smoke/framed.png
 tap 'Minha posição'
 adb exec-out screencap -p > smoke/followed.png
 tap 'Girar no sentido do deslocamento'
 adb exec-out screencap -p > smoke/heading.png
 tap 'Manter o norte para cima'
-tap 'Mais'
-tap 'Meu sinal'
+tap 'Conexão'
+adb exec-out screencap -p > smoke/connection.png
+reach 'Meu sinal'
 adb exec-out screencap -p > smoke/signal.png
 tap 'Fechar'
-tap 'Minhas estatísticas'
+tap 'Conexão'
+reach 'Minhas estatísticas'
 adb exec-out screencap -p > smoke/stats.png
 tap 'Fechar'
-tap 'Histórico'
+tap 'Conexão'
+reach 'Histórico'
 adb exec-out screencap -p > smoke/history.png
 tap 'RSSI -110 dBm, SNR -5.0 dB'
 adb exec-out screencap -p > smoke/picked.png
-tap 'Menos'
 # Close to the phone, so that the region to download below is small.
 tap 'Minha posição'
 tap 'Configurações'
 adb exec-out screencap -p > smoke/settings.png
-reach 'Testar se a rede me ouve'
-adb exec-out screencap -p > smoke/active.png
-tap 'Ligar'
+tap 'Mapeamento'
+adb exec-out screencap -p > smoke/mapping.png
 reach 'Criar no centro do mapa'
 tap 'Raio de 200 m'
 adb exec-out screencap -p > smoke/private.png
 tap 'Criar'
 screen_has 'Área 1, raio de 200 m'
+reach 'Som ao ouvir a rede'
+tap 'Voltar'
+tap 'Mapa'
+adb exec-out screencap -p > smoke/map-options.png
 reach 'Cores para daltônicos'
-reach 'Mapa escuro'
 reach 'Baixar a região da tela'
-sleep 45
+# The light map and the dark one.
+sleep 75
 adb exec-out screencap -p > smoke/offline.png
 screen_has '1 região baixada'
-scroll
-reach 'Manter a tela ligada'
-reach 'Som ao ouvir a rede'
-adb exec-out screencap -p > smoke/options.png
+tap 'Voltar'
+tap 'Retenções'
+adb exec-out screencap -p > smoke/kept.png
+screen_has 'Nós (2)'
+tap 'Voltar'
+tap 'Sistema'
+tap 'Escuro'
+tap 'Manter a tela ligada'
+adb exec-out screencap -p > smoke/system.png
 tap 'Fechar'
 adb exec-out screencap -p > smoke/dark.png
-screen_has 'Área privada: a cobertura não é gravada aqui\|Procurando os rádios'
+screen_has 'Procurando os rádios'
 adb shell dumpsys window | grep -q 'KEEP_SCREEN_ON'
 
 tap 'Configurações'
+tap 'Conexões'
 tap 'Procurar outro rádio'
 adb exec-out screencap -p > smoke/radios.png
 screen_has 'Cabo USB'
@@ -187,12 +202,17 @@ tap 'Ver no mapa'
 adb exec-out screencap -p > smoke/node-on-map.png
 tap 'Mensagens'
 adb exec-out screencap -p > smoke/messages.png
+tap 'Outro nó'
+adb exec-out screencap -p > smoke/conversation.png
+screen_has 'Conecte o rádio desta conversa'
+tap 'Voltar'
 tap 'Tráfego'
 adb exec-out screencap -p > smoke/traffic.png
 tap 'Mapa'
 
 # Changing the radio while recording goes on with the other one.
 tap 'Configurações'
+tap 'Conexões'
 tap 'Outro'
 check_recording switched
 adb shell cat /data/data/$app/shared_prefs/settings.xml | grep -q '<string name="radio">AA:BB:CC:DD:EE:00<'
