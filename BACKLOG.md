@@ -91,3 +91,7 @@ Só registrados, a pedido do mantenedor em 26/12/2026; não implementar até o p
   - Se o Android estiver com as notificações do app bloqueadas, dizer isso ali, com atalho para liberar.
   - O PC tem também 6 sons, volume e botões separados para particulares e canais: sugestão de separar particulares e canais, e deixar o tipo de som e o volume com o Android.
   - Não confundir com "Som ao ouvir a rede" e "Som ao perder o rádio", que já existem e são do mapeamento.
+- **Configurações > Mapa: aparência dos enlaces** ("mostrar/esconder os enlaces entre os nós, tipo de linha, espessura e cor"). Mostrar e esconder fica no item de escolher o que ver, em Configurações > Mapa > Ver.
+  - Cor e espessura, separadas para rádio e MQTT, com os valores do PC (`mapRfColor`, `mapRfWidth`, `mapInternetColor`, `mapInternetWidth`): rádio amarelo `#ffff00`, espessura 2; MQTT vermelho `#ff3322`, espessura 3; de 1 a 12. Hoje o Android usa azul para rádio e roxo para MQTT, fixos em `MeshMap.kt`.
+  - Tipo de linha: o PC não deixa escolher; é contínua para rádio e pontilhada para MQTT. Sugestão: contínua, tracejada ou pontilhada para cada um, com o padrão do PC, e um aviso quando os dois ficarem iguais, porque o traço é o que separa enlace de rádio de internet.
+  - Botão para restaurar os padrões, como no PC, e uma linha de exemplo ao lado das opções (sugestão). Conferir se o amarelo aparece bem no mapa claro.
