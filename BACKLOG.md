@@ -85,3 +85,9 @@ Só registrados, a pedido do mantenedor em 26/12/2026; não implementar até o p
   - Estrela para marcar e desmarcar, nos detalhes do nó e na lista da aba Nós. Na tabela, a estrela é também uma coluna que ordena (sugestão).
   - Na aba Mensagens, leitura: primeiros entre os nós, logo abaixo do canal principal, como no PC; entre eles, a conversa mais recente em cima.
   - No PC, a lista de favoritos é a mesma do rádio, nos dois sentidos (`setFavorite`/`removeFavorite`): favoritar com o rádio conectado também marca nele, e sem rádio fica pendente até conectar. Sugestão: fazer igual, enviando cada mudança uma vez por conexão. É comando local, sem transmissão. Conferir com rádio real.
+- **Configurações > Notificações: som ao chegar mensagem** ("som quando chegar alguma mensagem, com possibilidade de ligar e desligar").
+  - Já existe: aviso do Android a cada mensagem nova, com o som padrão do celular (`MessageNotice.kt`), se a pessoa permitiu notificações. Só dá para calar nas configurações do Android, e a conversa aberta na tela não avisa.
+  - Falta: a seção Notificações com o botão liga/desliga do som. Desligado, o aviso continua aparecendo, sem som. Sugestão: ligado por padrão, que é o que já acontece hoje.
+  - Se o Android estiver com as notificações do app bloqueadas, dizer isso ali, com atalho para liberar.
+  - O PC tem também 6 sons, volume e botões separados para particulares e canais: sugestão de separar particulares e canais, e deixar o tipo de som e o volume com o Android.
+  - Não confundir com "Som ao ouvir a rede" e "Som ao perder o rádio", que já existem e são do mapeamento.
