@@ -25,16 +25,9 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@v5
-      - id: play
-        uses: google-github-actions/auth@v3
-        with:
-          credentials_json: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
-          token_format: access_token
-          access_token_scopes: https://www.googleapis.com/auth/androidpublisher
-          create_credentials_file: false
       - name: Check the access to Google Play
         env:
-          PLAY_TOKEN: ${{ steps.play.outputs.access_token }}
+          PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
         run: python3 .github/play-upload.py --verificar
 
   bundle:
@@ -96,18 +89,10 @@ jobs:
           echo "BUNDLE=$file" >> "$GITHUB_ENV"
           echo "VERSION=$version" >> "$GITHUB_ENV"
       # Só o teste interno. Produção e teste fechado continuam sendo passos à parte, no Play Console.
-      - id: play
-        if: ${{ !inputs.apk }}
-        uses: google-github-actions/auth@v3
-        with:
-          credentials_json: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
-          token_format: access_token
-          access_token_scopes: https://www.googleapis.com/auth/androidpublisher
-          create_credentials_file: false
       - name: Send to the internal test
         if: ${{ !inputs.apk }}
         env:
-          PLAY_TOKEN: ${{ steps.play.outputs.access_token }}
+          PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
         run: python3 .github/play-upload.py "$BUNDLE" "$VERSION"
       - name: Remove the upload key
         if: always()
