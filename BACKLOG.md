@@ -4,7 +4,7 @@ Issue da v0.1: https://github.com/alexpmr/mesh-analyzer-android/issues/1
 
 ## v0.1 — mapa, mensagens e mapeamento de cobertura
 
-No código: nós, enlaces, tráfego e mensagens; mapeamento do PT2VHF Mesh Mapper; envio com `client: "mesh-android"`; tela de abertura igual à da versão Windows.
+No código: nós, enlaces, tráfego e mensagens; mapeamento do PT2VHF Mesh Mapper; envio com `client: "mesh-android"`; tela de abertura no estilo do PT2VHF Mesh Mapper.
 
 Pendente antes de publicar:
 - Testar com rádio real: Bluetooth e cabo, NodeDB, receber e enviar em canal e conversa direta, medições no mapa público.

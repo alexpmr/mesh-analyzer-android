@@ -39,10 +39,8 @@ X
     adb shell am start -W -n $app/.MainActivity
     sleep 2
     adb exec-out screencap -p > smoke/splash.png
-    # As in the Windows version, the opening screen stays until it is closed.
-    screen_has 'Powered by www.PT2VHF.com'
-    tap 'Fechar'
-    sleep 17
+    # The opening screen goes away by itself.
+    sleep 25
 }
 
 # Taps the centre of what is called $1, from its bounds="[x1,y1][x2,y2]".

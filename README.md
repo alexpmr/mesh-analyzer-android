@@ -49,7 +49,7 @@ A engrenagem abre as Configurações. O botão de enquadrar mostra toda a área 
 
 ## Tela de abertura
 
-Igual à da versão Windows: o banner do PT2VHF, que abre www.pt2vhf.com, o nome e a versão do app, com a data, e o botão Fechar. Não tem contador: fica até você fechar, pelo botão ou pelo Voltar. A conexão com o rádio e o mapa já começam por baixo dela. Voltar ao app com o rádio conectado não a mostra. O banner é o mesmo arquivo do Windows, conferido por SHA-256 nos testes.
+Aparece por 5 segundos quando o app abre, ou até o botão Voltar, no estilo do PT2VHF Mesh Mapper: a malha do ícone do app sobre o globo, os símbolos de Mapa, Nós, Mensagens e Tráfego, e a versão com a data. A conexão com o rádio e o mapa já começam por baixo dela. Voltar ao app com o rádio conectado não a mostra.
 
 ## Rádios conhecidos
 
