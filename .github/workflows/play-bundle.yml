@@ -1,9 +1,15 @@
 name: Pacote do Google Play
-# Só roda quando pedido: gera o AAB assinado com a chave de upload, para enviar ao Play Console.
+# Só roda quando pedido: gera o AAB assinado com a chave de upload e o envia ao teste interno do Google Play.
+# Com "apk" marcado, gera só um APK para instalar à mão, assinado com a mesma chave, e não toca no Google Play.
 on:
   workflow_dispatch:
+    inputs:
+      apk:
+        description: Gerar só um APK para instalar à mão, sem enviar ao Google Play
+        type: boolean
+        default: false
 permissions:
-  contents: read
+  contents: write # para guardar o AAB num rascunho de release
 
 jobs:
   bundle:
@@ -28,14 +34,55 @@ jobs:
           done
           printenv ANDROID_KEYSTORE_BASE64 | base64 -d > "$RUNNER_TEMP/upload.jks"
           echo "SIGNING_STORE_FILE=$RUNNER_TEMP/upload.jks" >> "$GITHUB_ENV"
-      - run: ./gradlew :core:test :app:testDebugUnitTest :app:bundleRelease
+      - run: ./gradlew :core:test :app:testDebugUnitTest :app:${{ inputs.apk && 'assembleRelease -PsplitApks' || 'bundleRelease' }}
+      - name: Keep the APKs in a draft release
+        if: inputs.apk
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(sed -n 's/.*versionName = "\(.*\)".*/\1/p' app/build.gradle.kts)
+          code=$(sed -n 's/.*versionCode = \([0-9]*\).*/\1/p' app/build.gradle.kts)
+          # Quase todo celular é arm64-v8a; armeabi-v7a fica para os antigos.
+          for abi in arm64-v8a armeabi-v7a; do
+            file="mesh-analyzer-$version-$code-$abi.apk"
+            cp "app/build/outputs/apk/release/app-$abi-release.apk" "$file"
+            "$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner" verify --verbose --print-certs "$file"
+            sha256sum "$file" > "$file.sha256"
+          done
+          gh release create "apk-$GITHUB_RUN_NUMBER" mesh-analyzer-*.apk mesh-analyzer-*.sha256 --draft --target "$GITHUB_SHA" \
+            --title "APK de teste $version ($code)" --notes "Gerado pela execução $GITHUB_RUN_ID."
       - name: Check the signature
+        if: ${{ !inputs.apk }}
         run: jarsigner -verify app/build/outputs/bundle/release/app-release.aab | grep 'jar verified'
-      - uses: actions/upload-artifact@v4
+      # Um rascunho só aparece para quem escreve no repositório. Daqui o AAB vai para a pasta do Alex, já descompactado.
+      - name: Keep the bundle in a draft release
+        if: ${{ !inputs.apk }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(sed -n 's/.*versionName = "\(.*\)".*/\1/p' app/build.gradle.kts)
+          code=$(sed -n 's/.*versionCode = \([0-9]*\).*/\1/p' app/build.gradle.kts)
+          file="mesh-analyzer-$version-$code.aab"
+          cp app/build/outputs/bundle/release/app-release.aab "$file"
+          sha256sum "$file" > "$file.sha256"
+          gh release create "play-$GITHUB_RUN_NUMBER" "$file" "$file.sha256" --draft --target "$GITHUB_SHA" \
+            --title "Pacote do Google Play $version ($code)" --notes "Gerado pela execução $GITHUB_RUN_ID."
+          echo "BUNDLE=$file" >> "$GITHUB_ENV"
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+      # Só o teste interno. Produção e teste fechado continuam sendo passos à parte, no Play Console.
+      - id: play
+        if: ${{ !inputs.apk }}
+        uses: google-github-actions/auth@v3
         with:
-          name: play-bundle
-          path: app/build/outputs/bundle/release/app-release.aab
-          if-no-files-found: error
+          credentials_json: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          token_format: access_token
+          access_token_scopes: https://www.googleapis.com/auth/androidpublisher
+          create_credentials_file: false
+      - name: Send to the internal test
+        if: ${{ !inputs.apk }}
+        env:
+          PLAY_TOKEN: ${{ steps.play.outputs.access_token }}
+        run: python3 .github/play-upload.py "$BUNDLE" "$VERSION"
       - name: Remove the upload key
         if: always()
         run: rm -f "$RUNNER_TEMP/upload.jks"
