@@ -16,3 +16,8 @@ Pendente antes de publicar:
 ## Próxima versão
 
 - **Consultar nós pela rede** (escolhido pelo mantenedor em 26/12/2026): nos detalhes do nó, pedir rota (traceroute), telemetria e posição, com a resposta na tela. No código; **falta testar com rádio real**.
+
+Só registrados, a pedido do mantenedor em 26/12/2026; não implementar até o pedido de versão nova:
+
+- **Mapa: ícones conforme o tipo do nó** ("usar ícones dependendo do tipo do nó"). O mantenedor vai mandar uma imagem de exemplo.
+- **Mapa: deixar só o mapa** ("tirar a parte inferior que mostra o texto sobre a cobertura. Deixar só o mapa mesmo"). O painel de baixo também tem Parar/Iniciar, Escolher rádio, o aviso do estado da conexão e o "Mais" (Meu sinal, Minhas estatísticas, Histórico, trocar rádio, versão e marca registrada): ao tirá-lo, achar outro lugar para eles.
