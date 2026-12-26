@@ -104,3 +104,13 @@ Só registrados, a pedido do mantenedor em 26/12/2026; não implementar até o p
   - Nada disso reduz o que o app guarda hoje. Favoritos e apelidos não devem sumir com a limpeza de nós (sugestão).
   - As medições de cobertura não estão nas retenções do PC: continuam sem prazo, a menos que o mantenedor peça.
   - Mudar o limite de 20.000 no README e na política de privacidade, que o citam.
+- **Configurações > Conexões: só rádios na lista Bluetooth** ("mostrar apenas os nós ble que tem meshtastic ou meshcore e não tudo que tem pareado no celular").
+  - Hoje os aparelhos por perto entram pelo serviço que anunciam (`6ba1b218-…`, o do Meshtastic) ou pelo nome. Os conectados ou pareados entram **só pelo nome**, se terminar em `_` e quatro dígitos hexadecimais (`isRadioName`), o que deixa passar outros aparelhos com nome parecido e esconde rádios renomeados.
+  - Passar a confirmar pelo serviço: o que o aparelho anuncia, os que o Android guardou de um pareado (`BluetoothDevice.uuids`, que pode vir vazio em aparelhos BLE) ou já ter funcionado neste app. Um pareado sem confirmação não aparece até ser visto por perto (sugestão).
+  - MeshCore, como o PC reconhece (`device_detection.py`): nome começando em "MeshCore-" e o serviço `6e400001-…`. Esse serviço, sozinho, não basta: é genérico, e outros aparelhos o usam.
+  - Pedir ao mantenedor os nomes dos aparelhos errados que aparecem na lista, para testar.
+- **Conexão automática ao abrir o app** ("prioridade para o otg e em segundo lugar, algum nó ble que esteja ativo e pareado").
+  - Já existe: ao abrir, um rádio no cabo é usado sozinho, mesmo com outro escolhido, se for de fabricante conhecido (`watchCable`). Sem cabo, conecta ao último rádio usado e, depois de 10 segundos, a outro que **já tenha funcionado no app**.
+  - Falta: usar também um rádio Bluetooth pareado no Android, por perto e nunca usado no app. Ordem: cabo, último usado, outros conhecidos, pareados por perto.
+  - Cuidados (sugestão): se o rádio estiver em uso pelo app oficial, não tomar a conexão, já que ele entrega cada pacote a um app só; e manter o aceite do primeiro uso antes da primeira conexão, que pode ligar uma opção no rádio e reiniciá-lo.
+- **Suporte a rádios MeshCore** (a decidir pelo mantenedor). O app só fala Meshtastic: sem isso, um rádio MeshCore na lista não conecta. O PC usa o protocolo Companion (`meshcore_driver.py`, `meshcore_data.py`), que teria de ser feito em Kotlin para o Bluetooth e o cabo; é um trabalho grande, à parte. Até lá, sugestão: mostrar o rádio MeshCore marcado como "ainda não suportado", sem deixar escolher. Se for feito, valem também as opções de MeshCore do menu Ver.
