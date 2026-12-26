@@ -2,6 +2,9 @@
 
 Usa o token em PLAY_TOKEN. Enquanto o app não tiver sido publicado, o Play só aceita a versão como rascunho; nesse caso
 ela fica no Play Console à espera de alguém lançar. Nunca mexe em outra faixa.
+
+play-upload.py --verificar confere a chave e o acesso: regrava a faixa como ela já está, pede ao Play que valide e
+descarta tudo, sem publicar nada.
 """
 import json
 import os
@@ -40,6 +43,23 @@ def send(bundle, version, notes, status):
     return code
 
 
+def check():
+    try:
+        edit = call("POST", API, {})["id"]
+        try:
+            releases = call("GET", f"{API}/{edit}/tracks/{TRACK}").get("releases", [])
+            for release in releases:
+                print("No teste interno:", release.get("name"), release.get("versionCodes"), release["status"])
+            if releases:
+                call("PUT", f"{API}/{edit}/tracks/{TRACK}", {"track": TRACK, "releases": releases})
+                call("POST", f"{API}/{edit}:validate")
+        finally:
+            call("DELETE", f"{API}/{edit}")
+    except PlayError as error:
+        sys.exit(f"::error::O Google Play recusou a verificação. {error}")
+    print("Chave e acesso ao teste interno conferidos; nada foi publicado")
+
+
 def main(path, version):
     with open(path, "rb") as file:
         bundle = file.read()
@@ -64,4 +84,4 @@ def main(path, version):
 
 
 if __name__ == "__main__":
-    main(*sys.argv[1:])
+    check() if sys.argv[1:] == ["--verificar"] else main(*sys.argv[1:])
