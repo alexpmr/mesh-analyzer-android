@@ -188,6 +188,13 @@ tap 'Retenções'
 adb exec-out screencap -p > smoke/kept.png
 screen_has 'Nós (2)'
 tap 'Voltar'
+tap 'Configurar o rádio'
+screen_has 'Conecte o rádio para ler'
+tap 'Voltar'
+tap 'Cópia de segurança'
+adb exec-out screencap -p > smoke/backup.png
+screen_has 'Salvar uma cópia'
+tap 'Voltar'
 tap 'Sistema'
 tap 'Escuro'
 tap 'Manter a tela ligada'
@@ -210,9 +217,20 @@ adb exec-out screencap -p > smoke/layers.png
 tap 'Fechar'
 tap 'Nós'
 adb exec-out screencap -p > smoke/nodes.png
+tap 'Repetidores'
+adb exec-out screencap -p > smoke/repeaters.png
+screen_has 'rotas: 0'
+tap 'Fechar'
 tap 'Repetidor Teste'
 adb exec-out screencap -p > smoke/node.png
 screen_has 'Perguntar ao nó'
+tap 'Gráficos'
+adb exec-out screencap -p > smoke/charts.png
+tap 'Fechar'
+tap 'Análise de enlace'
+adb exec-out screencap -p > smoke/link.png
+screen_has 'Consultar o relevo'
+tap 'Fechar'
 tap 'Ver no mapa'
 adb exec-out screencap -p > smoke/node-on-map.png
 tap 'Mensagens'

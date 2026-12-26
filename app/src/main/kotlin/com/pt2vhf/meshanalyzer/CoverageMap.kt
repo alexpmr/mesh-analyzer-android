@@ -64,7 +64,7 @@ private const val SPOT_MIN_PX = 4f
 private const val PUBLIC_MIN_PX = 7f
 
 // In those halves: how far a patch of heat goes, fading, and the size of a place with nothing heard.
-private const val HEAT_SPREAD = 2.4f
+private const val HEAT_SPREAD = 3.4f
 private const val SILENCE_SPREAD = 0.7f
 
 /** Apart from the qualities, and visible on both maps. */
