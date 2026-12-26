@@ -1,6 +1,7 @@
 name: Pacote do Google Play
 # Só roda quando pedido: gera o AAB assinado com a chave de upload e o envia ao teste interno do Google Play.
 # Com "apk" marcado, gera só um APK para instalar à mão, assinado com a mesma chave, e não toca no Google Play.
+# Com "verificar" marcado, só confere se a chave do Google Play funciona: não gera pacote e não publica nada.
 on:
   workflow_dispatch:
     inputs:
@@ -8,11 +9,29 @@ on:
         description: Gerar só um APK para instalar à mão, sem enviar ao Google Play
         type: boolean
         default: false
+      verificar:
+        description: Só conferir o acesso ao Google Play, sem gerar nem publicar nada
+        type: boolean
+        default: false
 permissions:
   contents: write # para guardar o AAB num rascunho de release
 
 jobs:
+  check:
+    if: inputs.verificar
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v5
+      - name: Check the access to Google Play
+        env:
+          PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+        run: python3 .github/play-upload.py --verificar
+
   bundle:
+    if: ${{ !inputs.verificar }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
@@ -70,18 +89,10 @@ jobs:
           echo "BUNDLE=$file" >> "$GITHUB_ENV"
           echo "VERSION=$version" >> "$GITHUB_ENV"
       # Só o teste interno. Produção e teste fechado continuam sendo passos à parte, no Play Console.
-      - id: play
-        if: ${{ !inputs.apk }}
-        uses: google-github-actions/auth@v3
-        with:
-          credentials_json: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
-          token_format: access_token
-          access_token_scopes: https://www.googleapis.com/auth/androidpublisher
-          create_credentials_file: false
       - name: Send to the internal test
         if: ${{ !inputs.apk }}
         env:
-          PLAY_TOKEN: ${{ steps.play.outputs.access_token }}
+          PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
         run: python3 .github/play-upload.py "$BUNDLE" "$VERSION"
       - name: Remove the upload key
         if: always()

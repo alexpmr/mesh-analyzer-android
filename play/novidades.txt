@@ -1,1 +1,1 @@
-Primeira versão de teste: mapa, nós, mensagens, tráfego e mapeamento de cobertura de redes Meshtastic, por Bluetooth ou cabo USB.
+App menor e compatível com mais celulares. O mapa passou de Vulkan para OpenGL: conte se ele ficou lento ou travou no seu aparelho.
