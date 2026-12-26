@@ -10,6 +10,7 @@ import org.meshtastic.proto.MeshPacket
 import org.meshtastic.proto.PortNum
 import org.meshtastic.proto.RouteDiscovery
 import org.meshtastic.proto.Routing
+import org.meshtastic.proto.User
 
 private const val OWN = 0x10
 private const val ANA = 0x21
@@ -27,7 +28,7 @@ class QuestionTest {
     @Test
     fun `a question goes to one node and wants an answer`() {
         for (ask in Ask.entries) {
-            val packet = asked.copy(ask = ask).packet(channel = 2)
+            val packet = asked.copy(ask = ask).packet(channel = 2, me = User.Builder().long_name("Eu").build())
             assertEquals(listOf(7, ANA, 2), listOf(packet.id, packet.to, packet.channel))
             assertEquals(ask.port, packet.decoded!!.portnum)
             assertTrue(packet.decoded!!.want_response)

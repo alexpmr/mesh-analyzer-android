@@ -9,6 +9,7 @@ import org.meshtastic.proto.Position
 import org.meshtastic.proto.RouteDiscovery
 import org.meshtastic.proto.Routing
 import org.meshtastic.proto.Telemetry
+import org.meshtastic.proto.User
 
 /** How long an answer may take, as it crosses the network twice. One that comes later still counts. */
 const val ANSWER_TIMEOUT_MS = 60_000L
@@ -18,6 +19,7 @@ enum class Ask(val port: PortNum, val gapMs: Long) {
     ROUTE(PortNum.TRACEROUTE_APP, 30_000),
     TELEMETRY(PortNum.TELEMETRY_APP, 10_000),
     POSITION(PortNum.POSITION_APP, 10_000),
+    NODE(PortNum.NODEINFO_APP, 10_000),
 }
 
 sealed interface Outcome {
@@ -35,7 +37,7 @@ sealed interface Outcome {
 }
 
 /** Something asked of [node] in the packet [id]. */
-data class Question(val id: Int, val node: Int, val ask: Ask, val outcome: Outcome) {
+data class Question(val id: Int, val node: Int, val ask: Ask, val outcome: Outcome, /** Asked by the app itself. */ val isAuto: Boolean = false) {
     val isPending get() = outcome == Outcome.Queued || outcome == Outcome.Waiting
 
     /** This question once [packet] has come. Only what names the question answers it: nodes also tell these things unasked. */
@@ -51,12 +53,16 @@ data class Question(val id: Int, val node: Int, val ask: Ask, val outcome: Outco
         }
     }
 
-    /** The packet that asks, on the [channel] where the node was heard. It tells nothing of this radio but its number. */
-    fun packet(channel: Int): MeshPacket {
+    /**
+     * The packet that asks, on the [channel] where the node was heard. It tells nothing of this radio but its number, except
+     * when asking who the node is: that also says who asks, and an empty [me] could wipe this radio's name over there.
+     */
+    fun packet(channel: Int, me: User?): MeshPacket {
         val payload = when (ask) {
             Ask.ROUTE -> RouteDiscovery.ADAPTER.encode(RouteDiscovery.Builder().build())
             Ask.TELEMETRY -> Telemetry.ADAPTER.encode(Telemetry.Builder().device_metrics(DeviceMetrics.Builder().build()).build())
             Ask.POSITION -> Position.ADAPTER.encode(Position.Builder().build())
+            Ask.NODE -> User.ADAPTER.encode(requireNotNull(me) { "The radio has not told who it is" })
         }
         return MeshPacket.Builder()
             .id(id)

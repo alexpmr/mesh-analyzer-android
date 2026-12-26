@@ -1,33 +1,30 @@
 package com.pt2vhf.meshanalyzer
 
-import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Badge
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -36,30 +33,43 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LifecycleResumeEffect
-import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.repeatOnLifecycle
-import com.pt2vhf.meshanalyzer.core.MAX_TEXT_BYTES
 import com.pt2vhf.meshanalyzer.core.NodeFacts
+import com.pt2vhf.meshanalyzer.core.isNode
+import com.pt2vhf.meshanalyzer.core.replyIn
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
-import java.time.Instant
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
 
-private const val SHOWN = 300
+private const val MAX_FOUND = 100
+private const val DAY_MS = 24 * 60 * 60_000L
 
-private class Inbox(val talks: List<Pair<Talk, Conversation?>>, val channels: Map<Int, String>, val names: Map<Int, NodeFacts>)
+/** From this width on, the list and the conversation go side by side, as on a computer. */
+private val WIDE = 600.dp
 
-/** The channels of the radio, always there, and the nodes that wrote or were written to. [onOpen] gets the one tapped. */
+class Inbox(val talks: List<Pair<Talk, Conversation?>>, val channels: Map<Int, String>, val names: Map<Int, NodeFacts>)
+
+/**
+ * Everyone the radio [own] can write to, as in the version for computers: the main channel, the favorites, the conversations
+ * with the latest first, and then the nodes with none.
+ */
+fun MeshStore.inbox(own: Int): Inbox {
+    val nodes = nodes().associateBy { it.num }
+    val channels = channels(own)
+    val had = conversations(own).associateBy { it.latest.talk }
+    val stars = nodes.values.filter { it.isFavorite && it.num != own }.map { Talk.Private(it.num) }.sortedByDescending { had[it]?.latest?.id ?: 0 }
+    val main = listOf(Talk.Channel(0)).filter { it.index in channels || it in had }
+    val others = nodes.keys.filter { it != own && it.isNode() }.map(Talk::Private)
+    val order: Set<Talk> = LinkedHashSet<Talk>() + main + stars + had.keys + channels.keys.map(Talk::Channel) + others
+    return Inbox(order.map { it to had[it] }, channels, nodes)
+}
+
+/** The channels of the radio and the nodes to write to. [onOpen] gets the one tapped, and [onNode] a node to see. */
 @Composable
-fun MessagesScreen(app: AnalyzerApp, open: Talk?, onOpen: (Talk?) -> Unit) {
+fun MessagesScreen(app: AnalyzerApp, open: Talk?, onOpen: (Talk?) -> Unit, onNode: (Int) -> Unit) {
     val own by app.settings.ownNode.collectAsStateWithLifecycle()
     val radio = own
     if (radio == null) {
@@ -68,46 +78,107 @@ fun MessagesScreen(app: AnalyzerApp, open: Talk?, onOpen: (Talk?) -> Unit) {
             EmptyMesh(app, R.string.messages_none)
         }
     }
-    val inbox by remember(radio) {
-        app.mesh.watch {
-            val had = conversations(radio)
-            val channels = channels(radio)
-            val quiet = channels.keys.map(Talk::Channel).filter { channel -> had.none { it.latest.talk == channel } }
-            Inbox(had.map { it.latest.talk to it } + quiet.map { it to null }, channels, nodes().associateBy { it.num })
-        }
-    }.collectAsStateWithLifecycle(null)
+    val inbox by remember(radio) { app.mesh.watch { inbox(radio) } }.collectAsStateWithLifecycle(null)
     val shown = inbox ?: return
-    if (open != null) return ConversationScreen(app, radio, open, shown.names, titleOf(open, shown)) { onOpen(null) }
+    // An old message found in the search, to open the conversation at.
+    var target by rememberSaveable { mutableStateOf<Long?>(null) }
+    fun open(talk: Talk?, at: Long? = null) {
+        target = at
+        onOpen(talk)
+    }
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val isWide = maxWidth >= WIDE
+        val conversation = @Composable { talk: Talk ->
+            ConversationScreen(app, radio, talk, shown.names, titleOf(talk, shown), target, onBack = { open(null) }.takeIf { !isWide }, onNode)
+        }
+        when {
+            isWide -> Row(Modifier.fillMaxSize()) {
+                Column(Modifier.weight(0.4f)) { TalkList(app, radio, shown, open, ::open) }
+                VerticalDivider()
+                Column(Modifier.weight(0.6f)) {
+                    if (open == null) Text(stringResource(R.string.talk_pick), Modifier.padding(24.dp)) else conversation(open)
+                }
+            }
+            open != null -> conversation(open)
+            else -> TalkList(app, radio, shown, null, ::open)
+        }
+    }
+}
+
+@Composable
+private fun TalkList(app: AnalyzerApp, radio: Int, inbox: Inbox, open: Talk?, onOpen: (Talk, Long?) -> Unit) {
+    var search by rememberSaveable { mutableStateOf("") }
+    var searching by rememberSaveable { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
         Heading(stringResource(R.string.messages), null)
-        if (shown.talks.isEmpty()) return@Column EmptyMesh(app, R.string.messages_none)
-        Text(stringResource(R.string.messages_text), style = MaterialTheme.typography.bodySmall)
+        if (inbox.talks.isEmpty()) return@Column EmptyMesh(app, R.string.messages_none)
+        OutlinedTextField(
+            search,
+            { search = it },
+            Modifier.fillMaxWidth(),
+            placeholder = { Text(stringResource(R.string.talk_search)) },
+            singleLine = true,
+        )
+        TextButton(onClick = { searching = true }) { Text(stringResource(R.string.history_search)) }
+        val wanted = search.trim().plain()
+        val found = inbox.talks.filter { (talk, _) ->
+            when (talk) {
+                is Talk.Channel -> wanted in inbox.channels[talk.index].orEmpty().plain()
+                is Talk.Private -> inbox.names[talk.node]?.matches(wanted) ?: wanted.isEmpty()
+            }
+        }
         LazyColumn(Modifier.fillMaxSize()) {
-            items(shown.talks) { (talk, had) ->
-                Row(
-                    Modifier.fillMaxWidth().clickable { onOpen(talk) }.padding(vertical = 12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(Modifier.weight(1f)) {
-                        Text(titleOf(talk, shown), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        val latest = had?.latest
-                        val text = latest?.let { if (talk is Talk.Channel && it.from != radio) "${shown.names.titleOf(it.from)}: ${it.text}" else it.text }
-                        Text(
-                            text ?: stringResource(R.string.talk_empty),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            style = MaterialTheme.typography.bodySmall,
-                        )
-                    }
-                    had?.let {
-                        Text(LocalContext.current.ago(it.latest.time).toString(), style = MaterialTheme.typography.labelSmall)
-                        if (it.unread > 0) Badge { Text(it.unread.toString()) }
-                    }
-                }
+            items(found, key = { it.first.toString() }) { (talk, had) ->
+                TalkRow(talk, had, inbox, radio, isOpen = talk == open) { onOpen(talk, null) }
                 HorizontalDivider()
             }
         }
+    }
+    if (searching) {
+        SearchDialog(
+            app,
+            radio,
+            inbox,
+            onPick = {
+                searching = false
+                onOpen(it.talk, it.id)
+            },
+            onDismiss = { searching = false },
+        )
+    }
+}
+
+@Composable
+private fun TalkRow(talk: Talk, had: Conversation?, inbox: Inbox, radio: Int, isOpen: Boolean, onClick: () -> Unit) = Row(
+    Modifier.fillMaxWidth()
+        .then(if (isOpen) Modifier.background(MaterialTheme.colorScheme.primary.copy(alpha = 0.15f)) else Modifier)
+        .clickable(onClick = onClick).padding(vertical = 10.dp),
+    horizontalArrangement = Arrangement.spacedBy(12.dp),
+    verticalAlignment = Alignment.CenterVertically,
+) {
+    val node = (talk as? Talk.Private)?.let { inbox.names[it.node] }
+    when (talk) {
+        is Talk.Channel -> Avatar("#", hue = null)
+        is Talk.Private -> Avatar(node.initials(talk.node), hueOf(talk.node))
+    }
+    Column(Modifier.weight(1f)) {
+        Row {
+            if (node?.isFavorite == true) Text("★ ", color = Color(0xFFFACC15))
+            Text(titleOf(talk, inbox), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        val latest = had?.latest
+        val text = latest?.let { replyIn(it.text)?.body ?: it.text }
+            ?.let { if (talk is Talk.Channel && latest.from != radio) "${inbox.names.titleOf(latest.from)}: $it" else it }
+        Text(
+            text ?: stringResource(R.string.talk_empty),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            style = MaterialTheme.typography.bodySmall,
+        )
+    }
+    had?.let {
+        Text(LocalContext.current.ago(it.latest.time).toString(), style = MaterialTheme.typography.labelSmall)
+        if (it.unread > 0) Badge { Text(it.unread.toString()) }
     }
 }
 
@@ -117,102 +188,53 @@ private fun titleOf(talk: Talk, inbox: Inbox) = when (talk) {
     is Talk.Private -> inbox.names.titleOf(talk.node)
 }
 
+/** Looks for a text in all the conversations of the radio. */
 @Composable
-private fun ConversationScreen(app: AnalyzerApp, radio: Int, talk: Talk, names: Map<Int, NodeFacts>, title: String, onBack: () -> Unit) {
-    val messages by remember(radio, talk) { app.mesh.watch { messages(radio, talk, SHOWN) } }.collectAsStateWithLifecycle(emptyList())
-    val connected by RecorderService.mesh.collectAsStateWithLifecycle()
-    val context = LocalContext.current
-    LifecycleResumeEffect(talk) {
-        openTalk.value = talk
-        context.dismissNotice(talk)
-        onPauseOrDispose { openTalk.value = null }
+private fun SearchDialog(app: AnalyzerApp, radio: Int, inbox: Inbox, onPick: (Message) -> Unit, onDismiss: () -> Unit) {
+    var text by rememberSaveable { mutableStateOf("") }
+    // In days, 0 being everything.
+    var period by rememberSaveable { mutableIntStateOf(0) }
+    var found by remember { mutableStateOf<List<Message>?>(null) }
+    LaunchedEffect(text, period) {
+        val wanted = text.trim().plain()
+        found = null
+        if (wanted.length < 2) return@LaunchedEffect
+        // While the person types, it waits.
+        delay(300)
+        val since = if (period == 0) 0 else System.currentTimeMillis() - period * DAY_MS
+        found = withContext(Dispatchers.IO) { app.mesh.search(radio, since, MAX_FOUND) { wanted in it.text.plain() } }
     }
-    val lifecycle = LocalLifecycleOwner.current.lifecycle
-    LaunchedEffect(talk, messages.lastOrNull()?.id) {
-        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) { withContext(Dispatchers.IO) { app.mesh.setSeen(radio, talk) } }
-    }
-    val time = remember { DateTimeFormatter.ofPattern("dd/MM HH:mm").withZone(ZoneId.systemDefault()) }
-    Column(Modifier.fillMaxSize().navigationBarsPadding().imePadding()) {
-        Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onBack) { Icon(painterResource(R.drawable.ic_back), stringResource(R.string.back)) }
-            Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleLarge)
-        }
-        // The list starts at the bottom, where the latest message is, and stays there as others come.
-        val list = rememberLazyListState()
-        LaunchedEffect(messages.lastOrNull()?.id) { if (list.firstVisibleItemIndex <= 1) list.scrollToItem(0) }
-        LazyColumn(
-            Modifier.weight(1f).fillMaxWidth().padding(horizontal = 12.dp),
-            list,
-            reverseLayout = true,
-            verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.Bottom),
-        ) {
-            items(messages.reversed(), key = { it.id }) { Bubble(it, names.takeIf { talk is Talk.Channel }, time) }
-        }
-        val sender = connected?.takeIf { it.ownNode == radio }
-        if (sender == null) {
-            Text(stringResource(R.string.cannot_send), Modifier.padding(16.dp), style = MaterialTheme.typography.bodySmall)
-        } else {
-            Writer(talk) { text -> RecorderService.send(app, sender, talk, text) }
-        }
-    }
-}
-
-@Composable
-private fun Bubble(message: Message, names: Map<Int, NodeFacts>?, time: DateTimeFormatter) {
-    val isMine = message.delivery != Delivery.RECEIVED
-    Box(Modifier.fillMaxWidth(), if (isMine) Alignment.CenterEnd else Alignment.CenterStart) {
-        Column(
-            Modifier.widthIn(max = 300.dp)
-                .background(if (isMine) Color(0xFF14532D) else Color(0xFF1E293B), RoundedCornerShape(12.dp))
-                .padding(horizontal = 12.dp, vertical = 8.dp),
-        ) {
-            if (!isMine && names != null) {
-                Text(names.titleOf(message.from), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelMedium)
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.history_search)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(text, { text = it }, Modifier.fillMaxWidth(), placeholder = { Text(stringResource(R.string.history_search_hint)) }, singleLine = true)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    for ((days, label) in listOf(7 to R.string.period_week, 30 to R.string.period_month, 365 to R.string.period_year, 0 to R.string.period_all)) {
+                        FilterChip(period == days, { period = days }, { Text(stringResource(label)) })
+                    }
+                }
+                val some = found
+                if (some?.isEmpty() == true) Text(stringResource(R.string.found_none))
+                LazyColumn(Modifier.weight(1f, fill = false)) {
+                    items(some.orEmpty(), key = { it.id }) { message ->
+                        Column(Modifier.fillMaxWidth().clickable { onPick(message) }.padding(vertical = 8.dp)) {
+                            Text(
+                                "${titleOf(message.talk, inbox)} · ${inbox.names.titleOf(message.from)}",
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                color = MaterialTheme.colorScheme.primary,
+                                style = MaterialTheme.typography.labelMedium,
+                            )
+                            Text(replyIn(message.text)?.body ?: message.text, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                            Text(fullTime(message.time), style = MaterialTheme.typography.labelSmall)
+                        }
+                        HorizontalDivider()
+                    }
+                }
             }
-            SelectionContainer {
-                Text(if (message.isReaction) stringResource(R.string.reacted, message.text) else message.text, color = Color.White)
-            }
-            val sentAt = time.format(Instant.ofEpochMilli(message.time))
-            Text(
-                listOfNotNull(sentAt, message.delivery.label?.let { stringResource(it) }).joinToString(" · "),
-                color = Color(0xFFCBD5E1),
-                style = MaterialTheme.typography.labelSmall,
-            )
-        }
-    }
-}
-
-private val Delivery.label: Int?
-    @StringRes get() = when (this) {
-        Delivery.RECEIVED -> null
-        Delivery.SENDING -> R.string.delivery_sending
-        Delivery.SENT -> R.string.delivery_sent
-        Delivery.REPEATED -> R.string.delivery_repeated
-        Delivery.DELIVERED -> R.string.delivery_delivered
-        Delivery.UNCONFIRMED -> R.string.delivery_unconfirmed
-        Delivery.FAILED -> R.string.delivery_failed
-    }
-
-@Composable
-private fun Writer(talk: Talk, onSend: (String) -> Unit) {
-    var text by rememberSaveable(talk.toString()) { mutableStateOf("") }
-    val size = text.trim().encodeToByteArray().size
-    Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
-        OutlinedTextField(
-            text,
-            { text = it },
-            Modifier.weight(1f),
-            placeholder = { Text(stringResource(R.string.write_here)) },
-            supportingText = { Text(stringResource(R.string.bytes_of, size, MAX_TEXT_BYTES)) },
-            isError = size > MAX_TEXT_BYTES,
-            maxLines = 4,
-        )
-        IconButton(
-            onClick = {
-                onSend(text.trim())
-                text = ""
-            },
-            enabled = size in 1..MAX_TEXT_BYTES,
-        ) { Icon(painterResource(R.drawable.ic_send), stringResource(R.string.send)) }
-    }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.close)) } },
+    )
 }

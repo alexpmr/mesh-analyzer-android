@@ -12,6 +12,7 @@ import org.meshtastic.proto.RouteDiscovery
 import org.meshtastic.proto.Routing
 import org.meshtastic.proto.Telemetry
 import org.meshtastic.proto.User
+import org.meshtastic.proto.Waypoint
 import java.io.IOException
 import kotlin.math.abs
 
@@ -46,6 +47,16 @@ data class NodeFacts(
     val hops: Int? = null,
     /** Whether it came over the internet. */
     val viaMqtt: Boolean = false,
+    /** When it told where it was. */
+    val placedAt: Long? = null,
+    /** Whether it gave its public key, with which private messages are sealed. */
+    val hasKey: Boolean = false,
+    /** What the person calls it. Only on this phone. */
+    val nickname: String? = null,
+    val isFavorite: Boolean = false,
+    /** When it last answered a check of presence, and how many it has left unanswered since it was last heard. */
+    val answeredAt: Long? = null,
+    val silences: Int = 0,
 )
 
 enum class LinkKind {
@@ -78,6 +89,9 @@ class Link private constructor(val a: Int, val b: Int, val kind: LinkKind, val s
 /** The answer to a message sent by this radio. */
 data class Receipt(val messageId: Int, val from: Int, val error: Routing.Error)
 
+/** A place someone marked for the others. [expiresAt] is null when it stays. */
+data class Mark(val id: Int, val from: Int, val name: String, val description: String, val lat: Double, val lon: Double, val expiresAt: Long?)
+
 data class Text(val text: String, val isReaction: Boolean)
 
 /** What a packet tells about the network. */
@@ -86,6 +100,11 @@ data class Contents(
     val links: List<Link> = emptyList(),
     val text: Text? = null,
     val receipt: Receipt? = null,
+    val mark: Mark? = null,
+    /** What the sender told of itself, for knowing how fresh each thing is. */
+    val told: Ask? = null,
+    /** The hops of a traceroute. */
+    val route: List<Link> = emptyList(),
 )
 
 fun Int.isNode() = this != 0 && this != EVERYONE
@@ -113,6 +132,8 @@ fun contentsOf(packet: MeshPacket, ownNode: Int, nowMillis: Long): Contents {
         else -> null
     }
     val data = packet.decoded
+    // Another radio may ask with the same kind of packet, and then it tells nothing.
+    val told = data?.let { Ask.entries.find { ask -> ask.port == it.portnum } }?.takeIf { it != Ask.ROUTE || data.request_id != 0 }
     return Contents(
         node = data?.let { heard.with(it) } ?: heard,
         links = listOfNotNull(reception) + data?.let { linksIn(it, packet, viaMqtt) }.orEmpty(),
@@ -121,7 +142,17 @@ fun contentsOf(packet: MeshPacket, ownNode: Int, nowMillis: Long): Contents {
             answer.payload.read(Routing.ADAPTER::decode)?.takeIf { it.route_request == null && it.route_reply == null }
                 ?.let { Receipt(answer.request_id, packet.from, it.error_reason ?: Routing.Error.NONE) }
         },
+        mark = data?.takeIf { it.portnum == PortNum.WAYPOINT_APP }?.payload?.read(Waypoint.ADAPTER::decode)?.let { markOf(it, packet.from) },
+        told = told?.takeIf { data.payload.size > 0 },
+        route = data?.takeIf { it.portnum == PortNum.TRACEROUTE_APP }?.let { linksIn(it, packet, viaMqtt) }.orEmpty(),
     )
+}
+
+private fun markOf(point: Waypoint, from: Int): Mark? {
+    val lat = (point.latitude_i ?: return null) / 1e7
+    val lon = (point.longitude_i ?: return null) / 1e7
+    if (abs(lat) > 90 || abs(lon) > 180) return null
+    return Mark(point.id, from, point.name.orEmpty().trim(), point.description.orEmpty().trim(), lat, lon, point.expire.takeIf { it != 0 }?.toMillis())
 }
 
 /** What the connected radio remembers of a node. */
@@ -131,11 +162,13 @@ fun factsOf(info: NodeInfo): NodeFacts = NodeFacts(
     hops = info.hops_away.takeIf { !info.via_mqtt },
     snr = info.snr.takeIf { it != 0f && info.hops_away == 0 && !info.via_mqtt },
     viaMqtt = info.via_mqtt,
-).with(info.user).with(info.position).with(info.device_metrics)
+).with(info.user).with(info.position).with(info.device_metrics).run {
+    copy(placedAt = info.position?.time?.takeIf { it != 0 && lat != null }?.toMillis())
+}
 
 private fun NodeFacts.with(data: Data): NodeFacts = when (data.portnum) {
     PortNum.NODEINFO_APP -> with(data.payload.read(User.ADAPTER::decode))
-    PortNum.POSITION_APP -> with(data.payload.read(Position.ADAPTER::decode))
+    PortNum.POSITION_APP -> with(data.payload.read(Position.ADAPTER::decode)).run { if (lat == null) this else copy(placedAt = heardAt) }
     PortNum.TELEMETRY_APP -> with(data.payload.read(Telemetry.ADAPTER::decode)?.device_metrics)
     else -> this
 }
@@ -145,6 +178,7 @@ private fun NodeFacts.with(user: User?): NodeFacts = if (user == null) this else
     shortName = user.short_name.trim().ifEmpty { null },
     hardware = user.hw_model.name.takeIf { it != "UNSET" },
     role = user.role.name,
+    hasKey = hasKey || user.public_key.size > 0,
 )
 
 private fun NodeFacts.with(position: Position?): NodeFacts {

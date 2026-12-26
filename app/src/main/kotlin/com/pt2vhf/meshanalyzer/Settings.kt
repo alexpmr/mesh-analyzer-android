@@ -3,6 +3,7 @@ package com.pt2vhf.meshanalyzer
 import android.content.Context
 import android.content.SharedPreferences
 import androidx.core.content.edit
+import com.pt2vhf.meshanalyzer.core.Check
 import com.pt2vhf.meshanalyzer.core.LoraSettings
 import com.pt2vhf.meshanalyzer.core.PrivateArea
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -22,6 +23,38 @@ class Option(private val prefs: SharedPreferences, private val key: String, usua
         _on.value = on
     }
 }
+
+/** Something the person picks, kept as text. [read] gives null for what it does not understand, which counts as [usual]. */
+class Choice<T : Any>(private val prefs: SharedPreferences, private val key: String, val usual: T, private val write: (T) -> String, read: (String) -> T?) {
+    private val _value = MutableStateFlow(prefs.getString(key, null)?.let(read) ?: usual)
+    val value: StateFlow<T> = _value.asStateFlow()
+
+    fun set(value: T) {
+        prefs.edit { putString(key, write(value)) }
+        _value.value = value
+    }
+}
+
+private inline fun <reified E : Enum<E>> SharedPreferences.oneOf(key: String, usual: E) =
+    Choice(this, key, usual, { it.name }) { name -> enumValues<E>().find { it.name == name } }
+
+private inline fun <reified E : Enum<E>> SharedPreferences.someOf(key: String, usual: Set<E>) =
+    Choice(this, key, usual, { some -> some.joinToString(" ") { it.name } }) { names -> enumValues<E>().filterTo(mutableSetOf()) { it.name in names.split(' ') } }
+
+private fun SharedPreferences.number(key: String, usual: Int) = Choice(this, key, usual, Int::toString, String::toIntOrNull)
+
+enum class MapTheme { AUTO, LIGHT, DARK }
+
+enum class LineKind { SOLID, DASHED, DOTTED }
+
+/** How links are drawn on the map. */
+data class LineLook(val color: Int, val width: Int, val kind: LineKind)
+
+private fun SharedPreferences.look(key: String, usual: LineLook) =
+    Choice(this, key, usual, { "${it.color} ${it.width} ${it.kind.name}" }) { text ->
+        val (color, width, kind) = text.split(' ').takeIf { it.size == 3 } ?: return@Choice null
+        LineLook(color.toIntOrNull() ?: return@Choice null, width.toIntOrNull() ?: return@Choice null, LineKind.entries.find { it.name == kind } ?: return@Choice null)
+    }
 
 class Settings(context: Context) {
     private val prefs = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
@@ -49,7 +82,8 @@ class Settings(context: Context) {
     /** Whether the person has accepted what the app collects and what it changes on the radio. */
     val accepted: StateFlow<Boolean> = _accepted.asStateFlow()
 
-    val darkMap = Option(prefs, "dark_map")
+    /** Whoever had turned on the dark map keeps it. */
+    val mapTheme = prefs.oneOf("map_theme", if (prefs.getBoolean("dark_map", false)) MapTheme.DARK else MapTheme.AUTO)
 
     /** Whether the map turns to the direction of travel, instead of keeping the north up. */
     val headingUp = Option(prefs, "heading_up")
@@ -58,8 +92,30 @@ class Settings(context: Context) {
     val soundLost = Option(prefs, "sound_lost")
     val colorBlind = Option(prefs, "color_blind")
 
-    /** Whether the radio may transmit test signals. Turned on only after the person accepts what that does. */
+    /** Whether the radio may transmit test signals. On from the moment the person accepts what that does. */
     val active = Option(prefs, "active_mode")
+
+    /** Whether the person has already said yes or no to the test signals. */
+    val activeAnswered get() = prefs.contains("active_mode")
+
+    /** What the app may ask the nodes by itself. Each makes the radio transmit, so they are off until accepted. */
+    val checkPresence = Option(prefs, "check_presence")
+    val fillIn = Option(prefs, "fill_in")
+    val fillInWith = prefs.someOf("fill_in_with", Check.entries.toSet() - Check.PRESENCE)
+
+    /** Whether a private message that does not arrive goes again when the node comes back. */
+    val keepUndelivered = Option(prefs, "keep_undelivered", usual = true)
+    val soundPrivate = Option(prefs, "sound_private", usual = true)
+    val soundChannel = Option(prefs, "sound_channel", usual = true)
+
+    /** For how many days each kind is kept, 0 being for ever. */
+    val keptDays = Kept.entries.associateWith { prefs.number("kept_days_${it.name}", 0) }
+    val keptPackets = prefs.number("kept_packets", 100_000)
+
+    val nodeColumns = prefs.someOf("node_columns", NodeColumn.usual)
+    val nodeOrder = prefs.oneOf("node_order", NodeColumn.HEARD)
+    val nodeOrderUp = Option(prefs, "node_order_up")
+    val onlineOnly = Option(prefs, "online_only")
 
     /** Whether the app leaves the packets to the official app, and so has no nodes nor messages. */
     val coverageOnly = Option(prefs, "coverage_only")
@@ -68,7 +124,20 @@ class Settings(context: Context) {
     val showPublic = Option(prefs, "show_public", usual = true)
     val showNodes = Option(prefs, "show_nodes", usual = true)
     val showLinks = Option(prefs, "show_links", usual = true)
-    val showMqtt = Option(prefs, "show_mqtt")
+    val showMqtt = Option(prefs, "show_mqtt", usual = true)
+    val showNames = Option(prefs, "show_names", usual = true)
+    val showMarks = Option(prefs, "show_marks", usual = true)
+    val showTraffic = Option(prefs, "show_traffic", usual = true)
+    val showRoutes = Option(prefs, "show_routes")
+    val showRadar = Option(prefs, "show_radar")
+
+    /** In percent. */
+    val radarOpacity = prefs.number("radar_opacity", 65)
+
+    /** How many hours back the map goes. */
+    val mapHours = prefs.number("map_hours", 7 * 24)
+    val radioLinks = prefs.look("radio_links", LineLook(0xFFFFFF00.toInt(), 2, LineKind.SOLID))
+    val mqttLinks = prefs.look("mqtt_links", LineLook(0xFFFF3322.toInt(), 3, LineKind.DOTTED))
 
     private val _ownNode = MutableStateFlow(if (prefs.contains("own_node")) prefs.getInt("own_node", 0) else null)
 

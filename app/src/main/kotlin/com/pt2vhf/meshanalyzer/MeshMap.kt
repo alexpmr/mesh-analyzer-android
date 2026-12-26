@@ -5,22 +5,19 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
-import androidx.compose.foundation.layout.Column
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.ui.res.stringResource
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import android.os.SystemClock
+import com.pt2vhf.meshanalyzer.core.Area
 import com.pt2vhf.meshanalyzer.core.LinkKind
+import com.pt2vhf.meshanalyzer.core.Mark
 import com.pt2vhf.meshanalyzer.core.NodeFacts
 import com.pt2vhf.meshanalyzer.core.isNode
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.maplibre.android.maps.Style
 import org.maplibre.android.style.expressions.Expression
@@ -35,89 +32,150 @@ import org.maplibre.geojson.FeatureCollection
 import org.maplibre.geojson.LineString
 import org.maplibre.geojson.Point
 
-/** The property that has a node's number. */
+/** The properties that have a node's number and a marked place's. */
 internal const val NODE_NUM = "num"
+internal const val MARK_ID = "mark"
 private const val NODES = "mesh-nodes"
 private const val NODE_NAMES = "mesh-names"
 private const val LINKS = "mesh-links"
-internal val NODE_LAYERS = arrayOf(NODES, NODE_NAMES)
+private const val RADIO_LINKS = "mesh-radio-links"
+private const val MQTT_LINKS = "mesh-mqtt-links"
+private const val ROUTES = "mesh-routes"
+private const val BUSY = "mesh-busy"
+private const val MARKS = "mesh-marks"
+private const val TRAFFIC = "mesh-traffic"
+internal val NODE_LAYERS = arrayOf(NODES, NODE_NAMES, MARKS)
 
-private const val OWN_COLOR = "#F59E0B"
-private const val RADIO_COLOR = "#0EA5E9"
-private const val MQTT_COLOR = "#A855F7"
+private const val ROUTE_COLOR = "#C792EA"
+private const val BUSY_COLOR = "#FF5C8A"
+private const val MARK_COLOR = "#A36EFF"
+private const val TRAFFIC_COLOR = "#63B9FB"
 private const val NAME_SP = 12f
+private const val MAX_ROUTES = 80
 
-class MeshFeatures(val nodes: FeatureCollection, val links: FeatureCollection, val names: Map<String, Bitmap>)
+// Two silences may be bad luck; from there on a node looks gone.
+private const val GONE_SILENCES = 2
+private const val GONE_OPACITY = 0.4f
+
+private const val PULSE_MS = 1_200L
+private const val PULSE_STEP_MS = 60L
+private const val MAX_PULSES = 18
+
+/** How each of the two kinds of link is drawn. */
+data class LinkLooks(val radio: LineLook, val mqtt: LineLook)
+
+/** How many of each there are to see, whether or not they are on the map. */
+data class MapCounts(val nodes: Int = 0, val links: Int = 0, val mqtt: Int = 0, val marks: Int = 0, val routes: Int = 0)
+
+/** What the map draws of the network. [images] are the pictures it needs, by name, and [places] says where each node is. */
+class MeshFeatures(
+    val nodes: FeatureCollection,
+    val links: FeatureCollection,
+    val routes: FeatureCollection,
+    val busy: FeatureCollection,
+    val marks: FeatureCollection,
+    val images: Map<String, Bitmap>,
+    val places: Map<Int, Point>,
+    val area: Area?,
+    val counts: MapCounts,
+)
 
 /** What to call a node where there is little room. */
-val NodeFacts.label: String get() = shortName ?: "%04x".format(num and 0xffff)
+val NodeFacts.label: String get() = nickname ?: shortName ?: "%04x".format(num and 0xffff)
 
-/** The nodes that told where they are, and the links between them, as the map draws them. */
-internal fun Context.meshFeatures(nodes: List<NodeFacts>, links: List<SeenLink>, own: Int?, drawn: Map<String, Bitmap>): MeshFeatures {
-    val placed = nodes.mapNotNull { node ->
+/** What the person wants to see on the map. */
+data class MapWishes(
+    val own: Int?,
+    val nodes: Boolean = true,
+    val links: Boolean = true,
+    val mqtt: Boolean = true,
+    val names: Boolean = true,
+    val marks: Boolean = true,
+    val routes: Boolean = false,
+    val hours: Int = 7 * 24,
+)
+
+/** What the network told lately, the latest first. */
+class Network(val nodes: List<NodeFacts>, val links: List<SeenLink>, val marks: List<Mark>, val routes: List<SeenRoute>)
+
+/** The nodes heard from [since] on, and the links as wanted. The own radio is always there. */
+fun MeshStore.shown(own: Int?, since: Long, links: Boolean, mqtt: Boolean): Pair<List<NodeFacts>, List<SeenLink>> {
+    val nodes = nodes().filter { it.num.isNode() && (it.num == own || (it.heardAt ?: 0) >= since) }
+    return nodes to links(since).filter { if (it.link.kind == LinkKind.MQTT) mqtt else links }
+}
+
+/** The nodes that told where they are, the links between them and the rest, as the map draws them. [drawn] has the pictures made before. */
+internal fun Context.meshFeatures(network: Network, wishes: MapWishes, drawn: Map<String, Bitmap>, nowMillis: Long): MeshFeatures {
+    val placed = network.nodes.mapNotNull { node ->
         val lat = node.lat ?: return@mapNotNull null
         val lon = node.lon ?: return@mapNotNull null
         node.num to (node to Point.fromLngLat(lon, lat))
     }.toMap()
-    val nodeFeatures = placed.values.map { (node, point) ->
+    val images = mutableMapOf<String, Bitmap>()
+    fun picture(name: String, draw: () -> Bitmap) = name.also { images.getOrPut(it) { drawn[it] ?: draw() } }
+
+    val nodes = if (!wishes.nodes) emptyList() else placed.values.map { (node, point) ->
+        val marker = node.marker(wishes.own, nowMillis)
         Feature.fromGeometry(point).apply {
             addNumberProperty(NODE_NUM, node.num)
-            addStringProperty("name", node.label)
-            addStringProperty("color", if (node.num == own) OWN_COLOR else if (node.viaMqtt) MQTT_COLOR else RADIO_COLOR)
+            addStringProperty("icon", picture(marker.image) { draw(marker) })
+            if (wishes.names) addStringProperty("name", picture("name ${node.label}") { nameTag(node.label) })
+            addNumberProperty("opacity", if (node.silences >= GONE_SILENCES) GONE_OPACITY else 1f)
         }
     }
-    val linkFeatures = links.mapNotNull { (link) ->
-        val ends = listOf(link.a, link.b).map { placed[it]?.second ?: return@mapNotNull null }
-        Feature.fromGeometry(LineString.fromLngLats(ends)).apply { addBooleanProperty("mqtt", link.kind == LinkKind.MQTT) }
+    fun line(a: Int, b: Int): Feature? {
+        val ends = listOf(a, b).map { placed[it]?.second ?: return null }
+        return Feature.fromGeometry(LineString.fromLngLats(ends))
     }
-    val names = placed.values.map { (node) -> node.label }.distinct().associateWith { drawn[it] ?: nameTag(it) }
-    return MeshFeatures(FeatureCollection.fromFeatures(nodeFeatures), FeatureCollection.fromFeatures(linkFeatures), names)
+    val links = network.links.mapNotNull { (link) -> line(link.a, link.b)?.apply { addBooleanProperty("mqtt", link.kind == LinkKind.MQTT) } }
+    val isMqtt = { feature: Feature -> feature.getBooleanProperty("mqtt") }
+
+    val routes = if (wishes.routes) network.routes else emptyList()
+    val through = routes.flatMap { route -> route.hops.flatMap { listOf(it.first, it.second) }.toSet() - route.from - route.to }.groupingBy { it }.eachCount()
+    val most = through.values.maxOrNull() ?: 1
+    val busy = through.mapNotNull { (num, times) ->
+        placed[num]?.let { (_, point) -> Feature.fromGeometry(point).apply { addNumberProperty("radius", 18f + 14f * times / most) } }
+    }
+    val marks = if (!wishes.marks) emptyList() else network.marks.map { mark ->
+        Feature.fromGeometry(Point.fromLngLat(mark.lon, mark.lat)).apply { addNumberProperty(MARK_ID, mark.id) }
+    }
+    return MeshFeatures(
+        FeatureCollection.fromFeatures(nodes),
+        FeatureCollection.fromFeatures(links.filter { if (isMqtt(it)) wishes.mqtt else wishes.links }),
+        FeatureCollection.fromFeatures(routes.take(MAX_ROUTES).flatMap { it.hops }.distinct().mapNotNull { (a, b) -> line(a, b) }),
+        FeatureCollection.fromFeatures(busy),
+        FeatureCollection.fromFeatures(marks),
+        images,
+        placed.mapValues { it.value.second },
+        if (nodes.isEmpty()) null else placed.values.map { (_, at) -> Area(at.latitude(), at.longitude(), at.latitude(), at.longitude()) }.reduce(Area::plus),
+        MapCounts(placed.size, links.count { !isMqtt(it) }, links.count(isMqtt), network.marks.size, network.routes.size),
+    )
 }
 
-/** The nodes and links to show: heard from [since] on, and nothing that came over the internet unless [mqtt]. */
-fun MeshStore.shown(own: Int?, since: Long, links: Boolean, mqtt: Boolean): Pair<List<NodeFacts>, List<SeenLink>> {
-    val nodes = nodes().filter { it.num.isNode() && (it.num == own || (it.heardAt ?: 0) >= since && (mqtt || !it.viaMqtt)) }
-    return nodes to if (links) links(since).filter { mqtt || it.link.kind != LinkKind.MQTT } else emptyList()
-}
+private const val HOUR_MS = 60 * 60_000L
 
-private const val SHOWN_MS = 7 * 24 * 60 * 60_000L
-
-/** Keeps the nodes and links of the last week on the map, as the person wants them, until cancelled. */
+/** Keeps the network on the map, as the person wants it, until cancelled. */
 @OptIn(ExperimentalCoroutinesApi::class)
-suspend fun Context.showNetwork(app: AnalyzerApp, camera: MapCamera) {
+suspend fun Context.showNetwork(app: AnalyzerApp, camera: MapCamera): Unit = coroutineScope {
     val settings = app.settings
-    combine(settings.ownNode, settings.showNodes.on, settings.showLinks.on, settings.showMqtt.on) { own, nodes, links, mqtt ->
+    launch { settings.showTraffic.on.collect { camera.showsTraffic = it } }
+    val shown = settings.run {
+        combine(listOf(showNodes, showLinks, showMqtt, showNames, showMarks, showRoutes).map { it.on }) { it.toList() }
+    }
+    combine(settings.ownNode, shown, settings.mapHours.value) { own, on, hours ->
+        MapWishes(own, on[0], on[1], on[2], on[3], on[4], on[5], hours)
+    }.flatMapLatest { wishes ->
         app.mesh.watch {
-            val (some, between) = shown(own, System.currentTimeMillis() - SHOWN_MS, links && nodes, mqtt)
-            Triple(own, if (nodes) some else emptyList(), between)
+            val now = System.currentTimeMillis()
+            val since = now - wishes.hours * HOUR_MS
+            // Everything is counted, so that the list of what to see can tell how many there are.
+            val (nodes, links) = shown(wishes.own, since, links = true, mqtt = true)
+            wishes to Network(nodes, links, marks(since, now), routes(since))
         }
-    }.flatMapLatest { it }.collect { (own, nodes, links) ->
-        camera.mesh = withContext(Dispatchers.Default) { meshFeatures(nodes, links, own, camera.mesh?.names.orEmpty()) }
+    }.collect { (wishes, network) ->
+        camera.mesh = withContext(Dispatchers.Default) { meshFeatures(network, wishes, camera.mesh?.images.orEmpty(), System.currentTimeMillis()) }
     }
 }
-
-/** What to see on the map. */
-@Composable
-fun LayersDialog(settings: Settings, onDismiss: () -> Unit) = AlertDialog(
-    onDismissRequest = onDismiss,
-    title = { Text(stringResource(R.string.layers)) },
-    text = {
-        Column {
-            for ((label, option) in listOf(
-                R.string.layer_coverage to settings.showCoverage,
-                R.string.layer_public to settings.showPublic,
-                R.string.layer_nodes to settings.showNodes,
-                R.string.layer_links to settings.showLinks,
-                R.string.layer_mqtt to settings.showMqtt,
-            )) {
-                val on by option.on.collectAsStateWithLifecycle()
-                SwitchRow(label, on, option::set)
-            }
-            Text(stringResource(R.string.layers_text), style = MaterialTheme.typography.bodySmall)
-        }
-    },
-    confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.close)) } },
-)
 
 /** Drawn here, so that the names need no font from the map's site and also show without internet. */
 private fun Context.nameTag(name: String): Bitmap {
@@ -139,44 +197,109 @@ private fun Context.nameTag(name: String): Bitmap {
 }
 
 internal fun addMesh(style: Style) {
-    style.addSource(GeoJsonSource(LINKS))
     val isMqtt = Expression.eq(Expression.get("mqtt"), Expression.literal(true))
+    for (source in listOf(LINKS, ROUTES, BUSY, TRAFFIC, MARKS, NODES)) style.addSource(GeoJsonSource(source))
+    style.addLayer(LineLayer(RADIO_LINKS, LINKS).withFilter(Expression.not(isMqtt)).withProperties(PropertyFactory.lineOpacity(0.9f)))
+    style.addLayer(LineLayer(MQTT_LINKS, LINKS).withFilter(isMqtt).withProperties(PropertyFactory.lineOpacity(0.9f)))
     style.addLayer(
-        LineLayer("mesh-radio-links", LINKS).withFilter(Expression.not(isMqtt)).withProperties(
-            PropertyFactory.lineColor(RADIO_COLOR),
-            PropertyFactory.lineWidth(2f),
+        LineLayer(ROUTES, ROUTES).withProperties(
+            PropertyFactory.lineColor(ROUTE_COLOR),
+            PropertyFactory.lineWidth(3f),
             PropertyFactory.lineOpacity(0.7f),
         ),
     )
-    // Dashed, as in the version for computers: it is no radio link.
     style.addLayer(
-        LineLayer("mesh-mqtt-links", LINKS).withFilter(isMqtt).withProperties(
-            PropertyFactory.lineColor(MQTT_COLOR),
-            PropertyFactory.lineWidth(1.5f),
-            PropertyFactory.lineOpacity(0.6f),
-            PropertyFactory.lineDasharray(arrayOf(3f, 3f)),
+        CircleLayer(BUSY, BUSY).withProperties(
+            PropertyFactory.circleColor(BUSY_COLOR),
+            PropertyFactory.circleOpacity(0.25f),
+            PropertyFactory.circleRadius(Expression.get("radius")),
+            PropertyFactory.circleStrokeColor(BUSY_COLOR),
+            PropertyFactory.circleStrokeWidth(2f),
         ),
     )
-    style.addSource(GeoJsonSource(NODES))
     style.addLayer(
-        CircleLayer(NODES, NODES).withProperties(
-            PropertyFactory.circleColor(Expression.toColor(Expression.get("color"))),
-            PropertyFactory.circleRadius(7f),
+        CircleLayer(TRAFFIC, TRAFFIC).withProperties(
+            PropertyFactory.circleColor(TRAFFIC_COLOR),
+            PropertyFactory.circleRadius(Expression.get("radius")),
+            PropertyFactory.circleOpacity(Expression.get("opacity")),
+        ),
+    )
+    style.addLayer(
+        CircleLayer(MARKS, MARKS).withProperties(
+            PropertyFactory.circleColor(MARK_COLOR),
+            PropertyFactory.circleRadius(8f),
             PropertyFactory.circleStrokeColor(Color.WHITE),
             PropertyFactory.circleStrokeWidth(2f),
         ),
     )
     style.addLayer(
-        SymbolLayer(NODE_NAMES, NODES).withProperties(
-            PropertyFactory.iconImage(Expression.concat(Expression.literal("name "), Expression.get("name"))),
+        SymbolLayer(NODES, NODES).withProperties(
+            PropertyFactory.iconImage(Expression.get("icon")),
+            PropertyFactory.iconOpacity(Expression.get("opacity")),
+            PropertyFactory.iconAllowOverlap(true),
+            PropertyFactory.iconIgnorePlacement(true),
+        ),
+    )
+    style.addLayer(
+        SymbolLayer(NODE_NAMES, NODES).withFilter(Expression.has("name")).withProperties(
+            PropertyFactory.iconImage(Expression.get("name")),
+            PropertyFactory.iconOpacity(Expression.get("opacity")),
             PropertyFactory.iconAnchor(Property.ICON_ANCHOR_BOTTOM),
-            PropertyFactory.iconOffset(arrayOf(0f, -10f)),
+            PropertyFactory.iconOffset(arrayOf(0f, -MARKER_DP / 2)),
         ),
     )
 }
 
 internal fun showMesh(style: Style, mesh: MeshFeatures) {
-    for ((name, tag) in mesh.names) if (style.getImage("name $name") == null) style.addImage("name $name", tag)
-    style.getSourceAs<GeoJsonSource>(LINKS)?.setGeoJson(mesh.links)
-    style.getSourceAs<GeoJsonSource>(NODES)?.setGeoJson(mesh.nodes)
+    for ((name, image) in mesh.images) if (style.getImage(name) == null) style.addImage(name, image)
+    for ((source, features) in listOf(LINKS to mesh.links, ROUTES to mesh.routes, BUSY to mesh.busy, MARKS to mesh.marks, NODES to mesh.nodes)) {
+        style.getSourceAs<GeoJsonSource>(source)?.setGeoJson(features)
+    }
+}
+
+internal fun showLooks(style: Style, looks: LinkLooks) {
+    for ((layer, look) in listOf(RADIO_LINKS to looks.radio, MQTT_LINKS to looks.mqtt)) {
+        style.getLayerAs<LineLayer>(layer)?.setProperties(
+            PropertyFactory.lineColor(look.color),
+            PropertyFactory.lineWidth(look.width.toFloat()),
+            PropertyFactory.lineCap(if (look.kind == LineKind.DOTTED) Property.LINE_CAP_ROUND else Property.LINE_CAP_BUTT),
+            // In widths of the line. A solid one has no gap, as the pattern cannot be taken off again.
+            PropertyFactory.lineDasharray(
+                when (look.kind) {
+                    LineKind.SOLID -> arrayOf(1f, 0f)
+                    LineKind.DASHED -> arrayOf(4f, 3f)
+                    LineKind.DOTTED -> arrayOf(0.1f, 2.5f)
+                },
+            ),
+        )
+    }
+}
+
+/** Makes a ring grow around each node on the map as a packet of its own comes, until cancelled. */
+internal suspend fun showTraffic(style: Style, camera: MapCamera): Unit = coroutineScope {
+    val pulses = ArrayDeque<Pair<Point, Long>>()
+    var isMoving = false
+    RecorderService.traffic.collect { node ->
+        val place = camera.mesh?.places?.get(node)
+        if (!camera.showsTraffic || place == null || pulses.size >= MAX_PULSES) return@collect
+        pulses.addLast(place to SystemClock.elapsedRealtime())
+        if (isMoving) return@collect
+        isMoving = true
+        launch {
+            while (pulses.isNotEmpty()) {
+                val now = SystemClock.elapsedRealtime()
+                while (pulses.firstOrNull()?.let { (_, start) -> now - start >= PULSE_MS } == true) pulses.removeFirst()
+                val rings = pulses.map { (point, start) ->
+                    val age = (now - start).toFloat() / PULSE_MS
+                    Feature.fromGeometry(point).apply {
+                        addNumberProperty("radius", 12f + 26f * age)
+                        addNumberProperty("opacity", 0.7f * (1 - age))
+                    }
+                }
+                style.getSourceAs<GeoJsonSource>(TRAFFIC)?.setGeoJson(FeatureCollection.fromFeatures(rings))
+                delay(PULSE_STEP_MS)
+            }
+            isMoving = false
+        }
+    }
 }

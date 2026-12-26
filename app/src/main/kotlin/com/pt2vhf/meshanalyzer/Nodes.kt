@@ -3,20 +3,12 @@ package com.pt2vhf.meshanalyzer
 import android.content.Context
 import android.text.format.DateUtils
 import androidx.annotation.StringRes
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
@@ -32,16 +24,16 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pt2vhf.meshanalyzer.core.LinkKind
 import com.pt2vhf.meshanalyzer.core.NodeFacts
 import com.pt2vhf.meshanalyzer.core.nodeId
+import java.text.Normalizer
+import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -49,9 +41,8 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.withTimeoutOrNull
-import java.text.Normalizer
-import java.util.Locale
 
+private const val MAX_NICKNAME = 40
 private val marks = Regex("\\p{Mn}+")
 
 /** What [read] gives, again whenever the network changes, and at least once a minute because time passes too. */
@@ -68,40 +59,13 @@ fun Context.ago(time: Long): CharSequence = System.currentTimeMillis().let { now
     if (now - time < DateUtils.MINUTE_IN_MILLIS) getString(R.string.just_now) else DateUtils.getRelativeTimeSpanString(time, now, DateUtils.MINUTE_IN_MILLIS)
 }
 
-/** The longest name known for a node. */
-val NodeFacts.title: String get() = longName ?: nodeId(num)
+/** What the person calls the node, or the longest name known for it. */
+val NodeFacts.title: String get() = nickname ?: longName ?: nodeId(num)
 
 fun Map<Int, NodeFacts>.titleOf(num: Int) = this[num]?.title ?: nodeId(num)
 
 /** Without accents or capitals, for searching. */
 fun String.plain() = Normalizer.normalize(this, Normalizer.Form.NFD).replace(marks, "").lowercase()
-
-@Composable
-fun NodesScreen(app: AnalyzerApp, onNode: (Int) -> Unit) {
-    val nodes by remember { app.mesh.watch { nodes() } }.collectAsStateWithLifecycle(null)
-    val own by app.settings.ownNode.collectAsStateWithLifecycle()
-    var search by rememberSaveable { mutableStateOf("") }
-    Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
-        val all = nodes ?: return@Column
-        val wanted = search.trim().plain()
-        val found = all.filter { node -> listOfNotNull(node.longName, node.shortName, nodeId(node.num)).any { wanted in it.plain() } }
-        Heading(stringResource(R.string.nodes), stringResource(R.string.count_of, found.size, all.size))
-        if (all.isEmpty()) return@Column EmptyMesh(app, R.string.nodes_none)
-        OutlinedTextField(
-            search,
-            { search = it },
-            Modifier.fillMaxWidth().padding(vertical = 8.dp),
-            placeholder = { Text(stringResource(R.string.nodes_search)) },
-            singleLine = true,
-        )
-        LazyColumn(Modifier.fillMaxSize()) {
-            items(found, key = { it.num }) { node ->
-                NodeRow(node, node.num == own) { onNode(node.num) }
-                HorizontalDivider()
-            }
-        }
-    }
-}
 
 @Composable
 fun Heading(title: String, detail: String?) = Row(
@@ -117,37 +81,6 @@ fun Heading(title: String, detail: String?) = Row(
 fun EmptyMesh(app: AnalyzerApp, @StringRes text: Int) {
     val coverageOnly by app.settings.coverageOnly.on.collectAsStateWithLifecycle()
     Text(stringResource(if (coverageOnly) R.string.mesh_off else text), Modifier.padding(vertical = 16.dp))
-}
-
-@Composable
-fun NodeTag(node: NodeFacts?, num: Int, isOwn: Boolean) {
-    val color = when {
-        isOwn -> Color(0xFFB45309)
-        node?.viaMqtt == true -> Color(0xFF7E22CE)
-        else -> Color(0xFF0369A1)
-    }
-    Box(Modifier.widthIn(min = 56.dp).background(color, RoundedCornerShape(8.dp)).padding(8.dp), Alignment.Center) {
-        Text(node?.label ?: "%04x".format(num and 0xffff), color = Color.White, maxLines = 1, style = MaterialTheme.typography.labelLarge)
-    }
-}
-
-@Composable
-private fun NodeRow(node: NodeFacts, isOwn: Boolean, onClick: () -> Unit) = Row(
-    Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 10.dp),
-    horizontalArrangement = Arrangement.spacedBy(12.dp),
-    verticalAlignment = Alignment.CenterVertically,
-) {
-    NodeTag(node, node.num, isOwn)
-    Column(Modifier.weight(1f)) {
-        Text(node.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        val heard = node.heardAt?.let { LocalContext.current.ago(it) } ?: stringResource(R.string.never_heard)
-        val details = listOfNotNull(
-            if (isOwn) stringResource(R.string.your_radio) else heard,
-            wayText(node).takeIf { !isOwn },
-            node.battery?.let { if (it > 100) stringResource(R.string.powered) else stringResource(R.string.percent, it) },
-        )
-        Text(details.joinToString(" · "), style = MaterialTheme.typography.bodySmall)
-    }
 }
 
 /** How the node was last heard; null when it is not known. */
@@ -177,26 +110,38 @@ fun NodeDialog(app: AnalyzerApp, num: Int, onShow: (lat: Double, lon: Double) ->
     val node = shown.node
     val lat = node?.lat
     val lon = node?.lon
+    var naming by rememberSaveable(num) { mutableStateOf(false) }
+    if (naming) return NicknameDialog(app, num, node?.nickname) { naming = false }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(node?.title ?: nodeId(num)) },
+        title = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(node?.title ?: nodeId(num), Modifier.weight(1f))
+                if (num != own) Star(node?.isFavorite == true, node?.title ?: nodeId(num)) { RecorderService.setFavorite(app, num, node?.isFavorite != true) }
+            }
+        },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 val context = LocalContext.current
+                TextButton(onClick = { naming = true }) { Text(stringResource(if (node?.nickname == null) R.string.nickname_give else R.string.nickname_change)) }
+                Fact(R.string.column_long_name, node?.longName?.takeIf { node.nickname != null })
                 Fact(R.string.fact_id, nodeId(num))
                 Fact(R.string.fact_short, node?.shortName)
                 Fact(R.string.fact_hardware, node?.hardware?.replace('_', ' '))
-                Fact(R.string.fact_role, node?.role)
+                Fact(R.string.fact_role, node?.role?.replace('_', ' '))
+                Fact(R.string.fact_key, stringResource(R.string.yes).takeIf { node?.hasKey == true })
                 if (num != own) {
                     Fact(R.string.fact_heard, node?.heardAt?.let { context.ago(it).toString() } ?: stringResource(R.string.never_heard))
                     Fact(R.string.fact_way, node?.let { wayText(it) })
+                    Fact(R.string.presence, node?.let { context.presenceText(it) })
                 }
                 val voltage = node?.voltage?.let { stringResource(R.string.volts, it) }
-                val battery = node?.battery?.let { if (it > 100) stringResource(R.string.powered) else stringResource(R.string.percent, it) }
+                val battery = node?.battery?.let { context.batteryText(it) }
                 Fact(R.string.fact_battery, listOfNotNull(battery, voltage).joinToString(" · ").ifEmpty { null })
                 if (lat != null && lon != null) {
                     Fact(R.string.fact_place, "%.5f, %.5f".format(Locale.ROOT, lat, lon))
-                    Fact(R.string.fact_altitude, node?.altitudeM?.let { stringResource(R.string.metres, it) })
+                    Fact(R.string.column_placed, node.placedAt?.let { context.ago(it).toString() })
+                    Fact(R.string.fact_altitude, node.altitudeM?.let { stringResource(R.string.metres, it) })
                 }
                 HorizontalDivider()
                 if (num != own) {
@@ -225,6 +170,29 @@ fun NodeDialog(app: AnalyzerApp, num: Int, onShow: (lat: Double, lon: Double) ->
                 if (lat != null && lon != null) TextButton(onClick = { onShow(lat, lon) }) { Text(stringResource(R.string.see_on_map)) }
             }
         },
+    )
+}
+
+/** A name for the node that only this phone sees. */
+@Composable
+private fun NicknameDialog(app: AnalyzerApp, num: Int, current: String?, onDone: () -> Unit) {
+    var name by rememberSaveable { mutableStateOf(current.orEmpty()) }
+    AlertDialog(
+        onDismissRequest = onDone,
+        title = { Text(stringResource(R.string.nickname)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(name, { name = it.take(MAX_NICKNAME) }, Modifier.fillMaxWidth(), singleLine = true)
+                Text(stringResource(R.string.nickname_text), style = MaterialTheme.typography.bodySmall)
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                RecorderService.setNickname(app, num, name.trim().ifEmpty { null })
+                onDone()
+            }) { Text(stringResource(R.string.save)) }
+        },
+        dismissButton = { TextButton(onClick = onDone) { Text(stringResource(R.string.cancel)) } },
     )
 }
 

@@ -45,13 +45,14 @@ class Questions(private val clock: () -> Long = SystemClock::elapsedRealtime) {
 
     /**
      * Asks [node] through [send], which throws when the radio does not take the packet. Returns once it is answered,
-     * refused or given up on. Does nothing while another question is pending.
+     * refused or given up on, with what came of it. Does nothing, and gives null, while another question is pending. One that
+     * the app asks by itself, being [isAuto], does not keep the person from asking.
      */
-    suspend fun ask(id: Int, node: Int, ask: Ask, send: suspend (Question) -> Unit) {
-        val question = Question(id, node, ask, Outcome.Queued)
+    suspend fun ask(id: Int, node: Int, ask: Ask, isAuto: Boolean = false, send: suspend (Question) -> Unit): Outcome? {
+        val question = Question(id, node, ask, Outcome.Queued, isAuto)
         val key = node to ask
-        _asked.update { all -> if (all.values.any { it.isPending }) all else all + (key to question) }
-        if (_asked.value[key]?.id != id) return
+        _asked.update { all -> if (all.values.any { it.isPending && (isAuto || !it.isAuto) }) all else all + (key to question) }
+        if (_asked.value[key]?.id != id) return null
         fun become(outcome: Outcome) = _asked.update { all ->
             // An answer may have come first, and then it stands.
             val now = all[key]?.takeIf { it.id == id && it.isPending } ?: return@update all
@@ -62,13 +63,14 @@ class Questions(private val clock: () -> Long = SystemClock::elapsedRealtime) {
             sentAt[ask] = clock()
             become(Outcome.Waiting)
             send(question)
-            withTimeoutOrNull(ANSWER_TIMEOUT_MS) { asked.first { it[key]?.isPending != true } }
+            withTimeoutOrNull(ANSWER_TIMEOUT_MS) { asked.first { it[key]?.takeIf { now -> now.id == id }?.isPending != true } }
             become(Outcome.Silent)
         } catch (e: Exception) {
             become(Outcome.NotSent)
             if (e is CancellationException && e !is TimeoutCancellationException) throw e
             Log.w("Questions", "The question did not reach the radio", e)
         }
+        return _asked.value[key]?.takeIf { it.id == id }?.outcome
     }
 
     fun onPacket(packet: MeshPacket) {
@@ -84,6 +86,7 @@ private val Ask.label
         Ask.ROUTE -> R.string.ask_route
         Ask.TELEMETRY -> R.string.ask_telemetry
         Ask.POSITION -> R.string.ask_position
+        Ask.NODE -> R.string.ask_node
     }
 
 /** The buttons that ask [node] something, and what came of it. */
@@ -92,7 +95,7 @@ fun AskNode(node: Int, names: Map<Int, NodeFacts>) = Column(verticalArrangement 
     val radio by RecorderService.mesh.collectAsStateWithLifecycle()
     val asked by RecorderService.questions.asked.collectAsStateWithLifecycle()
     val connected = radio
-    val pending = asked.values.find { it.isPending }
+    val pending = asked.values.find { it.isPending && !it.isAuto }
     Section(R.string.ask)
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         for (ask in Ask.entries) {

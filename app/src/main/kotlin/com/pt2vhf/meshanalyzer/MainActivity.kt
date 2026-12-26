@@ -14,7 +14,6 @@ import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
 import android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS
-import android.util.Log
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -26,39 +25,32 @@ import androidx.activity.result.contract.ActivityResultContracts.RequestMultiple
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.border
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
-import androidx.compose.material3.Button
 import androidx.compose.material3.FilledIconButton
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -68,7 +60,6 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -79,36 +70,32 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.withResumed
 import com.pt2vhf.meshanalyzer.core.Area
 import com.pt2vhf.meshanalyzer.core.CoverageGrid
-import com.pt2vhf.meshanalyzer.core.Quality
-import com.pt2vhf.meshanalyzer.core.Reading
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
-import kotlinx.coroutines.flow.retryWhen
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 private const val CHECK_AGAIN_MS = 12 * 60 * 60_000L
 private const val CHECK_RETRY_MS = 60_000L
-private const val PRIVACY_URL = "https://www.pt2vhf.com/privacidade-meshanalyzer"
 
 private val colors = darkColorScheme(
     primary = Color(0xFF4ADE80),
@@ -153,7 +140,7 @@ class MainActivity : ComponentActivity() {
             // A notice of a message was tapped.
             val asked by asked.collectAsStateWithLifecycle()
             var splash by rememberSaveable { mutableStateOf(starting) }
-            val darkMap by app.settings.darkMap.on.collectAsStateWithLifecycle()
+            val darkMap = isMapDark(app.settings)
             LaunchedEffect(splash, darkMap) {
                 // The map is as dark as the person chose, and the opening screen and the panel dark, whatever the phone's theme.
                 enableEdgeToEdge(
@@ -189,7 +176,7 @@ class MainActivity : ComponentActivity() {
 }
 
 /** What the person accepts before the first use, in this order. Google Play wants the location one on its own. */
-private enum class Notice { RADIO, LOCATION }
+private enum class Notice { RADIO, ACTIVE, LOCATION }
 
 private enum class Tab(@param:StringRes val label: Int, @param:DrawableRes val icon: Int) {
     MAP(R.string.map, R.drawable.ic_map),
@@ -198,10 +185,14 @@ private enum class Tab(@param:StringRes val label: Int, @param:DrawableRes val i
     TRAFFIC(R.string.traffic, R.drawable.ic_traffic),
 }
 
-private enum class Insight { SIGNAL, STATS, HISTORY }
-
 /** What to open once the permissions are granted. */
 private enum class Next { RADIOS, RECORD }
+
+@Composable
+private fun isMapDark(settings: Settings): Boolean {
+    val theme by settings.mapTheme.value.collectAsStateWithLifecycle()
+    return if (theme == MapTheme.AUTO) isSystemInDarkTheme() else theme == MapTheme.DARK
+}
 
 @Composable
 private fun MainScreen(
@@ -216,13 +207,21 @@ private fun MainScreen(
     val recorder by RecorderService.state.collectAsStateWithLifecycle()
     val radio by app.settings.radio.collectAsStateWithLifecycle()
     val knownRadios by app.settings.knownRadios.collectAsStateWithLifecycle()
-    val share by app.settings.share.collectAsStateWithLifecycle()
     val accepted by app.settings.accepted.collectAsStateWithLifecycle()
     val coverage by remember { coverage(app.store) }.collectAsStateWithLifecycle(Coverage())
 
     var next by rememberSaveable { mutableStateOf(Next.RADIOS) }
     var choosing by rememberSaveable { mutableStateOf(false) }
-    var notice by rememberSaveable { mutableStateOf(if (app.settings.accepted.value) null else Notice.RADIO) }
+    var notice by rememberSaveable { 
+        mutableStateOf(
+            when {
+                !app.settings.accepted.value -> Notice.RADIO
+                // Who used the app before the test signals were usual has not been asked about them.
+                !app.settings.activeAnswered -> Notice.ACTIVE
+                else -> null
+            },
+        )
+    }
     var latest by rememberSaveable { mutableStateOf<Latest?>(null) }
     var checkedAt by rememberSaveable { mutableStateOf<Long?>(null) }
     var newer by rememberSaveable { mutableStateOf<String?>(null) }
@@ -237,7 +236,8 @@ private fun MainScreen(
     var talk by rememberSaveable(stateSaver = TalkSaver) { mutableStateOf<Talk?>(null) }
     var node by rememberSaveable { mutableStateOf<Int?>(null) }
     var layers by rememberSaveable { mutableStateOf(false) }
-    var more by rememberSaveable { mutableStateOf(false) }
+    var connecting by rememberSaveable { mutableStateOf(false) }
+    var mark by rememberSaveable { mutableStateOf<Int?>(null) }
     LaunchedEffect(asked) {
         if (asked == null) return@LaunchedEffect
         tab = Tab.MESSAGES
@@ -267,11 +267,12 @@ private fun MainScreen(
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(Unit) {
         if (autoStarted) return@LaunchedEffect
-        val ready = app.settings.knownRadios.value.isNotEmpty() && accepted && required.all(context::has)
+        val ready = accepted && required.all(context::has) && context.radiosToUse(app.settings).isNotEmpty()
         // Android lets a recording that uses the location start only while the app is on screen.
         lifecycle.withResumed { if (ready && !recorder.running) RecorderService.start(context) }
         autoStarted = true
     }
+    LaunchedEffect(Unit) { withContext(Dispatchers.IO) { app.dropOld() } }
     val cabled = remember { HashMap<String, Long>() }
     LaunchedEffect(accepted) {
         if (!accepted) return@LaunchedEffect
@@ -302,7 +303,7 @@ private fun MainScreen(
             newer = found.newer
         }
     }
-    val darkMap by app.settings.darkMap.on.collectAsStateWithLifecycle()
+    val darkMap = isMapDark(app.settings)
     val headingUp by app.settings.headingUp.on.collectAsStateWithLifecycle()
     val screenOn by app.settings.screenOn.on.collectAsStateWithLifecycle()
     val window = LocalView.current
@@ -329,7 +330,11 @@ private fun MainScreen(
     val coverageOnly by app.settings.coverageOnly.on.collectAsStateWithLifecycle()
     val showOwn by app.settings.showCoverage.on.collectAsStateWithLifecycle()
     val showPublic by app.settings.showPublic.on.collectAsStateWithLifecycle()
+    val radioLinks by app.settings.radioLinks.value.collectAsStateWithLifecycle()
+    val mqttLinks by app.settings.mqttLinks.value.collectAsStateWithLifecycle()
     camera.onNode = { node = it }
+    camera.onMark = { mark = it }
+    LaunchedEffect(Unit) { lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { keepRadar(app.settings, camera) } }
     LaunchedEffect(Unit) { lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { context.showNetwork(app, camera) } }
     val ownNode by app.settings.ownNode.collectAsStateWithLifecycle()
     val unread by remember(ownNode) { app.mesh.watch { ownNode?.let { conversations(it).sumOf(Conversation::unread) } ?: 0 } }.collectAsStateWithLifecycle(0)
@@ -337,88 +342,70 @@ private fun MainScreen(
     Column(Modifier.fillMaxSize()) {
         Box(Modifier.weight(1f)) {
             // The map stays under the other tabs, so that it does not load again.
-            Column(Modifier.fillMaxSize().then(if (tab == Tab.MAP) Modifier else Modifier.clearAndSetSemantics {})) {
-                Box(Modifier.weight(1f).fillMaxWidth()) {
-                    CoverageMap(camera, coverage.geoJson, privateAreas, darkMap, headingUp, located, recorder.hasFix, showOwn, showPublic, Modifier.fillMaxSize())
-                    Column(
-                        Modifier.align(Alignment.TopEnd).safeDrawingPadding().padding(12.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        MapButton(R.drawable.ic_settings, R.string.settings) { configuring = true }
-                        listOfNotNull(coverage.area, camera.publicArea).reduceOrNull(Area::plus)?.let { area ->
-                            MapButton(R.drawable.ic_frame, R.string.frame) {
-                                with(density) {
-                                    val edge = 16.dp.roundToPx()
-                                    // Room for these buttons, so that they cover no spot.
-                                    val side = 72.dp.roundToPx()
-                                    camera.frame(
-                                        area,
-                                        intArrayOf(
-                                            insets.getLeft(density, direction) + side,
-                                            insets.getTop(density) + edge,
-                                            insets.getRight(density, direction) + side,
-                                            edge,
-                                        ),
-                                    )
-                                }
-                            }
-                        }
-                        if (recorder.hasFix) MapButton(R.drawable.ic_my_location, R.string.my_location) { camera.follow() }
-                    }
-                    // At the other corner, as the space above the panel is too low for all of them in a column.
-                    Column(Modifier.align(Alignment.TopStart).safeDrawingPadding().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        MapButton(R.drawable.ic_layers, R.string.layers) { layers = true }
-                        MapButton(
-                            if (headingUp) R.drawable.ic_heading_up else R.drawable.ic_north_up,
-                            if (headingUp) R.string.turn_north_up else R.string.turn_heading_up,
-                        ) {
-                            app.settings.headingUp.set(!headingUp)
-                            val now = if (headingUp) R.string.now_north_up else R.string.now_heading_up
-                            Toast.makeText(context, now, Toast.LENGTH_SHORT).show()
-                        }
-                    }
-                }
+            Box(Modifier.fillMaxSize().then(if (tab == Tab.MAP) Modifier else Modifier.clearAndSetSemantics {})) {
+                CoverageMap(
+                    camera, coverage.geoJson, privateAreas, darkMap, headingUp, located, recorder.hasFix, showOwn, showPublic,
+                    LinkLooks(radioLinks, mqttLinks), Modifier.fillMaxSize(),
+                )
                 Column(
-                    Modifier.padding(16.dp),
+                    Modifier.align(Alignment.TopEnd).safeDrawingPadding().padding(12.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Legend()
-                    if (more && camera.publicArea != null) {
-                        Text(stringResource(R.string.legend_public), style = MaterialTheme.typography.labelMedium)
-                    }
-                    if (more && recorder.tests != null) Text(stringResource(R.string.legend_heard), style = MaterialTheme.typography.labelMedium)
-                    Text(statusText(recorder, coverageOnly), style = MaterialTheme.typography.titleMedium)
-                    if (more) Text(stringResource(R.string.counts, coverage.counts.total, coverage.counts.queued))
-                    if (more) conditionsText(recorder)?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
-                    recorder.tests?.takeIf { recorder.phase == Phase.CONNECTED }?.let { Text(testsText(it)) }
-                    if (!recorder.isPrivate && (recorder.phase == Phase.CONNECTED || recorder.last != null)) Text(lastText(recorder.last))
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        when {
-                            recorder.running -> Button(onClick = { RecorderService.stop(context) }) {
-                                Text(stringResource(R.string.stop))
+                    MapButton(R.drawable.ic_settings, R.string.settings) { configuring = true }
+                    camera.mesh?.area?.let { area ->
+                        MapButton(R.drawable.ic_frame, R.string.frame) {
+                            with(density) {
+                                val edge = 32.dp.roundToPx()
+                                // Room for these buttons, so that they cover no node.
+                                val side = 72.dp.roundToPx()
+                                camera.frame(
+                                    area,
+                                    intArrayOf(
+                                        insets.getLeft(density, direction) + side,
+                                        insets.getTop(density) + edge,
+                                        insets.getRight(density, direction) + side,
+                                        edge,
+                                    ),
+                                )
                             }
-
-                            radio == null -> Button(onClick = { request(Next.RADIOS) }) { Text(stringResource(R.string.choose_radio)) }
-
-                            else -> Button(onClick = { request(Next.RECORD) }) { Text(stringResource(R.string.start)) }
-                        }
-                        TextButton(onClick = { more = !more }) { Text(stringResource(if (more) R.string.less else R.string.more)) }
-                    }
-                    if (!more) return@Column
-                    // Three buttons do not fit side by side on a narrow phone or with large text.
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedButton(onClick = { insight = Insight.SIGNAL }) { Text(stringResource(R.string.my_signal)) }
-                        OutlinedButton(onClick = { insight = Insight.STATS }) { Text(stringResource(R.string.my_stats)) }
-                        OutlinedButton(onClick = { insight = Insight.HISTORY }) { Text(stringResource(R.string.history)) }
-                    }
-                    radio?.let { chosen ->
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(chosen.name ?: chosen.address, Modifier.weight(1f, fill = false), style = MaterialTheme.typography.bodySmall)
-                            TextButton(onClick = { request(Next.RADIOS) }) { Text(stringResource(R.string.change_radio)) }
                         }
                     }
-                    Version()
-                    Text(stringResource(R.string.trademark), style = MaterialTheme.typography.labelSmall)
+                    if (recorder.hasFix) MapButton(R.drawable.ic_my_location, R.string.my_location) { camera.follow() }
+                }
+                Column(Modifier.align(Alignment.TopStart).safeDrawingPadding().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Box {
+                        MapButton(R.drawable.ic_radio, R.string.connection) { connecting = true }
+                        val status = statusText(recorder, coverageOnly)
+                        Box(
+                            Modifier.align(Alignment.TopEnd).size(14.dp).background(recorder.color, CircleShape)
+                                .border(2.dp, MaterialTheme.colorScheme.surface, CircleShape).semantics { contentDescription = status },
+                        )
+                    }
+                    MapButton(R.drawable.ic_layers, R.string.layers) { layers = true }
+                    MapButton(
+                        if (headingUp) R.drawable.ic_heading_up else R.drawable.ic_north_up,
+                        if (headingUp) R.string.turn_north_up else R.string.turn_heading_up,
+                    ) {
+                        app.settings.headingUp.set(!headingUp)
+                        val now = if (headingUp) R.string.now_north_up else R.string.now_heading_up
+                        Toast.makeText(context, now, Toast.LENGTH_SHORT).show()
+                    }
+                }
+                // The map is on its own, except when the radio waits for the person.
+                var hidden by rememberSaveable { mutableStateOf<Phase?>(null) }
+                LaunchedEffect(recorder.phase) { if (recorder.phase != hidden) hidden = null }
+                if (recorder.needsPerson && recorder.phase != hidden) {
+                    Surface(
+                        Modifier.align(Alignment.BottomCenter).padding(12.dp),
+                        RoundedCornerShape(12.dp),
+                        MaterialTheme.colorScheme.surface,
+                        tonalElevation = 6.dp,
+                    ) {
+                        Row(Modifier.padding(start = 16.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text(statusText(recorder, coverageOnly), Modifier.weight(1f, fill = false), style = MaterialTheme.typography.bodySmall)
+                            TextButton(onClick = { hidden = recorder.phase }) { Text(stringResource(R.string.close)) }
+                        }
+                    }
                 }
             }
             if (tab != Tab.MAP) {
@@ -427,7 +414,7 @@ private fun MainScreen(
                         when (tab) {
                             Tab.MAP -> Unit
                             Tab.NODES -> NodesScreen(app) { node = it }
-                            Tab.MESSAGES -> MessagesScreen(app, talk) { talk = it }
+                            Tab.MESSAGES -> MessagesScreen(app, talk, { talk = it }) { node = it }
                             Tab.TRAFFIC -> TrafficScreen(app)
                         }
                     }
@@ -468,10 +455,31 @@ private fun MainScreen(
             onDismiss = { node = null },
         )
     }
-    if (layers) LayersDialog(app.settings) { layers = false }
+    if (layers) LayersDialog(app.settings, camera.mesh?.counts ?: MapCounts()) { layers = false }
+    mark?.let { MarkDialog(app, it) { mark = null } }
+    if (connecting) {
+        ConnectionDialog(
+            recorder,
+            coverageOnly,
+            coverage.counts,
+            radio,
+            onStart = { request(Next.RECORD) },
+            onStop = { RecorderService.stop(context) },
+            onChoose = {
+                connecting = false
+                request(Next.RADIOS)
+            },
+            onInsight = {
+                connecting = false
+                insight = it
+            },
+            onDismiss = { connecting = false },
+        )
+    }
 
     if (choosing) {
         RadioDialog(
+            known = remember(knownRadios) { knownRadios.map { it.address }.toSet() },
             onPick = {
                 app.settings.setRadio(it)
                 // Choosing a radio by hand reads its settings again, in case they changed while the app was closed. That
@@ -488,9 +496,25 @@ private fun MainScreen(
             R.string.radio_notice_title,
             R.string.radio_notice_text,
             R.string.go_on,
-            onAccept = { notice = Notice.LOCATION },
+            onAccept = { notice = if (app.settings.activeAnswered) Notice.LOCATION else Notice.ACTIVE },
             onDismiss = { notice = null },
         )
+
+        // Closing it without an answer asks again the next time.
+        Notice.ACTIVE -> {
+            val answer = { on: Boolean ->
+                app.settings.active.set(on)
+                notice = if (accepted) null else Notice.LOCATION
+            }
+            NoticeDialog(
+                R.string.active_notice_title,
+                R.string.active_notice_text,
+                R.string.active_accept,
+                onAccept = { answer(true) },
+                onDismiss = { notice = null },
+                onRefuse = { answer(false) },
+            )
+        }
 
         // Android's own location question comes right after this one.
         Notice.LOCATION -> NoticeDialog(
@@ -521,32 +545,33 @@ private fun MainScreen(
         null -> Unit
     }
     if (configuring) {
-        SettingsDialog(
-            // One chosen for the first time is not among the known ones until it connects.
-            radios = (knownRadios + listOfNotNull(radio)).distinctBy { it.address }.sortedBy { it.name ?: it.address },
-            chosen = radio,
-            canForget = {
-                // Until one connects, the recording may still try any of them.
-                !recorder.running || recorder.phase == Phase.CONNECTED && it != radio
-            },
-            onUse = {
-                configuring = false
-                if (!recorder.running || it != radio) {
-                    app.settings.setRadio(it)
-                    request(Next.RECORD)
-                }
-            },
-            onForget = { app.settings.forgetRadio(it.address) },
-            onSearch = {
-                configuring = false
-                request(Next.RADIOS)
-            },
-            share = share,
-            setShare = setShare,
-            latest = latest,
-            options = { Options(app, camera) },
-            onDismiss = { configuring = false },
-        )
+        SettingsScreen(
+            app,
+            camera,
+            RadioChoices(
+                // One chosen for the first time is not among the known ones until it connects.
+                radios = (knownRadios + listOfNotNull(radio)).distinctBy { it.address }.sortedBy { it.name ?: it.address },
+                chosen = radio,
+                canForget = {
+                    // Until one connects, the recording may still try any of them.
+                    !recorder.running || recorder.phase == Phase.CONNECTED && it != radio
+                },
+                onUse = {
+                    configuring = false
+                    if (!recorder.running || it != radio) {
+                        app.settings.setRadio(it)
+                        request(Next.RECORD)
+                    }
+                },
+                onForget = { app.settings.forgetRadio(it.address) },
+                onSearch = {
+                    configuring = false
+                    request(Next.RADIOS)
+                },
+            ),
+            setShare,
+            latest,
+        ) { configuring = false }
     }
     newer?.takeIf { accepted && !covered }?.let { version ->
         val fromPlay = remember { context.isFromPlay() }
@@ -597,57 +622,6 @@ private fun MainScreen(
 }
 
 @Composable
-private fun statusText(state: RecorderState, coverageOnly: Boolean) = stringResource(
-    when (state.phase) {
-        Phase.IDLE -> R.string.status_idle
-        Phase.SEARCHING -> R.string.status_searching
-        Phase.IN_USE -> if (coverageOnly) R.string.status_in_use else R.string.status_in_use_alone
-        Phase.CABLE -> R.string.status_cable
-        Phase.CONNECTING -> R.string.status_connecting
-        Phase.RECONNECTING -> R.string.status_reconnecting
-        Phase.FAILED -> R.string.status_failed
-        Phase.CONNECTED -> when {
-            state.isPrivate -> R.string.status_private
-            state.hasFix -> R.string.status_listening
-            else -> R.string.status_waiting_gps
-        }
-    },
-)
-
-@Composable
-private fun testsText(tests: Tests) = stringResource(R.string.tests, tests.sent, tests.heardBack) + when {
-    !tests.canSend -> stringResource(R.string.tests_unavailable)
-    tests.busy -> stringResource(R.string.tests_busy)
-    else -> ""
-}
-
-/** How well the phone knows where it is and how much battery the radio has, as far as they are known. */
-@Composable
-private fun conditionsText(state: RecorderState): String? = listOfNotNull(
-    state.accuracyM?.let { stringResource(R.string.gps_accuracy, it) },
-    state.battery?.let { battery ->
-        val percent = battery.percent
-        when {
-            percent == null -> stringResource(R.string.battery_external)
-            battery.charging -> stringResource(R.string.battery_charging, percent)
-            else -> stringResource(R.string.battery, percent)
-        }
-    },
-).joinToString(" · ").ifEmpty { null }
-
-@Composable
-private fun lastText(last: Reading?) = when (last) {
-    is Reading.Placed -> last.sample.signal?.let { signal ->
-        stringResource(R.string.last_heard, signal.rssi, signal.snr) + pathText(signal)
-    }.orEmpty()
-    Reading.FromInternet -> stringResource(R.string.last_from_internet)
-    Reading.Old -> stringResource(R.string.last_old)
-    Reading.NoPosition -> stringResource(R.string.last_no_position)
-    Reading.VaguePosition -> stringResource(R.string.last_vague_position)
-    Reading.NotHeard, null -> stringResource(R.string.none_heard)
-}
-
-@Composable
 private fun MapButton(@DrawableRes icon: Int, @StringRes label: Int, onClick: () -> Unit) {
     FilledIconButton(
         onClick = onClick,
@@ -659,205 +633,20 @@ private fun MapButton(@DrawableRes icon: Int, @StringRes label: Int, onClick: ()
 }
 
 @Composable
-private fun Version() {
-    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(
-            stringResource(R.string.version, BuildConfig.VERSION_NAME),
-            Modifier.alignByBaseline(),
-            style = MaterialTheme.typography.bodySmall,
-        )
-        Text("(${BuildConfig.BUILT_ON})", Modifier.alignByBaseline(), fontSize = 9.sp)
-    }
-}
-
-@Composable
-private fun Legend() {
-    Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-        for ((quality, label) in listOf(
-            Quality.STRONG to R.string.legend_strong,
-            Quality.FAIR to R.string.legend_fair,
-            Quality.WEAK to R.string.legend_weak,
-            Quality.SILENT to R.string.legend_silent,
-        )) {
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(12.dp).background(quality.color))
-                Text(stringResource(label), style = MaterialTheme.typography.labelMedium)
-            }
-        }
-    }
-}
-
-@Composable
 private fun NoticeDialog(
     @StringRes title: Int,
     @StringRes text: Int,
     @StringRes accept: Int,
     onAccept: () -> Unit,
     onDismiss: () -> Unit,
+    onRefuse: () -> Unit = onDismiss,
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(title)) },
         text = { Text(stringResource(text), Modifier.verticalScroll(rememberScrollState())) },
         confirmButton = { TextButton(onClick = onAccept) { Text(stringResource(accept)) } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.not_now)) } },
-    )
-}
-
-@Composable
-private fun SettingsDialog(
-    radios: List<Radio>,
-    chosen: Radio?,
-    canForget: (Radio) -> Boolean,
-    onUse: (Radio) -> Unit,
-    onForget: (Radio) -> Unit,
-    onSearch: () -> Unit,
-    share: Boolean,
-    setShare: (Boolean) -> Unit,
-    latest: Latest?,
-    options: @Composable () -> Unit,
-    onDismiss: () -> Unit,
-) {
-    val links = LocalUriHandler.current
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.settings)) },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Section(R.string.radios)
-                if (radios.isEmpty()) Text(stringResource(R.string.no_radios))
-                for (radio in radios) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        val picked = radio.address == chosen?.address
-                        Row(
-                            Modifier.weight(1f).selectable(picked, role = Role.RadioButton) { onUse(radio) }.padding(vertical = 8.dp),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            RadioButton(selected = picked, onClick = null)
-                            Column {
-                                Text(radio.name ?: stringResource(R.string.unnamed_radio))
-                                Text(radio.address, style = MaterialTheme.typography.bodySmall)
-                            }
-                        }
-                        TextButton(onClick = { onForget(radio) }, enabled = canForget(radio)) {
-                            Text(stringResource(R.string.forget))
-                        }
-                    }
-                }
-                TextButton(onClick = onSearch) { Text(stringResource(R.string.search_radio)) }
-                HorizontalDivider()
-                Section(R.string.public_map)
-                SwitchRow(R.string.share, share, setShare)
-                Text(stringResource(R.string.share_off), style = MaterialTheme.typography.bodySmall)
-                TextButton(onClick = { links.openUri(PRIVACY_URL) }) { Text(stringResource(R.string.privacy)) }
-                HorizontalDivider()
-                options()
-                HorizontalDivider()
-                Section(R.string.app_version)
-                Version()
-                Text(
-                    when {
-                        latest == null -> stringResource(R.string.update_unknown)
-                        latest.newer == null -> stringResource(R.string.update_none)
-                        else -> stringResource(R.string.update_available, latest.newer)
-                    },
-                    style = MaterialTheme.typography.bodySmall,
-                )
-            }
-        },
-        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.close)) } },
-    )
-}
-
-@Composable
-fun Section(@StringRes title: Int) = Text(
-    stringResource(title),
-    color = MaterialTheme.colorScheme.primary,
-    style = MaterialTheme.typography.titleSmall,
-)
-
-@Composable
-private fun RadioDialog(onPick: (Radio) -> Unit, onDismiss: () -> Unit) {
-    val context = LocalContext.current
-    val found = remember { mutableStateMapOf<String, FoundRadio>() }
-    var failed by remember { mutableStateOf(false) }
-    var unknown by remember { mutableStateOf(emptyList<String>()) }
-    val around = remember { mutableStateMapOf<String, Unit>() }
-    LaunchedEffect(Unit) {
-        // Android refuses a scan for a while after several in a row, and Bluetooth may be turned on later.
-        val scan = scanAround().retryWhen { cause, _ ->
-            Log.i("Radios", "The scan stopped", cause)
-            failed = true
-            delay(5_000)
-            true
-        }
-        scan.collect { heard ->
-            failed = false
-            around[heard.address] = Unit
-            val radio = heard.radio ?: return@collect
-            // Some advertisements leave the name out; keep the one already seen.
-            val name = radio.name ?: found[radio.address]?.radio?.name
-            found[radio.address] = FoundRadio(Radio(radio.address, name), Link.NEARBY)
-        }
-    }
-    LaunchedEffect(Unit) {
-        while (true) {
-            for (radio in context.radiosOfThisPhone()) {
-                // One heard in the scan is free, unless some app has connected to it since.
-                if (radio.link != Link.PAIRED || found[radio.radio.address]?.link != Link.NEARBY) found[radio.radio.address] = radio
-            }
-            val plugged = context.usbRadios().map { it.address }
-            found.keys.filter { isUsbAddress(it) && it !in plugged }.forEach(found::remove)
-            unknown = context.unknownUsbDevices()
-            delay(2_000)
-        }
-    }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.choose_radio)) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(if (failed) stringResource(R.string.scan_failed) else stringResource(R.string.scanning, around.size, found.values.count { it.link == Link.NEARBY }))
-                val list = rememberLazyListState()
-                LazyColumn(Modifier.weight(1f, fill = false), list) {
-                    // Always first, also because the list holds on to its first item: without one that stays, a radio
-                    // found later would come in above the part on screen, out of sight.
-                    item(key = "cable") {
-                        Column(Modifier.fillMaxWidth().padding(vertical = 12.dp)) {
-                            Text(stringResource(R.string.usb_title))
-                            val status = when {
-                                found.values.any { it.link == Link.CABLE } -> stringResource(R.string.usb_found)
-                                unknown.isNotEmpty() -> stringResource(R.string.usb_unknown, unknown.joinToString())
-                                else -> stringResource(R.string.usb_none)
-                            }
-                            Text(status, style = MaterialTheme.typography.bodySmall)
-                        }
-                    }
-                    items(found.values.inOrder(), key = { it.radio.address }) { (radio, link) ->
-                        Column(Modifier.fillMaxWidth().clickable { onPick(radio) }.padding(vertical = 12.dp)) {
-                            Text(radio.name ?: stringResource(R.string.unnamed_radio))
-                            Text(radio.address, style = MaterialTheme.typography.bodySmall)
-                            when (link) {
-                                Link.NEARBY -> R.string.radio_nearby
-                                Link.PAIRED -> R.string.radio_paired
-                                Link.IN_USE -> R.string.radio_in_use
-                                Link.CABLE -> R.string.radio_cable
-                            }.let { Text(stringResource(it), style = MaterialTheme.typography.bodySmall) }
-                        }
-                    }
-                    item {
-                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                            for (hint in listOf(R.string.scan_missing, R.string.scan_hint)) {
-                                Text(stringResource(hint), style = MaterialTheme.typography.bodySmall)
-                            }
-                        }
-                    }
-                }
-                if (list.canScrollForward) Text(stringResource(R.string.scroll_more), color = MaterialTheme.colorScheme.primary)
-            }
-        },
-        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
+        dismissButton = { TextButton(onClick = onRefuse) { Text(stringResource(R.string.not_now)) } },
     )
 }
 

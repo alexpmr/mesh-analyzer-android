@@ -1,6 +1,7 @@
 package com.pt2vhf.meshanalyzer
 
 import androidx.test.core.app.ApplicationProvider
+import com.pt2vhf.meshanalyzer.core.Check
 import com.pt2vhf.meshanalyzer.core.EVERYONE
 import com.pt2vhf.meshanalyzer.core.Link
 import com.pt2vhf.meshanalyzer.core.LinkKind
@@ -18,7 +19,9 @@ import org.meshtastic.proto.ChannelSettings
 import org.meshtastic.proto.Data
 import org.meshtastic.proto.MeshPacket
 import org.meshtastic.proto.PortNum
+import org.meshtastic.proto.RouteDiscovery
 import org.meshtastic.proto.Routing
+import org.meshtastic.proto.Waypoint
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
@@ -81,7 +84,7 @@ class MeshStoreTest {
         assertEquals(5, store.messages(OWN, Talk.Channel(0), 10).size)
     }
 
-    private fun sent(id: Int, talk: Talk) = store.addOutgoing(OWN, talk, id, "Oi", NOW).also { store.setHanded(it, Delivery.SENT) }
+    private fun sent(id: Int, talk: Talk) = store.addOutgoing(OWN, talk, id, "Oi", NOW).also { store.setHanded(it, Delivery.SENT, NOW) }
     private fun delivery(talk: Talk) = store.messages(OWN, talk, 1).single().delivery
 
     @Test
@@ -110,16 +113,16 @@ class MeshStoreTest {
     fun `an answer that comes before the radio takes the message stands`() {
         val id = store.addOutgoing(OWN, Talk.Channel(0), 52, "Oi", NOW)
         answer(OWN, 52, Routing.Error.NONE)
-        store.setHanded(id, Delivery.SENT)
+        store.setHanded(id, Delivery.SENT, NOW)
         assertEquals(Delivery.REPEATED, delivery(Talk.Channel(0)))
     }
 
     @Test
     fun `without an answer a message ends up unconfirmed`() {
         sent(53, Talk.Channel(0))
-        store.expire(NOW)
+        store.expire(NOW, NOW)
         assertEquals(Delivery.SENT, delivery(Talk.Channel(0)))
-        store.expire(NOW + 1)
+        store.expire(NOW + 1, NOW)
         assertEquals(Delivery.UNCONFIRMED, delivery(Talk.Channel(0)))
     }
 
@@ -138,13 +141,12 @@ class MeshStoreTest {
     }
 
     @Test
-    fun `the map leaves out what is old or came over the internet`() {
+    fun `the map leaves out what is old, and the internet links when not wanted`() {
         store.addNodes(listOf(NodeFacts(OWN, null), NodeFacts(BOB, NOW, viaMqtt = true), NodeFacts(0x55, NOW - 5000)))
         hear(1)
         val (nodes, links) = store.shown(OWN, NOW - 1000, links = true, mqtt = false)
-        assertEquals(setOf(OWN, ANA), nodes.map { it.num }.toSet())
+        assertEquals(setOf(OWN, ANA, BOB), nodes.map { it.num }.toSet())
         assertEquals(listOf(Link.of(OWN, ANA, LinkKind.DIRECT, 5f)), links.map { it.link })
-        assertEquals(setOf(OWN, ANA, BOB), store.shown(OWN, NOW - 1000, links = true, mqtt = true).first.map { it.num }.toSet())
     }
 
     @Test
@@ -154,6 +156,129 @@ class MeshStoreTest {
         store.clear()
         assertEquals(emptyList<Any>(), store.nodes() + store.links(0) + store.packets(10) + store.conversations(OWN))
         assertEquals(mapOf(0 to "LongFast"), store.channels(OWN))
+    }
+
+    @Test
+    fun `a private message that does not arrive waits, goes again and stops when confirmed`() {
+        val talk = Talk.Private(BOB)
+        val id = sent(60, talk)
+        answer(OWN, 60, Routing.Error.MAX_RETRANSMIT)
+        assertEquals(Delivery.WAITING, delivery(talk))
+        assertEquals(listOf(id), store.waiting(OWN, BOB).map { it.id })
+        store.setSentAgain(id, 61, byHand = false, NOW)
+        store.setHanded(id, Delivery.SENT, NOW)
+        // News of the first try no longer count, except that it did arrive.
+        answer(OWN, 60, Routing.Error.MAX_RETRANSMIT, id = 801)
+        assertEquals(Delivery.SENT, delivery(talk))
+        answer(BOB, 60, Routing.Error.NONE, id = 802)
+        assertEquals(Delivery.DELIVERED, delivery(talk))
+        assertEquals(802, store.packetOf(store.messages(OWN, talk, 1).single())!!.packet.id)
+    }
+
+    @Test
+    fun `a message waits a day and five tries at most, and only when wanted`() {
+        val talk = Talk.Private(BOB)
+        val id = sent(62, talk)
+        answer(OWN, 62, Routing.Error.NONE)
+        store.expire(NOW + 1, NOW + 1)
+        assertEquals(Delivery.WAITING, delivery(talk))
+        for (packet in 63..66) {
+            store.setSentAgain(id, packet, byHand = false, NOW)
+            store.setHanded(id, Delivery.FAILED, NOW)
+        }
+        assertEquals(Delivery.FAILED, delivery(talk))
+        store.setSentAgain(id, 67, byHand = true, NOW)
+        store.setHanded(id, Delivery.FAILED, NOW)
+        assertEquals(Delivery.WAITING, delivery(talk))
+        store.expire(NOW, NOW + KEEP_MESSAGE_MS + 1)
+        assertEquals(Delivery.UNCONFIRMED, delivery(talk))
+        store.keepsUndelivered = false
+        sent(68, talk)
+        answer(OWN, 68, Routing.Error.NO_ROUTE, id = 803)
+        assertEquals(Delivery.FAILED, delivery(talk))
+    }
+
+    @Test
+    fun `a message too large for the radio does not wait`() {
+        sent(69, Talk.Private(BOB))
+        answer(OWN, 69, Routing.Error.TOO_LARGE)
+        assertEquals(Delivery.FAILED, delivery(Talk.Private(BOB)))
+    }
+
+    @Test
+    fun `nicknames and stars outlive the nodes`() {
+        store.addNodes(listOf(NodeFacts(ANA, NOW - 10), NodeFacts(BOB, NOW - 10)))
+        store.setNickname(ANA, "Vizinha")
+        store.setFavorite(ANA, true)
+        store.clear(Kept.NODES, NOW)
+        assertEquals(listOf(ANA), store.nodes().map { it.num })
+        store.clear()
+        store.addNodes(listOf(NodeFacts(ANA, NOW)))
+        assertEquals("Vizinha" to true, store.nodes().single().run { nickname to isFavorite })
+    }
+
+    @Test
+    fun `favorites go both ways between the app and the radio`() {
+        store.setFavorite(ANA, true)
+        assertEquals(mapOf(ANA to true), store.joinFavorites(OWN, setOf(OWN, ANA, BOB), setOf(BOB)))
+        store.setRadioFavorite(OWN, ANA, true)
+        // Then BOB was taken off on the radio, and ANA here.
+        store.setFavorite(ANA, false)
+        assertEquals(mapOf(ANA to false), store.joinFavorites(OWN, setOf(OWN, ANA, BOB), setOf(ANA)))
+    }
+
+    @Test
+    fun `silences count until the node is heard again`() {
+        store.addNodes(listOf(NodeFacts(ANA, NOW)))
+        for (i in 1..2) {
+            store.setAsked(ANA, Check.PRESENCE, NOW + i)
+            store.setAnswered(ANA, Check.PRESENCE, false, NOW + i)
+        }
+        assertEquals(2, store.nodes().single().silences)
+        assertEquals(2, store.asked().single().tries)
+        store.addNodes(listOf(NodeFacts(ANA, NOW + 5)))
+        assertEquals(0, store.nodes().single().silences)
+        assertEquals(0, store.asked().single().tries)
+    }
+
+    @Test
+    fun `routes and marked places are kept`() {
+        val route = RouteDiscovery.Builder().route(listOf(0x55)).snr_towards(listOf(20, 6)).build()
+        hear(70, ANA, OWN, PortNum.TRACEROUTE_APP, RouteDiscovery.ADAPTER.encode(route).toByteString(), 7)
+        assertEquals(listOf(OWN to 0x55, ANA to 0x55), store.routes(0).single().hops)
+        fun mark(expire: Int) = Waypoint.ADAPTER.encode(Waypoint.Builder().id(5).name("Base").latitude_i(-150000000).longitude_i(-470000000).expire(expire).build()).toByteString()
+        hear(71, port = PortNum.WAYPOINT_APP, payload = mark(0))
+        assertEquals("Base", store.marks(0, NOW).single().name)
+        hear(72, port = PortNum.WAYPOINT_APP, payload = mark(1))
+        assertEquals(emptyList<Any>(), store.marks(0, NOW))
+    }
+
+    @Test
+    fun `the history opens at an old message and is searched`() {
+        for (id in 1..5) hear(id, payload = "Mensagem $id".encodeUtf8())
+        val first = store.messages(OWN, Talk.Channel(0), 9).first()
+        assertEquals(2, store.messages(OWN, Talk.Channel(0), 2).size)
+        assertEquals(5, store.messages(OWN, Talk.Channel(0), 2, from = first.id).size)
+        assertEquals(listOf(first), store.search(OWN, 0, 10) { "gem 1" in it.text })
+    }
+
+    @Test
+    fun `an old database is brought up to date`() {
+        app.deleteDatabase("mesh.db")
+        val old = app.openOrCreateDatabase("mesh.db", 0, null)
+        old.execSQL("""CREATE TABLE node (num INTEGER PRIMARY KEY, heard INTEGER, long_name TEXT, short_name TEXT, hardware TEXT, role TEXT,
+            lat REAL, lon REAL, altitude INTEGER, battery INTEGER, voltage REAL, snr REAL, hops INTEGER, mqtt INTEGER NOT NULL)""")
+        old.execSQL("""CREATE TABLE message (id INTEGER PRIMARY KEY AUTOINCREMENT, radio INTEGER NOT NULL, time INTEGER NOT NULL, channel INTEGER NOT NULL,
+            peer INTEGER, sender INTEGER NOT NULL, packet_id INTEGER NOT NULL, text TEXT NOT NULL, reaction INTEGER NOT NULL, delivery TEXT NOT NULL, unread INTEGER NOT NULL)""")
+        old.execSQL("CREATE TABLE packet (id INTEGER PRIMARY KEY AUTOINCREMENT, time INTEGER NOT NULL, sender INTEGER NOT NULL, packet_id INTEGER NOT NULL, raw BLOB NOT NULL)")
+        old.execSQL("CREATE TABLE link (a INTEGER NOT NULL, b INTEGER NOT NULL, kind TEXT NOT NULL, snr REAL, seen INTEGER NOT NULL, times INTEGER NOT NULL, PRIMARY KEY (a, b, kind)) WITHOUT ROWID")
+        old.execSQL("INSERT INTO node VALUES ($ANA, $NOW, 'Ana', 'ANA', NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, 0)")
+        old.execSQL("INSERT INTO message VALUES (1, $OWN, $NOW, 0, $BOB, $OWN, 80, 'Oi', 0, 'SENT', 0)")
+        old.version = 1
+        old.close()
+        assertEquals("Ana", store.nodes().single().longName)
+        answer(BOB, 80, Routing.Error.NONE)
+        assertEquals(Delivery.DELIVERED, delivery(Talk.Private(BOB)))
     }
 
     @Test
