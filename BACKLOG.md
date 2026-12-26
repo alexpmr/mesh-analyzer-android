@@ -53,3 +53,12 @@ Só registrados, a pedido do mantenedor em 26/12/2026; não implementar até o p
   - Os pedidos feitos à mão passam na frente e respeitam os mesmos intervalos.
   - Em Configurações: ligar e desligar, e escolher quais dados pedir. Sugestão: vir desligado, com aviso ao ligar, valendo também para a presença.
   - Depende do pedido de node info.
+- **Configurações, seção Mapeamento: cobertura ativa ligada por padrão** ("injetar ao servidor mapper, os locais de cobertura automaticamente e de forma ativa, postando algo a cada minuto quando pertinente, ligado por default"). Leitura: o rádio transmite um sinal de teste até uma vez por minuto, e as medições vão sozinhas ao servidor do Mesh Mapper.
+  - Já existe: o envio automático das medições ao servidor (`UploadWorker.kt`), ligado depois do aceite do primeiro uso, e o modo ativo (`ActiveMode.kt`), **desligado** de fábrica. Falta principalmente ligar o modo ativo por padrão e juntar os dois na seção Mapeamento.
+  - Canal: o sinal vai no canal principal, com um salto só, sem localização; leva o número do rádio.
+  - "Quando pertinente": manter a regra atual. No máximo um por minuto, depois de andar 100 m, em lugar ainda sem resposta, com o canal abaixo de 25% de ocupação e fora das áreas privadas.
+  - Hoje o servidor recebe a força da repetição ouvida, mas não que o rádio foi ouvido ali. Enviar isso também exige mudar o `meshmapper_upload.php` e a política. Decisão do mantenedor.
+  - Decisão do mantenedor: o aceite. Hoje o aviso do primeiro uso cobre o envio da localização, e o modo ativo tem aviso próprio. Sugestão: pôr a transmissão no aviso do primeiro uso e só começar depois do aceite; quem já usa o app veria o aviso de novo.
+  - Política (`privacidade-meshanalyzer.html` no pt2vhf-site): a seção "Modo ativo, opcional" diz que vem desligado e tem aviso próprio; mudar antes de publicar a versão. Conferir também o README e os textos do app.
+  - Segurança de dados do Play: ligar o modo por padrão não acrescenta tipo de dado, pois a localização precisa já é enviada. Conferir as respostas quando o formulário for preenchido; elas mudam se o servidor passar a receber mais dados.
+  - Soma-se às checagens automáticas dos nós: decidir um teto comum de transmissões.
