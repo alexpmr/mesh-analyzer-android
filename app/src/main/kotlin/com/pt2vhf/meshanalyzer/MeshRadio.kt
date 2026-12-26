@@ -5,31 +5,38 @@ import com.pt2vhf.meshanalyzer.core.Ask
 import com.pt2vhf.meshanalyzer.core.EVERYONE
 import com.pt2vhf.meshanalyzer.core.Outcome
 import java.io.IOException
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import okio.ByteString.Companion.encodeUtf8
 import org.meshtastic.proto.Channel
 import org.meshtastic.proto.Data
 import org.meshtastic.proto.MeshPacket
 import org.meshtastic.proto.PortNum
+import org.meshtastic.proto.Routing
 import org.meshtastic.sdk.AdminResult
 import org.meshtastic.sdk.MeshtasticException
 import org.meshtastic.sdk.NodeId
 import org.meshtastic.sdk.RadioClient
+import org.meshtastic.sdk.SendFailure
 import org.meshtastic.sdk.SendState
 
 private const val HANDING_TIMEOUT_MS = 30_000L
+private const val CANCEL_TIMEOUT_MS = 2_000L
 
 /** The connected radio, while this app has it to itself: it can send messages and ask nodes things. */
 class MeshRadio(private val client: RadioClient, val ownNode: Int) {
+    /** The LoRa settings in use. */
+    val lora get() = client.configBundle.value?.configs?.firstNotNullOfOrNull { it.lora }
+
+    /** The name of the channel that decides the frequency; null when it has none. */
+    val mainChannel get() = client.channels.value?.find { it.role == Channel.Role.PRIMARY }?.settings?.name
+
     /** Sends [text] and stores it. Returns once the radio has taken or refused it; the answers come among the packets. */
-    suspend fun sendText(store: MeshStore, talk: Talk, text: String) {
+    suspend fun sendText(store: MeshStore, talk: Talk, text: String, once: Boolean = false) {
         val id = client.nextPacketId().raw
-        send(store, withContext(Dispatchers.IO) { store.addOutgoing(ownNode, talk, id, text, System.currentTimeMillis()) }, id, talk, text)
+        send(store, withContext(Dispatchers.IO) { store.addOutgoing(ownNode, talk, id, text, System.currentTimeMillis(), once) }, id, talk, text)
     }
 
     /** Sends [message] again. As another packet, because the radio drops one whose number it has just seen. */
@@ -40,14 +47,20 @@ class MeshRadio(private val client: RadioClient, val ownNode: Int) {
     }
 
     private suspend fun send(store: MeshStore, message: Long, id: Int, talk: Talk, text: String) {
-        val delivery = try {
-            if (hand(textPacket(id, talk, text)) is SendState.Failed) Delivery.FAILED else Delivery.SENT
-        } catch (e: Exception) {
-            if (e is CancellationException && e !is TimeoutCancellationException) throw e
+        val failure = try {
+            (hand(textPacket(id, talk, text)) as? SendState.Failed)?.reason
+        } catch (e: MeshtasticException) {
             Log.w("MeshRadio", "The message did not reach the radio", e)
-            Delivery.FAILED
+            SendFailure.Disconnected
         }
-        withContext(Dispatchers.IO) { store.setHanded(message, delivery, System.currentTimeMillis()) }
+        // With these the radio did transmit it, and only the answer is missing.
+        val isSent = failure == null || failure == SendFailure.MaxRetransmit || failure == SendFailure.AckTimeout || failure == SendFailure.NoRoute
+        val error = when (failure) {
+            is SendFailure.QueueRejected -> Routing.Error.fromValue(failure.res)
+            is SendFailure.Other -> failure.routingError
+            else -> null
+        }
+        withContext(Dispatchers.IO) { store.setHanded(message, if (isSent) Delivery.SENT else Delivery.FAILED, System.currentTimeMillis(), isHopeless(error)) }
     }
 
     /** Asks [node] something on the channel where the radio hears it. What comes of it shows up in [questions], and is returned. */
@@ -70,8 +83,13 @@ class MeshRadio(private val client: RadioClient, val ownNode: Int) {
     }
 
     /** Gives [packet] to the radio, and returns what the radio made of it. */
-    private suspend fun hand(packet: MeshPacket): SendState =
-        withTimeout(HANDING_TIMEOUT_MS) { client.send(packet).state.first { it != SendState.Queued } }
+    private suspend fun hand(packet: MeshPacket): SendState {
+        val handle = client.send(packet)
+        withTimeoutOrNull(HANDING_TIMEOUT_MS) { handle.state.first { it != SendState.Queued } }?.let { return it }
+        // Whoever asked is told that it was not sent, so it must not go later on. One that is just leaving is not stopped.
+        handle.cancel()
+        return withTimeoutOrNull(CANCEL_TIMEOUT_MS) { handle.state.first { it != SendState.Queued } } ?: SendState.Failed(SendFailure.Cancelled)
+    }
 }
 
 /** In private the radio picks the channel and the key by itself, from what it knows of the node. */

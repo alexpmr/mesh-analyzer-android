@@ -91,3 +91,12 @@ fun routeIn(answer: MeshPacket): Route? {
         if (tellsBack) way(found.route_back, answer.to, found.snr_back) else emptyList(),
     )
 }
+
+/** One hop of a way, from the radio that transmitted to the one that heard it with [snr]. */
+data class Leg(val from: Int, val to: Int, val snr: Float?)
+
+/** The hops of a way that starts at [start]. */
+fun legsOf(start: Int, hops: List<Hop>): List<Leg> = (listOf(start) + hops.map { it.node }).zip(hops) { from, hop -> Leg(from, hop.node, hop.snr) }
+
+/** How clear a signal is, by how far its SNR is above the lowest one that [spreadFactor] decodes. */
+fun qualityOf(snr: Float, spreadFactor: Int): Quality = qualityOf(snr - snrLimit(spreadFactor))

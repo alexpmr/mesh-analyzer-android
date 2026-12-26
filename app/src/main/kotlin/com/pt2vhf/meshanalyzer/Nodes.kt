@@ -5,6 +5,7 @@ import android.text.format.DateUtils
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -32,7 +33,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pt2vhf.meshanalyzer.core.LinkKind
 import com.pt2vhf.meshanalyzer.core.NodeFacts
 import com.pt2vhf.meshanalyzer.core.nodeId
-import java.text.Normalizer
 import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -43,7 +43,6 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.withTimeoutOrNull
 
 private const val MAX_NICKNAME = 40
-private val marks = Regex("\\p{Mn}+")
 
 /** What [read] gives, again whenever the network changes, and at least once a minute because time passes too. */
 fun <T> MeshStore.watch(read: MeshStore.() -> T): Flow<T> = flow {
@@ -63,9 +62,6 @@ fun Context.ago(time: Long): CharSequence = System.currentTimeMillis().let { now
 val NodeFacts.title: String get() = nickname ?: longName ?: nodeId(num)
 
 fun Map<Int, NodeFacts>.titleOf(num: Int) = this[num]?.title ?: nodeId(num)
-
-/** Without accents or capitals, for searching. */
-fun String.plain() = Normalizer.normalize(this, Normalizer.Form.NFD).replace(marks, "").lowercase()
 
 @Composable
 fun Heading(title: String, detail: String?) = Row(
@@ -98,7 +94,7 @@ private fun wayText(node: NodeFacts): String? {
 private class NodeDetails(val node: NodeFacts?, val links: List<SeenLink>, val names: Map<Int, NodeFacts>)
 
 @Composable
-fun NodeDialog(app: AnalyzerApp, num: Int, onShow: (lat: Double, lon: Double) -> Unit, onWrite: () -> Unit, onDismiss: () -> Unit) {
+fun NodeDialog(app: AnalyzerApp, num: Int, onShow: (lat: Double, lon: Double) -> Unit, onWrite: () -> Unit, onRoute: (FoundRoute) -> Unit, onDismiss: () -> Unit) {
     val details by remember(num) {
         app.mesh.watch {
             val all = nodes().associateBy { it.num }
@@ -111,7 +107,11 @@ fun NodeDialog(app: AnalyzerApp, num: Int, onShow: (lat: Double, lon: Double) ->
     val lat = node?.lat
     val lon = node?.lon
     var naming by rememberSaveable(num) { mutableStateOf(false) }
+    var charts by rememberSaveable(num) { mutableStateOf(false) }
+    var analyzing by rememberSaveable(num) { mutableStateOf(false) }
     if (naming) return NicknameDialog(app, num, node?.nickname) { naming = false }
+    if (charts) return ChartsDialog(app, num, node?.title ?: nodeId(num)) { charts = false }
+    if (analyzing && node != null) return LinkAnalysisDialog(app, node, shown.names[own]) { analyzing = false }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = {
@@ -123,7 +123,11 @@ fun NodeDialog(app: AnalyzerApp, num: Int, onShow: (lat: Double, lon: Double) ->
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 val context = LocalContext.current
-                TextButton(onClick = { naming = true }) { Text(stringResource(if (node?.nickname == null) R.string.nickname_give else R.string.nickname_change)) }
+                FlowRow {
+                    TextButton(onClick = { naming = true }) { Text(stringResource(if (node?.nickname == null) R.string.nickname_give else R.string.nickname_change)) }
+                    TextButton(onClick = { charts = true }) { Text(stringResource(R.string.charts)) }
+                    if (num != own && lat != null) TextButton(onClick = { analyzing = true }) { Text(stringResource(R.string.link_analysis)) }
+                }
                 Fact(R.string.column_long_name, node?.longName?.takeIf { node.nickname != null })
                 Fact(R.string.fact_id, nodeId(num))
                 Fact(R.string.fact_short, node?.shortName)
@@ -145,7 +149,7 @@ fun NodeDialog(app: AnalyzerApp, num: Int, onShow: (lat: Double, lon: Double) ->
                 }
                 HorizontalDivider()
                 if (num != own) {
-                    AskNode(num, shown.names)
+                    AskNode(num, shown.names, onRoute)
                     HorizontalDivider()
                 }
                 Section(R.string.links)
@@ -175,7 +179,7 @@ fun NodeDialog(app: AnalyzerApp, num: Int, onShow: (lat: Double, lon: Double) ->
 
 /** A name for the node that only this phone sees. */
 @Composable
-private fun NicknameDialog(app: AnalyzerApp, num: Int, current: String?, onDone: () -> Unit) {
+internal fun NicknameDialog(app: AnalyzerApp, num: Int, current: String?, onDone: () -> Unit) {
     var name by rememberSaveable { mutableStateOf(current.orEmpty()) }
     AlertDialog(
         onDismissRequest = onDone,

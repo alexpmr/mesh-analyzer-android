@@ -57,6 +57,7 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pt2vhf.meshanalyzer.core.Check
+import com.pt2vhf.meshanalyzer.core.Trouble
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -279,6 +280,9 @@ private fun MessagesPage(app: AnalyzerApp) {
         app.mesh.keepsUndelivered = it
     }
     Small(R.string.keep_undelivered_text)
+    HorizontalDivider()
+    AskedOption(R.string.auto_reply, app.settings.autoReply, R.string.checks_notice_title, R.string.auto_reply_notice)
+    Small(R.string.auto_reply_text)
 }
 
 @Composable
@@ -290,6 +294,21 @@ private fun NoticesPage(app: AnalyzerApp) {
         onPauseOrDispose { }
     }
     if (!allowed) Text(stringResource(R.string.notices_blocked), color = MaterialTheme.colorScheme.error)
+    Section(R.string.notice_network)
+    for ((trouble, option) in app.settings.alerts) {
+        OptionRow(
+            when (trouble) {
+                Trouble.SILENT -> R.string.alert_silent_option
+                Trouble.BATTERY -> R.string.alert_battery_option
+                Trouble.BUSY -> R.string.alert_busy_option
+            },
+            option,
+        )
+    }
+    Small(R.string.alerts_text)
+    HorizontalDivider()
+    Section(R.string.messages)
+    OptionRow(R.string.alert_mention, app.settings.alertMention)
     OptionRow(R.string.sound_private, app.settings.soundPrivate)
     OptionRow(R.string.sound_channel, app.settings.soundChannel)
     Small(R.string.sound_messages_text)

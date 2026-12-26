@@ -1,5 +1,7 @@
 package com.pt2vhf.meshanalyzer.core
 
+import java.text.Normalizer
+
 private const val EXCERPT = 60
 private val quote = Regex("""^↪ ([^:\n]{1,80}): ([^\n]*)\n([\s\S]*)$""")
 private val typed = Regex("""(?:^|\s)(\S{2,3})$""")
@@ -9,6 +11,11 @@ private val emoticons = mapOf(
     ":)" to "🙂", ":-)" to "🙂", ":(" to "🙁", ":-(" to "🙁", ";)" to "😉", ";-)" to "😉", ":D" to "😄", ":-D" to "😄",
     ":P" to "😛", ":p" to "😛", ":-P" to "😛", ":-p" to "😛", "<3" to "❤️",
 )
+
+private val accents = Regex("\\p{Mn}+")
+
+/** Without accents or capitals, for searching. */
+fun String.plain() = Normalizer.normalize(this, Normalizer.Form.NFD).replace(accents, "").lowercase()
 
 /** A text that answers another one, which the version for computers writes in the same way. */
 data class Reply(val author: String, val excerpt: String, val body: String)

@@ -75,6 +75,7 @@ import com.pt2vhf.meshanalyzer.core.NodeFacts
 import com.pt2vhf.meshanalyzer.core.hueOf
 import com.pt2vhf.meshanalyzer.core.mentionIn
 import com.pt2vhf.meshanalyzer.core.nodeId
+import com.pt2vhf.meshanalyzer.core.plain
 import com.pt2vhf.meshanalyzer.core.quoteOf
 import com.pt2vhf.meshanalyzer.core.replyIn
 import com.pt2vhf.meshanalyzer.core.withEmoji
@@ -114,7 +115,7 @@ fun Avatar(text: String, hue: Int?) = Box(
 ) { Text(text, color = Color.White, maxLines = 1, fontSize = 13.sp, fontWeight = FontWeight.Bold) }
 
 /** What to call a node in what goes on the air: never the nickname, which is only for this phone. */
-private fun Map<Int, NodeFacts>.publicName(num: Int) = this[num]?.longName ?: nodeId(num)
+internal fun Map<Int, NodeFacts>.publicName(num: Int) = this[num]?.longName ?: nodeId(num)
 
 @Composable
 fun ConversationScreen(
@@ -364,6 +365,10 @@ private fun DeliveryDialog(app: AnalyzerApp, message: Message, names: Map<Int, N
                 Fact(R.string.fact_from, names.titleOf(message.from))
                 (message.talk as? Talk.Private)?.takeIf { message.delivery != Delivery.RECEIVED }?.let { Fact(R.string.fact_to, names.titleOf(it.node)) }
                 Fact(R.string.fact_state, message.delivery.look?.let { stringResource(it.words) })
+                if (message.delivery == Delivery.WAITING) Fact(R.string.fact_due, message.dueAt?.let { due ->
+                    val time = fullTime(maxOf(due, System.currentTimeMillis()))
+                    if (message.talk is Talk.Private) stringResource(R.string.due_or_heard, time) else time
+                })
                 if (message.delivery != Delivery.RECEIVED && message.tries > 1) Fact(R.string.fact_tries, message.tries.toString())
                 Fact(R.string.fact_packet, message.packetId.takeIf { it != 0 }?.let { "%08x".format(it) })
                 val packet = heard?.packet

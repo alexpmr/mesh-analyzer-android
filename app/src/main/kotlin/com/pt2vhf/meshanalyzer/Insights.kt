@@ -251,9 +251,12 @@ private fun Figure(@StringRes title: Int, value: String, text: String) = Column(
 }
 
 @Composable
-private fun InsightDialog(@StringRes title: Int, onDismiss: () -> Unit, content: @Composable () -> Unit) = AlertDialog(
+private fun InsightDialog(@StringRes title: Int, onDismiss: () -> Unit, content: @Composable () -> Unit) = InsightDialog(stringResource(title), onDismiss, content)
+
+@Composable
+internal fun InsightDialog(title: String, onDismiss: () -> Unit, content: @Composable () -> Unit) = AlertDialog(
     onDismissRequest = onDismiss,
-    title = { Text(stringResource(title)) },
+    title = { Text(title) },
     text = {
         Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) { content() }
     },
