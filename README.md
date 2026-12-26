@@ -6,12 +6,18 @@ Nós, posições, enlaces, tráfego e mensagens ficam só no celular. No primeir
 
 ## Nós, enlaces, tráfego e mensagens
 
-- **Mapa**: os nós ouvidos nos últimos 7 dias que informam a posição, e os enlaces entre eles. O botão de camadas escolhe o que aparece.
-- **Nós**: todos os que o rádio conhece, com busca. Tocar em um mostra os detalhes, os enlaces e o botão para escrever a ele.
-- **Mensagens**: conversas por canal e particulares, com aviso do Android quando chega uma nova.
-- **Tráfego**: os pacotes que o rádio entrega, com filtro por tipo. O celular guarda os 20.000 mais recentes.
+- **Mapa**: os nós que informam a posição, com o desenho da função de cada um, como na versão para PC, e os enlaces entre eles. O anel verde é de quem foi ouvido nas últimas 2 horas, o laranja de quem foi ouvido antes, e o azul do seu rádio. O botão de camadas, ou Configurações > Mapa, escolhe o que aparece: enlaces, pontos marcados, rotas e gargalos, tráfego animado, cobertura, radar de chuva e o período.
+- **Nós**: uma tabela com todos os que o rádio conhece, com busca, só os online ou todos, as colunas que você escolher e a ordem por qualquer uma delas. A estrela marca os favoritos, os mesmos da lista do rádio. Tocar em um nó mostra os detalhes, os enlaces, o apelido, o botão para escrever a ele e os pedidos de rota, telemetria, posição e dados do nó.
+- **Mensagens**: conversas por canal e particulares, com os favoritos primeiro, busca e aviso do Android quando chega uma nova. Cada mensagem enviada mostra ◷ enquanto sai, ✓ quando o rádio a aceitou e ✓✓ quando outro nó a repetiu ou o destinatário confirmou; nenhum deles quer dizer lida. Um toque longo responde, copia, reenvia e mostra os detalhes da entrega. Uma mensagem particular que não chega espera até 24 horas e vai de novo quando o nó é ouvido, até 5 envios.
+- **Tráfego**: os pacotes que o rádio entrega, com filtro por tipo. O celular guarda os 100.000 mais recentes, ou o limite escolhido em Configurações > Retenções, onde também se define por quantos dias fica cada tipo de dado.
 
 Um enlace vem de um pacote ouvido direto, da lista de vizinhos que um nó informa ou de um traceroute. O que passou por MQTT aparece marcado, pode ser escondido e nunca conta como cobertura.
+
+## Perguntar a um nó
+
+Nos detalhes de um nó, "Rota" faz um traceroute e mostra a ida e a volta com o SNR de cada salto, "Telemetria" pede bateria, tensão e uso do canal, "Posição" pede onde ele está e "Dados do nó" pede nome, rádio e função. Um pedido por vez, com 30 segundos entre rotas e 10 entre os outros. Só conta como resposta o pacote que cita o pedido; depois de um minuto aparece "Sem resposta", e uma resposta atrasada ainda entra. O pedido de posição vai vazio, sem a sua. A resposta também atualiza o nó, o tráfego e os enlaces. Precisa do rádio só para o app, com "Só cobertura" desligado.
+
+O app também pode perguntar sozinho, se você ligar em Configurações > Nós, depois de um aviso: "Pedir o que falta automaticamente" completa os nós ouvidos nas últimas 24 horas, e "Verificar quem ficou em silêncio" confere os calados há mais de 2 horas e até 3 dias. Vai no máximo uma pergunta por minuto e 24 por hora, somando as duas, metade para a presença, e nenhuma com o canal acima de 25% de uso ou o rádio transmitindo mais de 7% do tempo. São as regras da versão para PC. Um nó que deixa de responder duas vezes aparece apagado no mapa.
 
 ## Versão nova
 
@@ -23,7 +29,7 @@ Depois do aceite, com o app na tela, o mapa também mostra as áreas do mapa pú
 
 ## Meu sinal e Minhas estatísticas
 
-Os dois, e o Histórico, abrem pelo botão "Mais" abaixo do mapa. "Meu sinal" mostra a média dos últimos 15 minutos e o sinal de cada hora de hoje. "Minhas estatísticas" soma a área coberta, as recepções e quanto do trajeto teve sinal: o app guarda, só no celular, os quadrados de cerca de 550 m por onde passou com o rádio escutando, e conta os que tiveram alguma recepção.
+Os dois, e o Histórico, abrem pelo botão "Conexão" sobre o mapa. "Meu sinal" mostra a média dos últimos 15 minutos e o sinal de cada hora de hoje. "Minhas estatísticas" soma a área coberta, as recepções e quanto do trajeto teve sinal: o app guarda, só no celular, os quadrados de cerca de 550 m por onde passou com o rádio escutando, e conta os que tiveram alguma recepção.
 
 O ruído de fundo, também em "Meu sinal", é uma estimativa: o RSSI de um pacote soma o sinal e o ruído, e o SNR diz a diferença entre eles. Só entram pacotes com SNR de até 5 dB, porque nos mais fortes o rádio deixa de medir bem essa diferença. Vale a mediana de cada hora. O firmware também mede o ruído, mas só a cada 15 minutos e com um app lendo os pacotes.
 
@@ -37,15 +43,15 @@ O botão com a letra N mantém o norte para cima ou faz o mapa girar no sentido 
 
 ## Mapa escuro e sem internet
 
-Em Configurações, "Baixar a região da tela" guarda o mapa em uso, claro ou escuro, para funcionar sem internet. O [OpenFreeMap](https://openfreemap.org/tos/) permite até 3.000 blocos e 50 MB por download, e o app recusa regiões maiores. Um download interrompido pelo fechamento do app é descartado.
+O mapa segue o tema do celular, ou fica sempre claro ou escuro, em Configurações > Sistema. Em Configurações > Mapa, "Baixar a região da tela" guarda o mapa para funcionar sem internet; com o tema automático, vêm o claro e o escuro. O [OpenFreeMap](https://openfreemap.org/tos/) permite até 3.000 blocos e 50 MB por download, e o app recusa regiões maiores. Um download interrompido pelo fechamento do app é descartado.
 
 ## Enquanto conectado
 
-Desligados até você escolher, em Configurações: manter a tela ligada, som ao ouvir a rede (no máximo um a cada 10 segundos) e som ao perder o rádio. A tela também mostra a precisão do GPS e a bateria do rádio, lida do registro ou da telemetria do próprio rádio.
+Desligados até você escolher, em Configurações: manter a tela ligada, som ao ouvir a rede (no máximo um a cada 10 segundos) e som ao perder o rádio. O botão Conexão também mostra a precisão do GPS e a bateria do rádio, lida do registro ou da telemetria do próprio rádio.
 
 ## Botões sobre o mapa
 
-A engrenagem abre as Configurações. O botão de enquadrar mostra toda a área coberta, por este celular e pelo mapa público, e só aparece quando há cobertura; os lugares onde nada foi ouvido não contam. O de posição volta a acompanhar o celular.
+A engrenagem abre as Configurações. O botão de enquadrar mostra todos os nós do mapa, sem contar a cobertura, e só aparece quando há nós. O de conexão tem um ponto com a cor do estado e abre o estado do rádio, conectar e desconectar, a legenda e as medições. O de posição volta a acompanhar o celular.
 
 ## Tela de abertura
 
@@ -53,7 +59,7 @@ Aparece por 5 segundos quando o app abre, ou até o botão Voltar, no estilo do 
 
 ## Rádios conhecidos
 
-O app guarda os rádios que já conectaram. Ao abrir, conecta ao último usado; se ele não aparecer em 10 segundos, usa o próximo que estiver por perto. Um rádio escolhido pela primeira vez é tentado sozinho. Um rádio conectado para de se anunciar no Bluetooth, então a lista de escolha junta à busca os que este celular já tem conectados, por qualquer app, ou pareados. A engrenagem sobre o mapa abre as Configurações, onde dá para trocar de rádio, mesmo com um conectado, e esquecer os que não usa mais. O botão Voltar pergunta antes de sair, e sair desconecta o rádio.
+O app guarda os rádios que já conectaram. Ao abrir, conecta ao último usado; se ele não aparecer em 10 segundos, usa o próximo que estiver por perto, inclusive um Meshtastic pareado com o celular e nunca usado aqui, desde que não esteja em uso por outro app. Um rádio escolhido pela primeira vez é tentado sozinho. Um rádio conectado para de se anunciar no Bluetooth, então a lista de escolha junta à busca os que este celular já tem conectados, por qualquer app, ou pareados, mas só se forem reconhecidos como rádio pelo serviço Bluetooth, por já terem funcionado aqui ou, enquanto conectados a outro app, pelo nome. Um rádio MeshCore aparece marcado, sem poder ser escolhido, porque o app ainda não fala com ele. A engrenagem sobre o mapa abre as Configurações, onde dá para trocar de rádio, mesmo com um conectado, e esquecer os que não usa mais. O botão Voltar pergunta antes de sair, e sair desconecta o rádio.
 
 ## Uso junto com o app oficial
 
@@ -68,7 +74,7 @@ Com "Só cobertura" ligado em Configurações, os dois podem ficar conectados po
 
 ## Modo ativo
 
-Desligado de fábrica, com aviso próprio ao ligar. O rádio transmite uma telemetria vazia (`TELEMETRY_APP`, só com a hora) para todos, no canal principal, com `hop_limit` 1. Quem a ouve a repete uma vez, e ouvir essa repetição prova que o rádio foi ouvido ali: o mapa marca o lugar com um ponto branco. A falta de repetição não prova nada, por isso não marca nada.
+Liga depois do aceite de um aviso próprio, na primeira abertura; quem recusa, ou muda de ideia, usa Configurações > Mapeamento. O rádio transmite uma telemetria vazia (`TELEMETRY_APP`, só com a hora) para todos, no canal principal, com `hop_limit` 1. Quem a ouve a repete uma vez, e ouvir essa repetição prova que o rádio foi ouvido ali: o mapa marca o lugar com um ponto branco. A falta de repetição não prova nada, por isso não marca nada.
 
 - Um traceroute para todos com `hop_limit` 0 não seria repetido, mas cada vizinho responderia, e até o firmware 2.7 as respostas saem com o limite de saltos padrão e correm pela rede.
 - No máximo um sinal por minuto, e 100 vezes o tempo que o rádio levou para transmitir o anterior, para ficar abaixo de 1% do tempo nos presets lentos.
@@ -92,6 +98,10 @@ Com um adaptador OTG, o app usa o rádio assim que ele é ligado no cabo, sem pr
 - "Nada ouvido" aparece onde o celular ficou 10 minutos, num raio de 75 m, com rádio conectado e GPS bom, sem o rádio receber nenhum pacote. Como os nós transmitem pouco, isso sugere falta de cobertura, mas não prova.
 - Posição de GPS com até 15 segundos e precisão de 50 m ou melhor.
 - Cada círculo fica centrado onde o pacote foi ouvido, um para cada trecho de cerca de 55 m. O tamanho dele não indica o alcance do rádio. A cor mostra a melhor folga do SNR sobre o mínimo que o rádio decodifica com o preset em uso: vermelho abaixo de 5 dB, amarelo de 5 a 12 dB, verde a partir de 12 dB. "Cores para daltônicos", em Configurações, troca verde, amarelo e vermelho por azul, amarelo-escuro e roxo-avermelhado.
+
+## Radar de chuva
+
+Opcional e desligado de fábrica. As imagens vêm da [RainViewer](https://www.rainviewer.com/), atualizadas a cada 5 minutos, e ela recebe a região que está no mapa.
 
 ## Compilar
 

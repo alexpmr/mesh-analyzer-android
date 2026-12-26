@@ -44,16 +44,33 @@ class OfflineMaps(private val context: Context) {
     /** The region being downloaded. */
     private var current: OfflineRegion? = null
 
-    fun download(area: Area, style: String) {
+    /** The styles still to download after the [current] one, and for where. */
+    private var next: List<String> = emptyList()
+    private var wanted: Area? = null
+    private var startedAt = 0L
+
+    /** Downloads the map of [area] in each of [styles], one after the other. */
+    fun download(area: Area, styles: List<String>) {
         if (_state.value.busy) return
         if (area.tiles(MAX_ZOOM) > MAX_TILES) return finish(Download.TOO_BIG)
+        wanted = area
+        startedAt = System.currentTimeMillis()
+        next = styles
+        downloadNext()
+    }
+
+    private fun downloadNext() {
+        val area = wanted
+        val style = next.firstOrNull()
+        if (area == null || style == null) return finish(Download.NONE)
+        next = next.drop(1)
         _state.update { it.copy(download = Download.STARTING, percent = 0) }
         val bounds = LatLngBounds.from(area.north, area.east, area.south, area.west)
         val density = context.resources.displayMetrics.density
         val region = OfflineTilePyramidRegionDefinition(style, bounds, 0.0, MAX_ZOOM.toDouble(), density)
         manager.createOfflineRegion(
             region,
-            System.currentTimeMillis().toString().toByteArray(),
+            startedAt.toString().toByteArray(),
             object : OfflineManager.CreateOfflineRegionCallback {
                 override fun onCreate(offlineRegion: OfflineRegion) = follow(offlineRegion)
 
@@ -74,7 +91,8 @@ class OfflineMaps(private val context: Context) {
                 when {
                     status.isComplete -> {
                         region.setDownloadState(OfflineRegion.STATE_INACTIVE)
-                        finish(Download.NONE)
+                        current = null
+                        downloadNext()
                     }
 
                     status.completedResourceSize > MAX_BYTES -> {
@@ -103,6 +121,7 @@ class OfflineMaps(private val context: Context) {
 
     private fun finish(download: Download) {
         current = null
+        next = emptyList()
         _state.update { it.copy(download = download) }
         refresh()
     }
@@ -115,19 +134,20 @@ class OfflineMaps(private val context: Context) {
 
     /** Counts what is saved, and drops a download that was cut short when the app closed. */
     fun refresh() = list { regions ->
-        var saved = 0
+        // Two styles of the same place, downloaded together, count as one.
+        val saved = mutableSetOf<String>()
         var bytes = 0L
         var oldest = Long.MAX_VALUE
         var left = regions.size
         fun done() {
-            if (--left <= 0) _state.update { it.copy(regions = saved, bytes = bytes, oldestMillis = oldest) }
+            if (--left <= 0) _state.update { it.copy(regions = saved.size, bytes = bytes, oldestMillis = oldest) }
         }
         if (regions.isEmpty()) done()
         for (region in regions) {
             region.getStatus(object : OfflineRegion.OfflineRegionStatusCallback {
                 override fun onStatus(status: OfflineRegionStatus?) {
                     if (status?.isComplete == true) {
-                        saved++
+                        saved += region.metadata.decodeToString()
                         bytes += status.completedResourceSize
                         oldest = minOf(oldest, region.metadata.decodeToString().toLongOrNull() ?: oldest)
                     } else if (!_state.value.busy) {

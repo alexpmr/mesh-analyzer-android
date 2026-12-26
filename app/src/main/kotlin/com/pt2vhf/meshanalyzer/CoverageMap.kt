@@ -46,6 +46,7 @@ private const val LIGHT_STYLE = "https://tiles.openfreemap.org/styles/liberty"
 private const val DARK_STYLE = "https://tiles.openfreemap.org/styles/dark"
 private const val COVERAGE = "coverage"
 private const val PUBLIC = "public"
+internal const val PUBLIC_SPOTS = "public-spots"
 private const val PICKED = "picked"
 private const val PRIVATE = "private"
 private const val FOLLOW_ZOOM = 14.0
@@ -89,9 +90,16 @@ class MapCamera {
     var publicGeoJson by mutableStateOf<String?>(null)
     var publicArea by mutableStateOf<Area?>(null)
 
-    /** The network's nodes and links on the map, and what to do when a node is tapped. */
+    /** The network's nodes and links on the map, and what to do when a node or a marked place is tapped. */
     internal var mesh by mutableStateOf<MeshFeatures?>(null)
     internal var onNode: (Int) -> Unit = {}
+    internal var onMark: (Int) -> Unit = {}
+
+    /** Whether a packet makes its node pulse. */
+    internal var showsTraffic = true
+
+    /** The latest picture of the rain; null while it is not wanted or not known. */
+    internal var radar by mutableStateOf<Radar?>(null)
 
     /** The place that [show] marks. */
     internal var picked by mutableStateOf<LatLng?>(null)
@@ -159,6 +167,7 @@ fun CoverageMap(
     hasFix: Boolean,
     showOwn: Boolean,
     showPublic: Boolean,
+    looks: LinkLooks,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -190,6 +199,7 @@ fun CoverageMap(
             map.addOnMapClickListener { place ->
                 val node = map.queryRenderedFeatures(map.projection.toScreenLocation(place), *NODE_LAYERS).firstOrNull()
                 node?.getNumberProperty(NODE_NUM)?.let { camera.onNode(it.toInt()) }
+                node?.getNumberProperty(MARK_ID)?.let { camera.onMark(it.toInt()) }
                 node != null
             }
             camera.map = map
@@ -206,6 +216,18 @@ fun CoverageMap(
             addMesh(style)
             loaded = map to style
         }
+    }
+    LaunchedEffect(loaded, looks) {
+        val (_, style) = loaded ?: return@LaunchedEffect
+        showLooks(style, looks)
+    }
+    LaunchedEffect(loaded, camera.radar) {
+        val (_, style) = loaded ?: return@LaunchedEffect
+        showRadar(style, camera.radar)
+    }
+    LaunchedEffect(loaded) {
+        val (_, style) = loaded ?: return@LaunchedEffect
+        showTraffic(style, camera)
     }
     LaunchedEffect(loaded, geoJson, showOwn) {
         val (_, style) = loaded ?: return@LaunchedEffect
@@ -264,7 +286,7 @@ private fun addCoverage(style: Style, palette: Palette) {
     // them from this phone's own, drawn over them.
     style.addSource(GeoJsonSource(PUBLIC))
     style.addLayer(
-        CircleLayer("public-spots", PUBLIC).withProperties(
+        CircleLayer(PUBLIC_SPOTS, PUBLIC).withProperties(
             PropertyFactory.circleColor(color),
             PropertyFactory.circleRadius(
                 Expression.interpolate(

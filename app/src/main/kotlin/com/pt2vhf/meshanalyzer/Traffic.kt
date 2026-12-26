@@ -147,7 +147,7 @@ private fun destination(packet: MeshPacket, names: Map<Int, NodeFacts>) =
 
 /** Only the last byte of the number travels in the packet, so it may stand for more than one node. */
 @Composable
-private fun relayText(byte: Int, names: Map<Int, NodeFacts>): String {
+internal fun relayText(byte: Int, names: Map<Int, NodeFacts>): String {
     val known = names.values.filter { it.num and 0xff == byte }
     return when (known.size) {
         0 -> stringResource(R.string.relay_unknown, byte)
@@ -157,7 +157,7 @@ private fun relayText(byte: Int, names: Map<Int, NodeFacts>): String {
 }
 
 @Composable
-private fun signalText(packet: MeshPacket): String? {
+internal fun signalText(packet: MeshPacket): String? {
     val rssi = packet.rx_rssi ?: 0
     return when {
         packet.via_mqtt || packet.transport_mechanism == MeshPacket.TransportMechanism.TRANSPORT_MQTT -> stringResource(R.string.by_mqtt)
