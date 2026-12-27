@@ -44,6 +44,11 @@ Só registro. Itens ditados pelo mantenedor em 27/12/2026:
   - **Meshtastic, Store & Forward: falta.** O app não lê esses pacotes nem pede o histórico, quando o próprio nó é o servidor ou quando há um na rede. O SDK já tem `requestLocalHistory` e `requestHistory`. Pela rede, o pedido gasta tempo de ar e não vale no canal público padrão: não fazer sozinho.
   - **MeshCore: já faz.** Ao conectar, depois dos nós e dos canais, o app lê a fila do rádio até o fim. Falta conferir com rádio real.
   - **"Só cobertura"**: no MeshCore as mensagens ficam no rádio; no Meshtastic, são lidas e não são guardadas. Decidir se a tela deve avisar.
+- **Mapa, Período: adicionar "Todo o período", que passa a ser o padrão.** Hoje há 24 horas, 7 dias (o padrão) e 30 dias, em `MapOptions.kt` e `mapHours`. Leitura: quem já escolheu um período continua com ele; quem nunca mexeu passa para "Todo o período".
+  - Vale para nós, enlaces, lugares marcados e rotas, que estão no celular. "Todo" é o que o app ainda guarda.
+  - O mapa público não é afetado: o app já o pede sem período, e o limite do servidor (8.000 células por resposta) não muda.
+  - Rotas: o app lê no máximo as 2.000 mais recentes, então com muito histórico a opção não traz todas.
+  - Com muitos nós, o mapa pode ficar mais lento e cheio: ele não agrupa nós próximos e redesenha tudo quando chega novidade. Medir com milhares de nós antes de lançar. Nós antigos já se distinguem pelo anel laranja.
 
 ## 0.3.0
 
