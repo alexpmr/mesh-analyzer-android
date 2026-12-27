@@ -2,6 +2,7 @@ package com.pt2vhf.meshanalyzer
 
 import androidx.test.core.app.ApplicationProvider
 import com.pt2vhf.meshanalyzer.core.Check
+import com.pt2vhf.meshanalyzer.core.CoreAccess
 import com.pt2vhf.meshanalyzer.core.EVERYONE
 import com.pt2vhf.meshanalyzer.core.KEEP_CHANNEL_MS
 import com.pt2vhf.meshanalyzer.core.KEEP_PRIVATE_MS
@@ -41,7 +42,7 @@ class MeshStoreTest {
     private val app = ApplicationProvider.getApplicationContext<TestApp>()
     private val store = MeshStore(app, keptPackets = 3)
 
-    private fun hear(id: Int, from: Int = ANA, to: Int = EVERYONE, port: PortNum = PortNum.TEXT_MESSAGE_APP, payload: ByteString = "Olá".encodeUtf8(), request: Int = 0): Message? {
+    private fun hear(id: Int, from: Int = ANA, to: Int = EVERYONE, port: PortNum = PortNum.TEXT_MESSAGE_APP, payload: ByteString = "Olá".encodeUtf8(), request: Int = 0, reactsTo: Int = 0): Message? {
         val packet = MeshPacket.Builder().apply {
             this.from = from
             this.to = to
@@ -51,7 +52,7 @@ class MeshStoreTest {
             hop_start = 3
             hop_limit = 3
             transport_mechanism = MeshPacket.TransportMechanism.TRANSPORT_LORA
-            decoded = Data.Builder().portnum(port).payload(payload).request_id(request).build()
+            decoded = Data.Builder().portnum(port).payload(payload).request_id(request).reply_id(reactsTo).emoji(if (reactsTo == 0) 0 else 1).build()
         }.build()
         return store.add(packet, contentsOf(packet, OWN, NOW), OWN, NOW)
     }
@@ -340,6 +341,41 @@ class MeshStoreTest {
         assertEquals("the hours come from the packets", NOW / (60 * 60_000), store.readableDatabase.rawQuery("SELECT hour FROM sign WHERE num = $ANA", null).use { it.moveToFirst(); it.getLong(0) })
         answer(BOB, 80, Routing.Error.NONE)
         assertEquals(Delivery.DELIVERED, delivery(Talk.Private(BOB)))
+    }
+
+    @Test
+    fun `the version before this one is brought up to date`() {
+        store.writableDatabase.run {
+            execSQL("INSERT INTO message (id, radio, time, channel, sender, packet_id, text, reaction, delivery, unread) VALUES (1, $OWN, $NOW, 0, $ANA, 5, 'Oi', 0, 'RECEIVED', 1)")
+            for (column in listOf("stamp", "target")) execSQL("ALTER TABLE message DROP COLUMN $column")
+            execSQL("DROP TABLE room")
+            version = 3
+        }
+        store.close()
+        assertEquals("Oi", store.messages(OWN, Talk.Channel(0), 9).single().text)
+        assertEquals(1, store.conversations(OWN).single().unread)
+        assertEquals(emptyMap<Int, CoreAccess>(), store.rooms(OWN))
+    }
+
+    @Test
+    fun `a reaction goes with its message, which may have been sent more than once`() {
+        val talk = Talk.Channel(0)
+        val mine = store.addOutgoing(OWN, talk, 50, "Oi", NOW)
+        store.setSentAgain(mine, 51, byHand = true, NOW)
+        assertEquals(mine, hear(1, payload = "👍".encodeUtf8(), reactsTo = 50)!!.target)
+        assertNull("the same one again", hear(2, payload = "👍".encodeUtf8(), reactsTo = 51))
+        hear(3, BOB, payload = "👍".encodeUtf8(), reactsTo = 51)
+        assertEquals(listOf(ANA, BOB), store.reactions(OWN, talk).getValue(mine).map { it.from })
+        assertEquals(listOf(mine), store.messages(OWN, talk, 9).map { it.id })
+        assertEquals("it counts as something new", 2, store.conversations(OWN).single().unread)
+        // To one that is not here, it shows up by itself.
+        assertNull(hear(4, payload = "🎉".encodeUtf8(), reactsTo = 99)!!.target)
+        assertEquals(listOf("Oi", "🎉"), store.messages(OWN, talk, 9).map { it.text })
+        val reaction = store.addReaction(OWN, store.message(mine)!!, 60, "😂", NOW)!!
+        assertNull(store.addReaction(OWN, store.message(mine)!!, 61, "😂", NOW))
+        store.setHanded(reaction, Delivery.FAILED, NOW)
+        assertEquals("a reaction does not go again by itself", Delivery.FAILED, store.delivery(reaction))
+        assertEquals(listOf(1, 51), textPacket(9, talk, "👍", 51).decoded!!.run { listOf(emoji, reply_id) })
     }
 
     @Test

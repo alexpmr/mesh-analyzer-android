@@ -59,6 +59,10 @@ def tap(name, wait=6):
 
 def photo(name):
     screen()
+    # Again each time, as the bar forgets it when the emulator restarts it.
+    for order in ("enter", "clock -e hhmm 0900", "battery -e level 100 -e plugged false", "notifications -e visible false",
+                  "network -e wifi show -e level 4 -e fully true", "network -e mobile hide"):
+        shell(f"am broadcast -a com.android.systemui.demo -e command {order}")
     time.sleep(1)
     with open(OUT / f"{name}.png", "wb") as file:
         adb("exec-out", "screencap", "-p", stdout=file)
@@ -164,21 +168,25 @@ def main():
         time.sleep(3)
     adb("install", "app.apk")
     for permission in ("ACCESS_FINE_LOCATION", "ACCESS_COARSE_LOCATION", "BLUETOOTH_SCAN", "BLUETOOTH_CONNECT", "POST_NOTIFICATIONS"):
-        shell(f"pm grant {APP} android.permission.{permission}")
+        # Not every version of Android has them all.
+        subprocess.run(["adb", "shell", f"pm grant {APP} android.permission.{permission}"])
+    subprocess.run(["adb", "shell", f"cmd locale set-app-locales {APP} --user 0 --locales pt-BR"])
     shell("settings put global hide_error_dialogs 1")
     # The Play Store takes 9:16 pictures, and a status bar with nothing of the emulator in it.
     shell("wm size 1080x1920 && settings put global sysui_demo_allowed 1")
-    for order in ("enter", "clock -e hhmm 0900", "battery -e level 100 -e plugged false", "notifications -e visible false",
-                  "network -e wifi show -e level 4 -e fully true", "network -e mobile hide"):
-        shell(f"am broadcast -a com.android.systemui.demo -e command {order}")
     adb("emu", "geo", "fix", str(LON), str(LAT))
     open_app("LIGHT")
     shell(f"am force-stop {APP}")
     seed()
     open_app("LIGHT")
-    photo("cobertura")
     tap("Enquadrar os nós", 15)
     photo("mapa")
+    # Two double taps bring the coverage around the radio closer.
+    for _ in range(2):
+        shell("input tap 620 960 && input tap 620 960")
+        time.sleep(3)
+    time.sleep(10)
+    photo("cobertura")
     tap("Nós")
     photo("nos")
     tap("Repetidor Torre Digital")
@@ -187,9 +195,10 @@ def main():
     tap("Consultar o relevo e analisar", 15)
     photo("enlace")
     tap("Fechar")
+    tap("Fechar")
     tap("Mensagens")
     photo("conversas")
-    tap("LongFast")
+    tap("Canal LongFast")
     photo("mensagens")
     open_app("DARK")
     tap("Enquadrar os nós", 15)

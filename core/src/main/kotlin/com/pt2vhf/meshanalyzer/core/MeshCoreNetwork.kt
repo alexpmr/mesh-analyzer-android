@@ -26,6 +26,9 @@ private const val NAME_ONLY = "MeshCore (canal)"
 /** Meshtastic packets start with at most so many hops left, and the app only looks at how many were used. */
 private const val MAX_HOPS = 7
 
+/** Older than this, what a room says of when something was written is not believed. */
+private const val OLD_POST_MS = 30 * 24 * 60 * 60_000L
+
 private val rawMark = "$CORE:".encodeUtf8()
 
 /** Whether the node is of a MeshCore network, which does not talk with a Meshtastic one. */
@@ -33,6 +36,12 @@ val NodeFacts.isMeshCore get() = hardware?.startsWith(CORE) == true
 
 /** Whether someone reads what is written to the MeshCore node. */
 val NodeFacts.isCompanion get() = hardware == CoreKind.COMPANION.hardware
+
+/** Whether it is a room, which passes to those in it what each one writes to it. */
+val NodeFacts.isRoom get() = hardware == CoreKind.ROOM.hardware
+
+/** Whether it takes orders from who has its password. */
+val NodeFacts.takesOrders get() = isRoom || hardware == CoreKind.REPEATER.hardware
 
 /** What the radio [own] can ask [node]. The two kinds of network do not hear each other. */
 fun asksFor(own: NodeFacts?, node: NodeFacts?): List<Ask> = when {
@@ -43,7 +52,7 @@ fun asksFor(own: NodeFacts?, node: NodeFacts?): List<Ask> = when {
 }
 
 /** Whether the radio [own] can write to [node] in private. */
-fun canWrite(own: NodeFacts?, node: NodeFacts?) = if (own?.isMeshCore == true) node?.isCompanion == true else node?.isMeshCore != true
+fun canWrite(own: NodeFacts?, node: NodeFacts?) = if (own?.isMeshCore == true) node?.isCompanion == true || node?.isRoom == true else node?.isMeshCore != true
 
 private const val CORE_PRESET = "MESHCORE_"
 
@@ -185,7 +194,13 @@ fun isCoreRaw(data: Data?) = data?.portnum == PortNum.PRIVATE_APP && data.payloa
  * the sender's clock tells when it was.
  */
 fun translate(message: CoreFrame.Message, own: Int, book: CoreBook, nowMillis: Long, isLive: Boolean): Translated {
-    val time = if (isLive) nowMillis else (message.time * 1000).coerceIn(1, nowMillis)
+    val written = message.time * 1000
+    val time = when {
+        // A room gives those who come in what was written before, by a clock that may be wrong.
+        message.author != null -> if (written in nowMillis - OLD_POST_MS..nowMillis) written else nowMillis
+        isLive -> nowMillis
+        else -> written.coerceIn(1, nowMillis)
+    }
     val sender = message.sender
     // In a channel the name is part of the text, and nothing else tells who it is.
     val name = if (sender != null) null else message.text.substringBefore(": ", "").ifEmpty { null }
@@ -195,14 +210,10 @@ fun translate(message: CoreFrame.Message, own: Int, book: CoreBook, nowMillis: L
         known != null -> known.num
         else -> numberOf(CORE, name ?: "?")
     }
-    val author = message.author?.let { key -> book[coreNumber(key)]?.name?.ifEmpty { null } ?: nodeId(coreNumber(key)) }
-    val text = when {
-        author != null -> "$author: ${message.text}"
-        name != null -> message.text.substringAfter(": ")
-        else -> message.text
-    }
+    val author = message.author?.let(::coreNumber)
+    val text = if (name != null) message.text.substringAfter(": ") else message.text
     val packet = MeshPacket.Builder()
-        .id(numberOf(from, message.time, message.channel, text))
+        .id(if (author == null) numberOf(from, message.time, message.channel, text) else numberOf(from, author, message.time, text))
         .from(from)
         .to(if (sender == null) EVERYONE else own)
         .channel(message.channel)
@@ -217,7 +228,7 @@ fun translate(message: CoreFrame.Message, own: Int, book: CoreBook, nowMillis: L
         hardware = if (sender == null && known == null) NAME_ONLY else known?.kind?.hardware ?: CORE,
         hops = message.hops,
     )
-    return Translated(packet, Contents(facts, text = Text(text, isReaction = false)))
+    return Translated(packet, Contents(facts, text = Text(text, isReaction = false, coreReaction = coreReactionIn(text), author = author, stamp = message.time)))
 }
 
 /** An answer from the node [from] to what the radio [own] sent as the packet [request]. */

@@ -45,6 +45,9 @@ class MeshCoreSession(private val write: suspend (ByteString) -> Unit) {
         told.close(cause)
     }
 
+    /** Gives the radio a [command] that it does not answer. */
+    suspend fun tell(command: ByteString) = turn.withLock { write(command) }
+
     /**
      * Gives the radio a [command], and each frame it answers with to [take] until that returns something. [take] runs before
      * anything that came later is looked at. A radio that does not answer has lost the thread, so that ends the connection,

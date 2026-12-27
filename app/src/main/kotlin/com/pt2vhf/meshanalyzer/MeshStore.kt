@@ -8,6 +8,8 @@ import android.database.sqlite.SQLiteOpenHelper
 import com.pt2vhf.meshanalyzer.core.Asked
 import com.pt2vhf.meshanalyzer.core.Check
 import com.pt2vhf.meshanalyzer.core.Contents
+import com.pt2vhf.meshanalyzer.core.CoreAccess
+import com.pt2vhf.meshanalyzer.core.CoreReaction
 import com.pt2vhf.meshanalyzer.core.EVERYONE
 import com.pt2vhf.meshanalyzer.core.Link
 import com.pt2vhf.meshanalyzer.core.LinkKind
@@ -19,12 +21,15 @@ import com.pt2vhf.meshanalyzer.core.NodeFacts
 import com.pt2vhf.meshanalyzer.core.Receipt
 import com.pt2vhf.meshanalyzer.core.RepeaterHealth
 import com.pt2vhf.meshanalyzer.core.Vital
+import com.pt2vhf.meshanalyzer.core.coreHash
 import com.pt2vhf.meshanalyzer.core.heardAt
 import com.pt2vhf.meshanalyzer.core.mergeFavorites
 import com.pt2vhf.meshanalyzer.core.repeatersIn
 import com.pt2vhf.meshanalyzer.core.resendAfter
 import com.pt2vhf.meshanalyzer.core.restAfter
 import com.pt2vhf.meshanalyzer.core.retryAfter
+import com.pt2vhf.meshanalyzer.core.roomAuthor
+import com.pt2vhf.meshanalyzer.core.roomHash
 import com.pt2vhf.meshanalyzer.core.vitalsIn
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -63,6 +68,9 @@ enum class Delivery {
 }
 
 private const val HOUR_MS = 60 * 60_000L
+
+/** How far back a message can be for a MeshCore reaction to find it. */
+private const val MAX_REACTED = 1_000
 
 // Trying again would not help with any of these.
 private val hopeless = setOf(
@@ -103,6 +111,10 @@ data class Message(
     val tries: Int = 1,
     /** When it goes again, while it is [Delivery.WAITING]. */
     val dueAt: Long? = null,
+    /** When it was sent by the clock of who wrote it, in seconds, where that is part of what names it. */
+    val stamp: Long? = null,
+    /** The message that this reaction is to; null when it is not known here. */
+    val target: Long? = null,
 )
 
 /** The latest message of a conversation, and how many were not seen yet. */
@@ -160,6 +172,14 @@ class MeshStore(private val context: Context, @Volatile var keptPackets: Int = 1
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
         if (oldVersion < 2) upgradeTo2(db)
+        if (oldVersion < 3) upgradeTo3(db)
+        db.execSQL("ALTER TABLE message ADD COLUMN stamp INTEGER")
+        db.execSQL("ALTER TABLE message ADD COLUMN target INTEGER")
+        // The rooms that the person has entered, and what each lets this radio do. Their passwords are not kept.
+        db.execSQL("CREATE TABLE room (radio INTEGER NOT NULL, num INTEGER NOT NULL, access TEXT NOT NULL, PRIMARY KEY (radio, num)) WITHOUT ROWID")
+    }
+
+    private fun upgradeTo3(db: SQLiteDatabase) {
         // When it goes again, and whether it is sent only once.
         db.execSQL("ALTER TABLE message ADD COLUMN due INTEGER")
         db.execSQL("ALTER TABLE message ADD COLUMN once INTEGER NOT NULL DEFAULT 0")
@@ -230,11 +250,39 @@ class MeshStore(private val context: Context, @Volatile var keptPackets: Int = 1
             }
             val text = contents.text?.takeIf { packet.from != own && (packet.to == EVERYONE || packet.to == own) } ?: return@change null
             val talk = if (packet.to == EVERYONE) Talk.Channel(packet.channel) else Talk.Private(packet.from)
-            val new = Message(0, time, talk, packet.from, text.text, text.isReaction, Delivery.RECEIVED)
-            new.copy(id = put(new, own, packet.id))
+            val target = text.target?.let { messageOf(own, talk, it) } ?: text.coreReaction?.let { reacted(own, talk, it, isRoom = text.author != null) }
+            val emoji = text.coreReaction?.emoji?.takeIf { target != null }
+            val new = Message(
+                0, time, talk, text.author ?: packet.from, emoji ?: text.text, text.isReaction || emoji != null, Delivery.RECEIVED,
+                stamp = text.stamp, target = target,
+            )
+            // Whoever does not know that it arrived may react again.
+            if (target != null && reaction(target, new.from, new.text) != null) null else new.copy(id = put(new, own, packet.id))
         }
         return message
     }
+
+    /** The message in [talk] that came or went as the packet [packetId]. */
+    private fun SQLiteDatabase.messageOf(own: Int, talk: Talk, packetId: Int): Long? = longIn(
+        """SELECT id FROM message WHERE radio = $own AND ${talk.condition()} AND reaction = 0
+            AND (packet_id = $packetId OR id IN (SELECT message FROM sent WHERE packet_id = $packetId)) ORDER BY id DESC LIMIT 1""",
+    )
+
+    /** The message in [talk] that [reaction] names. In a room the same text from two people is told apart by who wrote it. */
+    private fun SQLiteDatabase.reacted(own: Int, talk: Talk, reaction: CoreReaction, isRoom: Boolean): Long? =
+        rawQuery("SELECT id, text, stamp, sender FROM message WHERE radio = $own AND ${talk.condition()} AND reaction = 0 ORDER BY id DESC LIMIT $MAX_REACTED", null).use { c ->
+            while (c.moveToNext()) {
+                val hash = if (isRoom) roomHash(c.getString(1)) else c.longOrNull(2)?.let { coreHash(c.getString(1), it) }
+                val isTheirs = !isRoom || reaction.author.equals(roomAuthor(c.getInt(3)), ignoreCase = true)
+                if (hash == reaction.hash && isTheirs) return c.getLong(0)
+            }
+            null
+        }
+
+    private fun SQLiteDatabase.reaction(target: Long, from: Int, emoji: String): Long? =
+        longIn("SELECT id FROM message WHERE target = $target AND sender = $from AND text = ?", emoji)
+
+    private fun SQLiteDatabase.longIn(sql: String, vararg with: String): Long? = rawQuery(sql, with).use { if (it.moveToFirst()) it.getLong(0) else null }
 
     /** Takes in what the radio already knew of the network. */
     fun addNodes(nodes: List<NodeFacts>) = change { for (node in nodes) put(node) }
@@ -263,22 +311,28 @@ class MeshStore(private val context: Context, @Volatile var keptPackets: Int = 1
     ) { Asked(getInt(0), Check.valueOf(getString(1)), longOrNull(2), longOrNull(3), getLong(4), getInt(5)) }
 
     /** Stores a message about to be sent, and returns its id. One sent [once] does not go again by itself. */
-    fun addOutgoing(own: Int, talk: Talk, packetId: Int, text: String, nowMillis: Long, once: Boolean = false): Long = change {
-        put(Message(0, nowMillis, talk, own, text, isReaction = false, Delivery.SENDING), own, packetId).also {
+    fun addOutgoing(own: Int, talk: Talk, packetId: Int, text: String, nowMillis: Long, once: Boolean = false, stamp: Long? = null): Long = change {
+        put(Message(0, nowMillis, talk, own, text, isReaction = false, Delivery.SENDING, stamp = stamp), own, packetId).also {
             setSent(it, packetId)
             if (once) execSQL("UPDATE message SET once = 1 WHERE id = $it")
         }
+    }
+
+    /** Stores a reaction to [to] about to be sent, and returns its id; null when the same one was already made. */
+    fun addReaction(own: Int, to: Message, packetId: Int, emoji: String, nowMillis: Long, stamp: Long? = null): Long? = change {
+        if (reaction(to.id, own, emoji) != null) return@change null
+        put(Message(0, nowMillis, to.talk, own, emoji, isReaction = true, Delivery.SENDING, stamp = stamp, target = to.id), own, packetId).also { setSent(it, packetId) }
     }
 
     private fun SQLiteDatabase.setSent(message: Long, packetId: Int) =
         execSQL("INSERT OR IGNORE INTO sent VALUES (?, ?)", arrayOf<Any?>(packetId, message))
 
     /** The message [id] is about to be sent again, as the packet [packetId]. [byHand] gives it all its tries back. */
-    fun setSentAgain(id: Long, packetId: Int, byHand: Boolean, nowMillis: Long) = change {
+    fun setSentAgain(id: Long, packetId: Int, byHand: Boolean, nowMillis: Long, stamp: Long? = null) = change {
         val tries = if (byHand) "1" else "tries + 1"
         execSQL(
-            "UPDATE message SET delivery = ?, packet_id = ?, tried = ?, tries = $tries, receipt = NULL WHERE id = ?",
-            arrayOf<Any?>(Delivery.SENDING.name, packetId, nowMillis, id),
+            "UPDATE message SET delivery = ?, packet_id = ?, tried = ?, tries = $tries, receipt = NULL, stamp = COALESCE(?, stamp) WHERE id = ?",
+            arrayOf<Any?>(Delivery.SENDING.name, packetId, nowMillis, stamp, id),
         )
         setSent(id, packetId)
     }
@@ -476,6 +530,8 @@ class MeshStore(private val context: Context, @Volatile var keptPackets: Int = 1
             put("reaction", if (message.isReaction) 1 else 0)
             put("delivery", message.delivery.name)
             put("unread", if (message.delivery == Delivery.RECEIVED) 1 else 0)
+            put("stamp", message.stamp)
+            put("target", message.target)
         },
     )
 
@@ -485,6 +541,18 @@ class MeshStore(private val context: Context, @Volatile var keptPackets: Int = 1
     }
 
     fun channels(radio: Int): Map<Int, String> = query("SELECT idx, name FROM channel WHERE radio = $radio ORDER BY idx") { getInt(0) to getString(1) }.toMap()
+
+    /** The rooms that the person is in with [radio]. */
+    fun rooms(radio: Int): Map<Int, CoreAccess> = query("SELECT num, access FROM room WHERE radio = $radio") { getInt(0) to CoreAccess.valueOf(getString(1)) }.toMap()
+
+    /** Null is out of the room. */
+    fun setRoom(radio: Int, room: Int, access: CoreAccess?) = change {
+        if (access == null) execSQL("DELETE FROM room WHERE radio = $radio AND num = $room")
+        else execSQL("INSERT OR REPLACE INTO room VALUES ($radio, $room, ?)", arrayOf(access.name))
+    }
+
+    /** What the node [num] calls itself. */
+    fun nameOf(num: Int): String? = query("SELECT long_name FROM node WHERE num = $num") { getString(0) }.firstOrNull()
 
     /** Every node, the latest heard first and those never heard last. */
     fun nodes(): List<NodeFacts> = query(
@@ -534,16 +602,25 @@ class MeshStore(private val context: Context, @Volatile var keptPackets: Int = 1
 
     /** The packet that brought [message], or the answer to it. */
     fun packetOf(message: Message): HeardPacket? = if (message.delivery != Delivery.RECEIVED) message.receipt?.let(::packet) else {
-        query("SELECT id FROM packet WHERE sender = ${message.from} AND packet_id = ${message.packetId} AND packet_id <> 0") { getLong(0) }.firstOrNull()?.let(::packet)
+        query("SELECT id FROM packet WHERE sender = ${(message.talk as? Talk.Private)?.node ?: message.from} AND packet_id = ${message.packetId} AND packet_id <> 0") { getLong(0) }.firstOrNull()?.let(::packet)
     }
 
-    /** The latest [limit] messages of a conversation, or more to reach the message [from], the oldest first. */
+    /**
+     * The latest [limit] messages of a conversation, or more to reach the message [from], the oldest first. A reaction to one
+     * that is still here is not among them, but in [reactions].
+     */
     fun messages(radio: Int, talk: Talk, limit: Int, from: Long? = null): List<Message> {
-        val where = "radio = $radio AND ${talk.condition()}"
+        val where = "radio = $radio AND ${talk.condition()} AND (target IS NULL OR target NOT IN (SELECT id FROM message))"
         val latest = "SELECT id FROM message WHERE $where ORDER BY id DESC LIMIT $limit"
         val older = from?.let { " OR id >= $it" }.orEmpty()
         return query("SELECT $MESSAGE FROM message WHERE $where AND (id IN ($latest)$older) ORDER BY id") { message() }
     }
+
+    /** The reactions in a conversation, by the message each is to. */
+    fun reactions(radio: Int, talk: Talk): Map<Long, List<Message>> =
+        query("SELECT $MESSAGE FROM message WHERE radio = $radio AND ${talk.condition()} AND target IS NOT NULL ORDER BY id") { message() }.groupBy { it.target!! }
+
+    fun message(id: Long): Message? = query("SELECT $MESSAGE FROM message WHERE id = $id") { message() }.firstOrNull()
 
     /** The latest messages of [radio] since [since] that [matches] accepts, the newest first. */
     fun search(radio: Int, since: Long, limit: Int, matches: (Message) -> Boolean): List<Message> =
@@ -556,7 +633,7 @@ class MeshStore(private val context: Context, @Volatile var keptPackets: Int = 1
         """SELECT $MESSAGE, (SELECT SUM(unread) FROM message AS other
                 WHERE other.radio = message.radio AND other.peer IS message.peer AND other.channel = message.channel)
             FROM message WHERE id IN (SELECT MAX(id) FROM message WHERE radio = $radio GROUP BY peer, channel) ORDER BY id DESC""",
-    ) { Conversation(message(), getInt(12)) }
+    ) { Conversation(message(), getInt(14)) }
 
     fun setSeen(radio: Int, talk: Talk) {
         // Without a change nobody is told, or reading a conversation would read it again for ever.
@@ -567,7 +644,7 @@ class MeshStore(private val context: Context, @Volatile var keptPackets: Int = 1
     /** Forgets the whole network, except the names and stars the person gave. */
     fun clear() = change {
         for (kept in Kept.entries) delete(kept.table, null, null)
-        for (table in listOf("sent", "asked", "sign")) delete(table, null, null)
+        for (table in listOf("sent", "asked", "sign", "room")) delete(table, null, null)
     }
 
     /** Forgets what is older than [before]; everything of the kind when it is null. A favorite node only goes with everything. */
@@ -597,6 +674,7 @@ class MeshStore(private val context: Context, @Volatile var keptPackets: Int = 1
     private fun Cursor.message() = Message(
         getLong(0), getLong(1), intOrNull(3)?.let(Talk::Private) ?: Talk.Channel(getInt(2)), getInt(4), getString(5),
         getInt(6) == 1, Delivery.valueOf(getString(7)), getInt(8), longOrNull(9), getInt(10), longOrNull(11),
+        longOrNull(12), longOrNull(13),
     )
 
     private fun <T> query(sql: String, read: Cursor.() -> T): List<T> = readableDatabase.rawQuery(sql, null).use { c ->
@@ -616,8 +694,8 @@ class MeshStore(private val context: Context, @Volatile var keptPackets: Int = 1
     }
 
     companion object {
-        const val VERSION = 3
-        private const val MESSAGE = "id, time, channel, peer, sender, text, reaction, delivery, packet_id, receipt, tries, due"
+        const val VERSION = 4
+        private const val MESSAGE = "id, time, channel, peer, sender, text, reaction, delivery, packet_id, receipt, tries, due, stamp, target"
     }
 }
 

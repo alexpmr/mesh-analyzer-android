@@ -48,6 +48,12 @@ interface MeshRadio {
     /** Sends [message] again. */
     suspend fun sendAgain(store: MeshStore, message: Message, byHand: Boolean)
 
+    /** Whether [message] can be named in a reaction to it. */
+    fun canReact(message: Message): Boolean
+
+    /** Sends [emoji] as a reaction to the message [to] and stores it. The same one is not sent twice. */
+    suspend fun react(store: MeshStore, to: Message, emoji: String)
+
     /** Asks [node] something. What comes of it shows up in [questions], and is returned. */
     suspend fun ask(questions: Questions, node: Int, ask: Ask, isAuto: Boolean = false): Outcome?
 
@@ -88,12 +94,22 @@ class MeshtasticRadio(private val client: RadioClient, override val ownNode: Int
     override suspend fun sendAgain(store: MeshStore, message: Message, byHand: Boolean) {
         val id = client.nextPacketId().raw
         withContext(Dispatchers.IO) { store.setSentAgain(message.id, id, byHand, System.currentTimeMillis()) }
-        send(store, message.id, id, message.talk, message.text)
+        val target = message.target?.let { withContext(Dispatchers.IO) { store.message(it) } }
+        send(store, message.id, id, message.talk, message.text, target?.packetId ?: 0)
     }
 
-    private suspend fun send(store: MeshStore, message: Long, id: Int, talk: Talk, text: String) {
+    override fun canReact(message: Message) = message.packetId != 0
+
+    override suspend fun react(store: MeshStore, to: Message, emoji: String) {
+        val id = client.nextPacketId().raw
+        val message = withContext(Dispatchers.IO) { store.addReaction(ownNode, to, id, emoji, System.currentTimeMillis()) } ?: return
+        send(store, message, id, to.talk, emoji, to.packetId)
+    }
+
+    /** As a reaction to the packet [reactsTo], when it is not 0. */
+    private suspend fun send(store: MeshStore, message: Long, id: Int, talk: Talk, text: String, reactsTo: Int = 0) {
         val failure = try {
-            (hand(textPacket(id, talk, text)) as? SendState.Failed)?.reason
+            (hand(textPacket(id, talk, text, reactsTo)) as? SendState.Failed)?.reason
         } catch (e: MeshtasticException) {
             Log.w("MeshRadio", "The message did not reach the radio", e)
             SendFailure.Disconnected
@@ -137,12 +153,13 @@ class MeshtasticRadio(private val client: RadioClient, override val ownNode: Int
 }
 
 /** In private the radio picks the channel and the key by itself, from what it knows of the node. */
-internal fun textPacket(id: Int, talk: Talk, text: String): MeshPacket = MeshPacket.Builder().apply {
+internal fun textPacket(id: Int, talk: Talk, text: String, reactsTo: Int = 0): MeshPacket = MeshPacket.Builder().apply {
     this.id = id
     to = if (talk is Talk.Private) talk.node else EVERYONE
     channel = if (talk is Talk.Channel) talk.index else 0
     want_ack = true
-    decoded = Data.Builder().portnum(PortNum.TEXT_MESSAGE_APP).payload(text.encodeUtf8()).build()
+    decoded = Data.Builder().portnum(PortNum.TEXT_MESSAGE_APP).payload(text.encodeUtf8())
+        .apply { if (reactsTo != 0) reply_id(reactsTo).emoji(1) }.build()
 }.build()
 
 /** The names of the channels in use. One without a name is called after the radio's [preset], as in the official app. */

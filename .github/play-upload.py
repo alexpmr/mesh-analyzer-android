@@ -69,7 +69,13 @@ def call(method, path, body=None, kind="application/json"):
         with urllib.request.urlopen(request, timeout=300) as answer:
             return json.loads(answer.read() or b"{}")
     except urllib.error.HTTPError as error:
-        raise PlayError(f"{error.code}: {error.read().decode(errors='replace')}") from None
+        answer = error.read().decode(errors="replace")
+        try:
+            # Only the message: GitHub hides the braces of the whole answer, as the key of the secret has them too.
+            answer = json.loads(answer)["error"]["message"]
+        except (KeyError, TypeError, ValueError):
+            pass
+        raise PlayError(f"{error.code}: {answer}") from None
 
 
 def send(bundle, version, notes, status):

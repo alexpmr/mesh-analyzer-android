@@ -40,6 +40,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pt2vhf.meshanalyzer.core.NodeFacts
 import com.pt2vhf.meshanalyzer.core.canWrite
 import com.pt2vhf.meshanalyzer.core.isNode
+import com.pt2vhf.meshanalyzer.core.isRoom
 import com.pt2vhf.meshanalyzer.core.plain
 import com.pt2vhf.meshanalyzer.core.replyIn
 import kotlinx.coroutines.Dispatchers
@@ -170,10 +171,10 @@ private fun TalkRow(talk: Talk, had: Conversation?, inbox: Inbox, radio: Int, is
             Text(titleOf(talk, inbox), maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         val latest = had?.latest
-        val text = latest?.let { replyIn(it.text)?.body ?: it.text }
-            ?.let { if (talk is Talk.Channel && latest.from != radio) "${inbox.names.titleOf(latest.from)}: $it" else it }
+        val text = latest?.let { if (it.isReaction) stringResource(R.string.reacted, it.text) else replyIn(it.text)?.body ?: it.text }
+            ?.let { if (latest.from != radio && latest.from != (talk as? Talk.Private)?.node) "${inbox.names.titleOf(latest.from)}: $it" else it }
         Text(
-            text ?: stringResource(R.string.talk_empty),
+            text ?: stringResource(if (node?.isRoom == true) R.string.room_empty else R.string.talk_empty),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             style = MaterialTheme.typography.bodySmall,

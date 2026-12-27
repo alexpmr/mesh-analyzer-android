@@ -45,8 +45,14 @@ suspend fun Context.notifyMessage(message: Message, own: Int) {
     val app = applicationContext as AnalyzerApp
     val store = app.mesh
     val (names, channel) = withContext(Dispatchers.IO) {
-        store.nodes().associateBy { it.num } to (message.talk as? Talk.Channel)?.let { store.channels(own)[it.index] ?: it.index.toString() }
+        val nodes = store.nodes().associateBy { it.num }
+        nodes to when (val talk = message.talk) {
+            is Talk.Channel -> store.channels(own)[talk.index] ?: talk.index.toString()
+            // In a room it is someone else who writes.
+            is Talk.Private -> talk.node.takeIf { it != message.from }?.let(nodes::titleOf)
+        }
     }
+    val text = if (message.isReaction) getString(R.string.reacted, message.text) else message.text
     val sender = names[message.from]?.longName ?: nodeId(message.from)
     val isMention = channel != null && app.settings.alertMention.on.value && isCalled(message.text, listOf(names[own]?.longName, names[own]?.shortName))
     val manager = getSystemService(NotificationManager::class.java)
@@ -67,8 +73,8 @@ suspend fun Context.notifyMessage(message: Message, own: Int) {
         NotificationCompat.Builder(this, kind.id)
             .setSmallIcon(R.drawable.ic_message)
             .setContentTitle(if (channel == null) sender else getString(if (isMention) R.string.sender_called_you else R.string.sender_in_channel, sender, channel))
-            .setContentText(message.text)
-            .setStyle(NotificationCompat.BigTextStyle().bigText(message.text))
+            .setContentText(text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
             .setAutoCancel(true)
             // Who wrote what stays off a locked screen.
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
