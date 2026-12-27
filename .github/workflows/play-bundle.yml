@@ -3,6 +3,7 @@ name: Pacote do Google Play
 # Com "apk" marcado, gera só um APK para instalar à mão, assinado com a mesma chave, e não toca no Google Play.
 # Com "verificar" marcado, só confere se a chave do Google Play funciona: não gera pacote e não publica nada.
 # Com "fotos" marcado, só tira no emulador as fotos para a ficha do Google Play e as guarda num rascunho de release.
+# Com "ficha" marcado, só troca os textos e as imagens da página da loja pelos de play/ficha.
 on:
   workflow_dispatch:
     inputs:
@@ -16,6 +17,10 @@ on:
         default: false
       fotos:
         description: Só tirar as fotos para a ficha do Google Play
+        type: boolean
+        default: false
+      ficha:
+        description: Só atualizar a página da loja com os textos e as imagens de play/ficha
         type: boolean
         default: false
 permissions:
@@ -34,6 +39,19 @@ jobs:
         env:
           PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
         run: python3 .github/play-upload.py --verificar
+
+  store:
+    if: inputs.ficha
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v5
+      - name: Update the store page
+        env:
+          PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+        run: python3 .github/play-upload.py --ficha
 
   photos:
     if: inputs.fotos
@@ -73,7 +91,7 @@ jobs:
             --title "Fotos para a ficha do Google Play" --notes "Rede inventada. Gerado pela execução $GITHUB_RUN_ID."
 
   bundle:
-    if: ${{ !inputs.verificar && !inputs.fotos }}
+    if: ${{ !inputs.verificar && !inputs.fotos && !inputs.ficha }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
