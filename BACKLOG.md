@@ -39,6 +39,9 @@ Só registro: implementar quando o mantenedor pedir a versão.
   - Limites no código (`maxTextBytes`): Meshtastic, 220 bytes. MeshCore, 160 em conversa direta; em canal, 160 menos o nome do rádio e mais 2; em room server, `CORE_POST_BYTES` (151). Então 220 vale para o Meshtastic, e no MeshCore o bloco usa o limite da conversa.
   - Ao implementar: partir entre palavras e nunca no meio de um caractere, pois letra acentuada e emoji ocupam mais de um byte; enviar em ordem, um bloco por vez, com a pausa de dois segundos que o rádio pede entre textos; mostrar antes de enviar em quantas mensagens o texto vai sair.
   - A definir: numerar os blocos, como "1/3", o que gasta alguns bytes de cada um; um número máximo de blocos, porque cada um ocupa o canal; e o que fazer com os seguintes quando um não é entregue.
+- **Toque longo em um nó na aba Mensagens**, pedido pelo mantenedor em 27/12/2026: "mensagens, ao clicar em um nó, long press, adicionar um recurso de ver detalhes sobre este nó, permitir node info, ping, traceroute, etc."
+  - O menu já existe na aba Nós e no mapa (`NodeMenu`): detalhes, apelido, favorito, ver no mapa e perguntar rota (traceroute), telemetria, posição e dados do nó (node info). Falta abri-lo pela lista de conversas (`TalkRow`, em `Messages.kt`), que só tem o toque simples, e, em um canal, pelo autor de uma mensagem.
+  - O ping não existe no app. Proposta: um pedido curto ao nó que mostre se ele respondeu e em quanto tempo. A definir como fazer em cada rede.
 
 ## 0.3.0
 
