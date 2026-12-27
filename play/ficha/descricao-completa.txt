@@ -27,7 +27,7 @@ MENSAGENS
 
 RÁDIO
 • Leitura e gravação das configurações do rádio Meshtastic pelo celular.
-• Modo "Só cobertura", para usar junto com o app oficial.
+• Modo "Só cobertura", para usar junto com o app oficial do Meshtastic.
 • Avisos de favorito calado, bateria baixa e canal congestionado.
 
 PRIVACIDADE
