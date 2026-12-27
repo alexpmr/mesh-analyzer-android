@@ -70,10 +70,17 @@ Só registro. Itens ditados pelo mantenedor em 27/12/2026:
   - A fazer: gravar também o sinal de teste sem resposta, como ponto cinza "ninguém respondeu", só no celular. Não prova falta de cobertura, porque a repetição pode se perder; qualquer recepção no mesmo lugar vale mais.
   - A fazer: desenhar no mapa o caminho percorrido com o rádio escutando. O app já guarda os trechos de cerca de 550 m, mas só os usa nas estatísticas.
   - A fazer: em movimento, até um sinal a cada 30 s (proposta), mantendo o descanso de 100 vezes a duração do sinal, que segura o uso em 1% do tempo, e a pausa com canal ocupado. Cada sinal também é repetido pelos vizinhos: medir antes de baixar mais.
-  - A fazer: testar de novo o lugar sem resposta depois de 10 minutos e o já ouvido depois de 7 dias (propostas).
+  - A fazer: **testar de novo a cada passagem**, mesmo onde a rede já ouviu o rádio, para confirmar a constância da cobertura (pedido do mantenedor em 27/12/2026). Proposta: no mesmo quadrado de 220 m, só depois de 10 minutos do último teste ali e de ter se afastado 500 m, para não repetir com o carro parado nem com o GPS oscilando.
+  - A fazer: **guardar cada teste, com ou sem resposta**, para mostrar "respondeu 4 de 5 vezes" ao tocar no lugar. Hoje cada resposta já é uma linha no banco, mas o teste sem resposta não é guardado. A conta usa só os testes da versão nova em diante: os antigos têm apenas os acertos e dariam sempre 100%.
   - A fazer: dizer na tela por que não está gravando, e desde quando; oferecer a saída da economia de bateria.
   - Não usar traceroute para isso: o firmware aceita um a cada 30 s, e ele ocupa mais o canal que o sinal de teste.
   - Para confirmar a causa: a linha "Modo ativo: X sinais enviados, Y ouvidos pela rede" da mesma gravação, e se o caminho já tinha sido mapeado antes. Muitos enviados e poucos ouvidos indica falta de resposta; poucos enviados indica limite, canal ocupado ou lugar já testado.
+- **Cobertura como mapa de calor no estilo do cliente APRS para PC.** Pedido em 27/12/2026, com imagem: manchas largas, suaves e contínuas ao longo do trajeto, de azul na borda a vermelho no centro.
+  - Hoje já há um mapa de calor (`addCoverage`, em `CoverageMap.kt`): cada quadrado de 55 m vira um círculo que se apaga na borda, com a cor pela qualidade do sinal. As manchas são pequenas e, com poucos pontos no trajeto, ficam separadas.
+  - O que muda: manchas maiores, sobretudo com o mapa afastado, que se juntam no trajeto, com borda suave. Mancha maior não quer dizer alcance maior: manter o aviso. Trechos sem leitura não são preenchidos entre dois pontos distantes.
+  - **Cor (recomendação, a confirmar):** continuar pela qualidade, verde forte, amarelo médio, vermelho fraco, e não pela quantidade de leituras. Na imagem, vermelho é onde há mais registros; aqui já quer dizer sinal fraco, e a quantidade marcaria só onde o carro ficou parado.
+  - Segunda visão, **Constância**: a mesma mancha, com a cor pela parte dos testes respondidos, verde quase sempre, amarelo às vezes, vermelho quase nunca. Só com 2 testes ou mais no lugar. Depende de guardar os testes sem resposta.
+  - Vale para a paleta de daltônicos. O mapa público fica como está: ele não recebe os testes sem resposta.
 - **Mapa, Período: adicionar "Todo o período", que passa a ser o padrão.** Hoje há 24 horas, 7 dias (o padrão) e 30 dias, em `MapOptions.kt` e `mapHours`. Leitura: quem já escolheu um período continua com ele; quem nunca mexeu passa para "Todo o período".
   - Vale para nós, enlaces, lugares marcados e rotas, que estão no celular. "Todo" é o que o app ainda guarda.
   - O mapa público não é afetado: o app já o pede sem período, e o limite do servidor (8.000 células por resposta) não muda.
