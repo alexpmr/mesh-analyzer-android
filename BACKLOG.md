@@ -58,6 +58,16 @@ Só registro. Itens ditados pelo mantenedor em 27/12/2026:
   - Linha "Tráfego observado", com o tipo do pacote, de quem e para quem, também quando o nó não tem posição, com a conta desses. Aqui, nó sem posição não mostra nada.
   - No PC a animação pede a camada Nós ligada, e segue os filtros do mapa.
   - Se o pedido for o pacote andando pelas linhas, é recurso novo nos dois: só em trechos conhecidos, como os de um traceroute.
+- **Configurar o rádio: configurações prontas**, para não ajustar tudo do zero. Leitura: a pessoa escolhe uma, o app preenche os ajustes, mostra a lista "de X para Y" que já existe, e só grava depois do toque em "Gravar". Proposta, a confirmar com o mantenedor:
+  - **Em todas as do Meshtastic:** região ANZ (915 a 928 MHz), predefinição LongFast, slot de frequência automático, 3 saltos, transmissão ligada, potência máxima permitida (0), fuso horário do celular e repetir "Tudo". Os intervalos de envio voltam aos do firmware (posição 1 h, identificação 3 h).
+  - **1. Comigo** (portátil, carro, trilha): função Client, GPS ligado, posição conforme o movimento.
+  - **2. Base em casa** (telhado, sótão, lugar alto): função Client Base, sem economia de energia. Lembrar de favoritar nela os outros nós da pessoa, porque é a eles que ela dá prioridade.
+  - **3. Perto da minha base** (dentro de casa, ao lado de um nó melhor): função Client Mute, que não repete pacotes.
+  - **MeshCore, uma só, "Rede Brasil":** 923,125 MHz, 62,5 kHz, SF 8, CR 4/8 e nome do repetidor no caminho com 2 bytes, os valores publicados em meshcore.com.br. O papel do rádio vem do firmware. Potência fica como está, porque depende da placa.
+  - **Não tocar:** nomes, canais e chaves (inclusive a precisão da posição), chaves de administração, PIN do Bluetooth, Wi-Fi, MQTT, pinos da placa, posição fixa, a marca de radioamador licenciado e o que não estiver na lista.
+  - **Região:** as fontes divergem. A comunidade meshbrasil.com usa ANZ; o firmware também tem BR_902 (902 a 907,5 MHz), indicada por loramesh.com.br. Rádios em regiões diferentes não se ouvem. Por isso, preencher só se o rádio ainda não tem região; se já tem, manter e avisar. O mesmo cuidado vale para a predefinição LongFast.
+  - Router e Router Late ficam de fora: a documentação do Meshtastic pede para evitar sem um motivo claro.
+  - Fontes, consultadas em 27/12/2026: meshtastic.org/docs/configuration/tips, meshtastic.org/docs/configuration/radio/device, meshbrasil.com/meshtastic-frequencia-brasil.html e o guia de Companion do meshcore.com.br. Conferir de novo ao implementar.
 
 ## 0.3.0
 
