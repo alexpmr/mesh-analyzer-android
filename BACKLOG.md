@@ -14,6 +14,13 @@ Pendente antes de publicar:
 - Google Play: a 0.1.0 está no teste interno desde 25/12/2026 (`com.pt2vhf.meshanalyzer`). Falta a ficha do app, necessária para o teste fechado.
 - Mapa em OpenGL desde a 0.1.1: conferir a fluidez em celular real.
 
+## Próxima versão
+
+Só registro: implementar quando o mantenedor pedir a versão.
+
+- **Aba Mensagens só com quem tem mensagens**, pedido pelo mantenedor em 27/12/2026: "só mostrar os nós e canais que tiveram mensagens. Hoje ele mostra todos os nós." Hoje a lista (`inbox`, em `Messages.kt`) junta às conversas o canal principal, os favoritos, os outros canais e todos os nós alcançáveis.
+  - A definir ao implementar: como começar uma conversa nova. Para um nó já existe o toque longo na aba Nós e no mapa; para um canal ainda sem mensagens, a lista é hoje o caminho.
+
 ## 0.3.0
 
 Pedido pelo mantenedor em 27/12/2026 ("de acordo. implemente em android e pc"). No código; versão pedida em 27/12/2026 ("suba android"):
