@@ -100,6 +100,12 @@ class Settings(context: Context, name: String = "settings") {
     /** Whether the person has already said yes or no to the test signals. */
     val activeAnswered get() = prefs.contains("active_mode")
 
+    /** Whether the public map is told where the network heard this radio. Up to 0.1.3 that stayed on the phone, so whoever used the app then is asked. */
+    val shareHeard = Option(prefs, "share_heard")
+
+    /** Whether to ask about [shareHeard]: only when there would be something to tell. */
+    val asksShareHeard get() = accepted.value && share.value && active.on.value && !prefs.contains("share_heard")
+
     /** What the app may ask the nodes by itself. Each makes the radio transmit, so they are off until accepted. */
     val checkPresence = Option(prefs, "check_presence")
     val fillIn = Option(prefs, "fill_in")
@@ -187,7 +193,9 @@ class Settings(context: Context, name: String = "settings") {
         _radio.value = radio
     }
 
+    /** The notice accepted also tells about [shareHeard]. */
     fun accept() {
+        if (!prefs.contains("share_heard")) shareHeard.set(true)
         prefs.edit { putBoolean("accepted", true) }
         _accepted.value = true
     }

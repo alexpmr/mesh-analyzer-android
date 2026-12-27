@@ -240,6 +240,10 @@ private fun MappingPage(app: AnalyzerApp, camera: MapCamera, setShare: (Boolean)
     Section(R.string.public_map)
     SwitchRow(stringResource(R.string.share), share, setShare)
     Small(R.string.share_off)
+    if (share) {
+        OptionRow(R.string.share_heard, app.settings.shareHeard)
+        Small(R.string.share_heard_text)
+    }
     TextButton(onClick = { links.openUri(PRIVACY_URL) }) { Text(stringResource(R.string.privacy)) }
     HorizontalDivider()
     PrivateAreas(app, camera)

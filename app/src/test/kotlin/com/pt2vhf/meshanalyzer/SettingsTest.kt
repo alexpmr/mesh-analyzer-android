@@ -87,6 +87,24 @@ class SettingsTest {
     }
 
     @Test
+    fun `only who accepted the older notice is asked about telling where the radio was heard`() {
+        settings.accept()
+        settings.active.set(true)
+        assertEquals(true, settings.shareHeard.on.value)
+        assertEquals(false, settings.asksShareHeard)
+
+        app.getSharedPreferences("settings", 0).edit().remove("share_heard").commit()
+        val old = Settings(app)
+        assertEquals(false, old.shareHeard.on.value)
+        assertEquals(true, old.asksShareHeard)
+        old.active.set(false)
+        assertEquals(false, old.asksShareHeard)
+        old.active.set(true)
+        old.shareHeard.set(false)
+        assertEquals(false, Settings(app).asksShareHeard)
+    }
+
+    @Test
     fun `whoever had the dark map keeps it, and others follow the phone`() {
         assertEquals(MapTheme.AUTO, settings.mapTheme.value.value)
         app.getSharedPreferences("settings", 0).edit().putBoolean("dark_map", true).commit()
