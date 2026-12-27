@@ -18,6 +18,7 @@ import okio.ByteString.Companion.encodeUtf8
 import okio.ByteString.Companion.toByteString
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.meshtastic.proto.Channel
@@ -391,5 +392,18 @@ class MeshStoreTest {
         val packet = textPacket(9, Talk.Private(BOB), "Olá")
         assertEquals(listOf(9, BOB, 0, true, "Olá"), packet.run { listOf(id, to, channel, want_ack, decoded!!.payload.utf8()) })
         assertEquals(listOf(EVERYONE, 2), textPacket(9, Talk.Channel(2), "Olá").run { listOf(to, channel) })
+    }
+
+    @Test
+    fun `only who has messages is among the conversations`() {
+        store.setChannels(OWN, mapOf(0 to "LongFast", 1 to "Outro"))
+        store.addNodes(listOf(NodeFacts(ANA, NOW, "Ana"), NodeFacts(BOB, NOW, "Bob")))
+        store.setFavorite(ANA, true)
+        assertTrue(store.inbox(OWN).talks.isEmpty())
+        hear(1, from = BOB, to = OWN)
+        val inbox = store.inbox(OWN)
+        assertEquals(listOf(Talk.Private(BOB)), inbox.talks.map { it.first })
+        assertEquals(setOf(Talk.Channel(0), Talk.Channel(1), Talk.Private(ANA), Talk.Private(BOB)), inbox.everyone.map { it.first }.toSet())
+        assertEquals(listOf(Talk.Channel(1)), inbox.find(inbox.everyone, "outro").map { it.first })
     }
 }

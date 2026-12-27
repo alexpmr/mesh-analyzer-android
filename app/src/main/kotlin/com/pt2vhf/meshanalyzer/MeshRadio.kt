@@ -12,6 +12,7 @@ import com.pt2vhf.meshanalyzer.core.SettingGroup
 import com.pt2vhf.meshanalyzer.core.settings
 import java.io.IOException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -42,8 +43,19 @@ interface MeshRadio {
     /** What they mean for how far a signal goes. */
     val path: PathRadio?
 
+    /** Stores [text] as about to be sent, and tells how to send it. */
+    suspend fun write(store: MeshStore, talk: Talk, text: String, once: Boolean = false): Written
+
     /** Sends [text] and stores it. Returns once the radio has taken or refused it, if not later; the answers come among the packets. */
-    suspend fun sendText(store: MeshStore, talk: Talk, text: String, once: Boolean = false)
+    suspend fun sendText(store: MeshStore, talk: Talk, text: String, once: Boolean = false) = write(store, talk, text, once).send()
+
+    /** Sends the pieces of a long text in their order, [restMs] apart. All are stored first, so that none is lost if the app closes meanwhile. */
+    suspend fun sendPieces(store: MeshStore, talk: Talk, pieces: List<String>, restMs: Long) =
+        pieces.map { write(store, talk, it) }.forEachIndexed { i, piece ->
+            if (i > 0) delay(restMs)
+            // One that has waited for too long is already among those to send again.
+            if (withContext(Dispatchers.IO) { store.delivery(piece.message) } == Delivery.SENDING) piece.send()
+        }
 
     /** Sends [message] again. */
     suspend fun sendAgain(store: MeshStore, message: Message, byHand: Boolean)
@@ -63,6 +75,9 @@ interface MeshRadio {
     /** The longest text that can go to [talk]. */
     fun maxTextBytes(talk: Talk): Int
 }
+
+/** The stored [message] and how to hand it to the radio. */
+class Written(val message: Long, val send: suspend () -> Unit)
 
 /** Until the radio tells, the one of the usual settings. */
 val MeshRadio?.spreadFactor get() = (this?.lora ?: (null as LoRaConfig?).settings()).spreadFactor
@@ -85,9 +100,10 @@ class MeshtasticRadio(private val client: RadioClient, override val ownNode: Int
 
     override suspend fun writeSetup(setup: RadioSetup, groups: Set<SettingGroup>) = client.writeSetup(setup, groups, channels)
 
-    override suspend fun sendText(store: MeshStore, talk: Talk, text: String, once: Boolean) {
+    override suspend fun write(store: MeshStore, talk: Talk, text: String, once: Boolean): Written {
         val id = client.nextPacketId().raw
-        send(store, withContext(Dispatchers.IO) { store.addOutgoing(ownNode, talk, id, text, System.currentTimeMillis(), once) }, id, talk, text)
+        val message = withContext(Dispatchers.IO) { store.addOutgoing(ownNode, talk, id, text, System.currentTimeMillis(), once) }
+        return Written(message) { send(store, message, id, talk, text) }
     }
 
     /** As another packet, because the radio drops one whose number it has just seen. */

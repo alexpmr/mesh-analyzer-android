@@ -136,7 +136,7 @@ fun List<NodeFacts>.inOrder(column: NodeColumn, up: Boolean, from: Origin?): Lis
 private val NAME_WIDTH = 132.dp
 
 @Composable
-fun NodesScreen(app: AnalyzerApp, onMenu: (Int) -> Unit, onNode: (Int) -> Unit) {
+fun NodesScreen(app: AnalyzerApp, onSettings: () -> Unit, onMenu: (Int) -> Unit, onNode: (Int) -> Unit) {
     val nodes by remember { app.mesh.watch { nodes() } }.collectAsStateWithLifecycle(null)
     val own by app.settings.ownNode.collectAsStateWithLifecycle()
     val place by RecorderService.place.collectAsStateWithLifecycle()
@@ -156,7 +156,7 @@ fun NodesScreen(app: AnalyzerApp, onMenu: (Int) -> Unit, onNode: (Int) -> Unit) 
         val origin = if (lat != null && lon != null) Origin(lat, lon, isRadio = true) else place?.let { Origin(it.lat, it.lon, isRadio = false) }
         val wanted = search.trim().plain()
         val found = all.filter { (!onlineOnly || it.isOnline(now) || it.num == own) && it.matches(wanted) }
-        Heading(stringResource(R.string.nodes), stringResource(R.string.count_of, found.size, all.size))
+        Heading(stringResource(R.string.nodes), stringResource(R.string.count_of, found.size, all.size), onSettings)
         if (all.isEmpty()) return@Column EmptyMesh(app, R.string.nodes_none)
         OutlinedTextField(
             search,

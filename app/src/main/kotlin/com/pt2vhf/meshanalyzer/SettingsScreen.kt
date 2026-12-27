@@ -35,6 +35,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -84,17 +85,26 @@ private enum class Page(@param:StringRes val label: Int, @param:StringRes val ab
 
 /** What the page about the radios needs from the main screen. */
 class RadioChoices(
-    val radios: List<Radio>,
+    /** Those already used, to which the app connects by itself. */
+    val known: List<Radio>,
     val chosen: Radio?,
+    /** The one connected now, which no search finds. */
+    val connected: Radio?,
+    /** Whether Android already lets the app search. */
+    val canSearch: Boolean,
     val canForget: (Radio) -> Boolean,
     val onUse: (Radio) -> Unit,
     val onForget: (Radio) -> Unit,
-    val onSearch: () -> Unit,
+    /** Asks for what is missing to search. */
+    val onAllow: () -> Unit,
 )
 
 @Composable
 fun SettingsScreen(app: AnalyzerApp, camera: MapCamera, radios: RadioChoices, setShare: (Boolean) -> Unit, latest: Latest?, onDismiss: () -> Unit) {
     var page by rememberSaveable { mutableStateOf<Page?>(null) }
+    // It starts as soon as the settings open, so that the radios are there when their page is.
+    var round by rememberSaveable { mutableIntStateOf(0) }
+    val search = rememberRadioSearch(radios.known.map { it.address }.toSet(), radios.canSearch && (page == null || page == Page.CONNECTIONS), round)
     val goBack = { if (page == null) onDismiss() else page = null }
     Dialog(goBack, DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         Surface(Modifier.fillMaxSize()) {
@@ -118,7 +128,7 @@ fun SettingsScreen(app: AnalyzerApp, camera: MapCamera, radios: RadioChoices, se
                                 }
                                 HorizontalDivider()
                             }
-                            Page.CONNECTIONS -> ConnectionsPage(app, radios)
+                            Page.CONNECTIONS -> ConnectionsPage(app, radios, search) { round++ }
                             Page.DEVICE -> DevicePage(app, RecorderService.device)
                             Page.MAP -> MapPage(app, camera)
                             Page.MAPPING -> MappingPage(app, camera, setShare)
@@ -137,13 +147,24 @@ fun SettingsScreen(app: AnalyzerApp, camera: MapCamera, radios: RadioChoices, se
 }
 
 @Composable
-private fun Small(@StringRes text: Int) = Text(stringResource(text), style = MaterialTheme.typography.bodySmall)
+private fun Small(@StringRes text: Int) = Small(stringResource(text))
 
 @Composable
-private fun ConnectionsPage(app: AnalyzerApp, choices: RadioChoices) {
+private fun Small(text: String) = Text(text, style = MaterialTheme.typography.bodySmall)
+
+@Composable
+private fun ConnectionsPage(app: AnalyzerApp, choices: RadioChoices, search: RadioSearch, onSearch: () -> Unit) {
     Section(R.string.radios)
-    if (choices.radios.isEmpty()) Text(stringResource(R.string.no_radios))
-    for (radio in choices.radios) {
+    val known = choices.known.associateBy { it.address }
+    val connected = choices.connected
+    // Only those that are on: one that is just remembered is not.
+    val active = listOfNotNull(connected?.let { FoundRadio(it, if (it.isUsb) Link.CABLE else Link.IN_USE) }) +
+        search.radios.filter { it.link != Link.PAIRED && it.radio.address != connected?.address }
+    if (choices.canSearch) Small(searchText(search)) else Text(stringResource(R.string.search_not_allowed))
+    if (choices.canSearch && active.isEmpty()) Text(stringResource(R.string.no_radios))
+    if (search.unknown.isNotEmpty()) Small(stringResource(R.string.usb_unknown, search.unknown.joinToString()))
+    for ((found, link) in active) {
+        val radio = found.copy(name = found.name ?: known[found.address]?.name)
         Row(verticalAlignment = Alignment.CenterVertically) {
             val picked = radio.address == choices.chosen?.address
             Row(
@@ -155,12 +176,15 @@ private fun ConnectionsPage(app: AnalyzerApp, choices: RadioChoices) {
                 Column {
                     Text(radio.name ?: stringResource(R.string.unnamed_radio))
                     Text(radio.address, style = MaterialTheme.typography.bodySmall)
+                    Small(if (radio.address == connected?.address) R.string.radio_ours else link.label)
+                    if (radio.isMeshCore) Small(R.string.radio_mesh_core)
                 }
             }
-            TextButton(onClick = { choices.onForget(radio) }, enabled = choices.canForget(radio)) { Text(stringResource(R.string.forget)) }
+            if (radio.address in known) TextButton(onClick = { choices.onForget(radio) }, enabled = choices.canForget(radio)) { Text(stringResource(R.string.forget)) }
         }
     }
-    OutlinedButton(onClick = choices.onSearch) { Text(stringResource(R.string.search_radio)) }
+    OutlinedButton(onClick = if (choices.canSearch) onSearch else choices.onAllow) { Text(stringResource(R.string.search_radio)) }
+    Small(R.string.scan_missing)
     Small(R.string.auto_connect_text)
     HorizontalDivider()
     val context = LocalContext.current

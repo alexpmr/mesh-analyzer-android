@@ -18,6 +18,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.meshtastic.proto.Data
 import org.meshtastic.proto.MeshPacket
+import org.meshtastic.proto.PortNum
 import org.meshtastic.proto.RouteDiscovery
 import org.meshtastic.proto.Routing
 import org.robolectric.RobolectricTestRunner
@@ -88,5 +89,33 @@ class QuestionsTest {
         val nothing = "O nó recebeu o pedido, mas não informou o dado."
         assertEquals(listOf(nothing), told(asked.after(answerTo(asked))))
         assertEquals(listOf(nothing), told(asked.copy(outcome = Outcome.Refused(Routing.Error.NO_RESPONSE))))
+    }
+
+    @Test
+    fun `a ping tells how long the answer took`() = runBlocking {
+        var now = 1_000L
+        val questions = Questions { now }
+        questions.ask(1, ANA, Ask.PING) { question ->
+            now += 2_500
+            val receipt = Routing.ADAPTER.encode(Routing.Builder().error_reason(Routing.Error.NONE).build()).toByteString()
+            val answer = answerTo(question, receipt)
+            questions.onPacket(answer.newBuilder().decoded(answer.decoded!!.newBuilder().portnum(PortNum.ROUTING_APP).build()).hop_start(3).hop_limit(3).build())
+        }
+        val asked = questions.asked.value.getValue(ANA to Ask.PING)
+        assertEquals(2_500L, asked.tookMs)
+        assertEquals(listOf("Respondeu em 2,5 s.", "A resposta veio direto."), told(asked).map { it.replace("2.5", "2,5") })
+    }
+
+    @Test
+    fun `the window of a route opens when it is asked and when it ends`() {
+        val asked = Question(1, ANA, Ask.ROUTE, Outcome.Queued)
+        assertTrue(asked.opens(null))
+        assertTrue(!asked.copy(outcome = Outcome.Waiting).opens(asked))
+        assertTrue(asked.copy(outcome = Outcome.Silent).opens(asked))
+        val answered = asked.after(answerTo(asked))
+        assertTrue(answered.opens(asked.copy(outcome = Outcome.Silent)))
+        assertTrue(!answered.after(answerTo(asked, "x".encodeToByteArray().toByteString())).opens(answered))
+        assertTrue(!asked.copy(isAuto = true).opens(null))
+        assertTrue(!asked.copy(ask = Ask.TELEMETRY).opens(null))
     }
 }

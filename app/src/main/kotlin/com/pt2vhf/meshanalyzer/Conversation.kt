@@ -71,11 +71,13 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
+import com.pt2vhf.meshanalyzer.core.MAX_PIECES
 import com.pt2vhf.meshanalyzer.core.NodeFacts
 import com.pt2vhf.meshanalyzer.core.hueOf
 import com.pt2vhf.meshanalyzer.core.isRoom
 import com.pt2vhf.meshanalyzer.core.mentionIn
 import com.pt2vhf.meshanalyzer.core.nodeId
+import com.pt2vhf.meshanalyzer.core.piecesOf
 import com.pt2vhf.meshanalyzer.core.plain
 import com.pt2vhf.meshanalyzer.core.quoteOf
 import com.pt2vhf.meshanalyzer.core.replyIn
@@ -127,6 +129,8 @@ fun ConversationScreen(
     title: String,
     target: Long?,
     onBack: (() -> Unit)?,
+    onSettings: () -> Unit,
+    onMenu: (Int) -> Unit,
     onNode: (Int) -> Unit,
 ) {
     val messages by remember(radio, talk, target) { app.mesh.watch { messages(radio, talk, SHOWN, target) } }.collectAsStateWithLifecycle(emptyList())
@@ -161,10 +165,14 @@ fun ConversationScreen(
     Column(Modifier.fillMaxSize().navigationBarsPadding().imePadding()) {
         Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             if (onBack != null) IconButton(onClick = onBack) { Icon(painterResource(R.drawable.ic_back), stringResource(R.string.back)) }
-            val seen = if (talk is Talk.Private) Modifier.clickable { onNode(talk.node) } else Modifier
+            val seen = if (talk !is Talk.Private) Modifier else {
+                Modifier.combinedClickable(onLongClickLabel = stringResource(R.string.node_actions), onLongClick = { onMenu(talk.node) }) { onNode(talk.node) }
+            }
             Text(title, seen.weight(1f).padding(8.dp), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleLarge)
             val core = sender as? MeshCoreRadio
             if (room != null && access != null && core != null) TextButton(onClick = { RecorderService.leaveRoom(app, core, room) }) { Text(stringResource(R.string.room_leave)) }
+            // Beside the list, it is there.
+            if (onBack != null) SettingsButton(onSettings)
         }
         // The list starts at the bottom, where the latest message is, and stays there as others come.
         val list = rememberLazyListState()
@@ -199,6 +207,7 @@ fun ConversationScreen(
                             onAgain = act { repeating = message },
                             onNow = act { sender?.let { RecorderService.sendAgain(app, it, message) } },
                             onStop = act { RecorderService.stopWaiting(app, message) },
+                            onNode = act { onMenu(message.from) },
                             onDetails = act { detailed = message },
                             onCopied = dismiss,
                         )
@@ -214,8 +223,8 @@ fun ConversationScreen(
         if (sender == null) {
             Text(stringResource(R.string.cannot_send), Modifier.padding(16.dp), style = MaterialTheme.typography.bodySmall)
         } else if (room == null || sender !is MeshCoreRadio || RoomEntrance(app, sender, room, access)) {
-            Writer(talk, sender.maxTextBytes(talk), quote, names, { quote = null }) { text ->
-                RecorderService.send(app, sender, talk, text)
+            Writer(talk, sender.maxTextBytes(talk), quote, names, { quote = null }) { pieces ->
+                RecorderService.send(app, sender, talk, pieces)
                 quote = null
             }
         }
@@ -263,6 +272,7 @@ private fun MessageActions(
     onAgain: () -> Unit,
     onNow: () -> Unit,
     onStop: () -> Unit,
+    onNode: () -> Unit,
     onDetails: () -> Unit,
     onCopied: () -> Unit,
 ) {
@@ -283,6 +293,7 @@ private fun MessageActions(
         Action(R.string.send_now, canSend, onNow)
         Action(R.string.stop_waiting, onClick = onStop)
     }
+    if (message.delivery == Delivery.RECEIVED) Action(R.string.node_actions, onClick = onNode)
     Action(R.string.delivery_details, onClick = onDetails)
 }
 
@@ -469,11 +480,12 @@ private fun DeliveryDialog(app: AnalyzerApp, message: Message, names: Map<Int, N
 }
 
 @Composable
-private fun Writer(talk: Talk, maxBytes: Int, quote: String?, names: Map<Int, NodeFacts>, onUnquote: () -> Unit, onSend: (String) -> Unit) {
+private fun Writer(talk: Talk, maxBytes: Int, quote: String?, names: Map<Int, NodeFacts>, onUnquote: () -> Unit, onSend: (List<String>) -> Unit) {
     var field by rememberSaveable(talk.toString(), stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue()) }
     var picking by rememberSaveable { mutableStateOf(false) }
     val text = quote.orEmpty() + field.text.trim()
     val size = text.encodeToByteArray().size
+    val pieces = remember(text, maxBytes) { piecesOf(text, maxBytes) }
     fun write(new: String) {
         field = TextFieldValue(new, TextRange(new.length))
     }
@@ -514,17 +526,25 @@ private fun Writer(talk: Talk, maxBytes: Int, quote: String?, names: Map<Int, No
                 },
                 Modifier.weight(1f),
                 placeholder = { Text(stringResource(R.string.write_here)) },
-                supportingText = { Text(stringResource(R.string.bytes_of, size, maxBytes)) },
-                isError = size > maxBytes,
-                maxLines = 4,
+                supportingText = {
+                    Text(
+                        when (pieces?.size) {
+                            null -> stringResource(R.string.pieces_too_many, MAX_PIECES)
+                            1 -> stringResource(R.string.bytes_of, size, maxBytes)
+                            else -> stringResource(R.string.pieces_of, pieces.size, size)
+                        },
+                    )
+                },
+                isError = pieces == null,
+                maxLines = 6,
             )
             IconButton(
                 onClick = {
-                    onSend(text)
+                    pieces?.let(onSend)
                     write("")
                     picking = false
                 },
-                enabled = field.text.isNotBlank() && size <= maxBytes,
+                enabled = field.text.isNotBlank() && pieces != null,
             ) { Icon(painterResource(R.drawable.ic_send), stringResource(R.string.send)) }
         }
     }

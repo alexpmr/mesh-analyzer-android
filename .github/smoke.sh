@@ -111,9 +111,9 @@ open_with ''
 adb exec-out screencap -p > smoke/notice-radio.png
 tap 'Continuar'
 adb exec-out screencap -p > smoke/notice-active.png
-tap 'Ligar'
+tap 'Ligar (recomendado)'
 adb exec-out screencap -p > smoke/notice-location.png
-tap 'Aceitar'
+tap 'Aceitar (recomendado)'
 check_recording first
 
 # Coverage about 60 km across, and a place far away where nothing was heard, which is not part of it.
@@ -138,7 +138,7 @@ adb shell "sqlite3 $db/samples.db < /data/local/tmp/seed.sql && sqlite3 $db/mesh
 # With radios that have worked before, recording starts by itself.
 open_with '<boolean name="accepted" value="true" /><int name="own_node" value="1" /><string name="known_radios">AA:BB:CC:DD:EE:FF Teste&#10;AA:BB:CC:DD:EE:00 Outro</string><int name="log_node_AA:BB:CC:DD:EE:FF" value="1" /><int name="log_sf_AA:BB:CC:DD:EE:FF" value="11" /><string name="log_preset_AA:BB:CC:DD:EE:FF">LONG_FAST</string>'
 # Who used the app before is asked about the test signals.
-tap 'Ligar'
+tap 'Ligar (recomendado)'
 check_recording again
 adb exec-out screencap -p > smoke/map.png
 tap 'Enquadrar os nós'
@@ -206,8 +206,13 @@ adb shell dumpsys window | grep -q 'KEEP_SCREEN_ON'
 
 tap 'Configurações'
 tap 'Conexões'
+screen_has 'Nenhum rádio ligado por perto ainda.'
 tap 'Procurar outro rádio'
 adb exec-out screencap -p > smoke/radios.png
+screen_has 'Procurar outro rádio'
+tap 'Fechar'
+tap 'Conexão'
+tap 'Trocar rádio (Bluetooth ou USB)'
 screen_has 'Cabo USB'
 tap 'Cancelar'
 
@@ -235,20 +240,19 @@ tap 'Ver no mapa'
 adb exec-out screencap -p > smoke/node-on-map.png
 tap 'Mensagens'
 adb exec-out screencap -p > smoke/messages.png
+# Nobody wrote anything yet, so the node is only among those to start with.
+screen_has 'Nenhuma mensagem ainda'
+tap 'Nova conversa'
 tap 'Outro nó'
 adb exec-out screencap -p > smoke/conversation.png
 screen_has 'Conecte o rádio desta conversa'
 tap 'Voltar'
+tap 'Configurações'
+screen_has 'Conexões'
+tap 'Fechar'
 tap 'Tráfego'
 adb exec-out screencap -p > smoke/traffic.png
 tap 'Mapa'
-
-# Changing the radio while recording goes on with the other one.
-tap 'Configurações'
-tap 'Conexões'
-tap 'Outro'
-check_recording switched
-adb shell cat /data/data/$app/shared_prefs/settings.xml | grep -q '<string name="radio">AA:BB:CC:DD:EE:00<'
 
 adb shell input keyevent BACK
 sleep 3

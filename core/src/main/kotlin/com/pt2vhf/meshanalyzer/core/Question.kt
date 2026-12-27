@@ -16,6 +16,8 @@ const val ANSWER_TIMEOUT_MS = 60_000L
 
 /** What a node can be asked. The firmware refuses a second one of a kind too soon, so [gapMs] goes between them. */
 enum class Ask(val port: PortNum, val gapMs: Long) {
+    /** Only whether it is there, and how long it takes to say so. */
+    PING(PortNum.REPLY_APP, 10_000),
     ROUTE(PortNum.TRACEROUTE_APP, 30_000),
     TELEMETRY(PortNum.TELEMETRY_APP, 10_000),
     POSITION(PortNum.POSITION_APP, 10_000),
@@ -37,7 +39,7 @@ sealed interface Outcome {
 }
 
 /** Something asked of [node] in the packet [id]. */
-data class Question(val id: Int, val node: Int, val ask: Ask, val outcome: Outcome, /** Asked by the app itself. */ val isAuto: Boolean = false) {
+data class Question(val id: Int, val node: Int, val ask: Ask, val outcome: Outcome, /** Asked by the app itself. */ val isAuto: Boolean = false, /** From asking to the answer. */ val tookMs: Long? = null) {
     val isPending get() = outcome == Outcome.Queued || outcome == Outcome.Waiting
 
     /** This question once [packet] has come. Only what names the question answers it: nodes also tell these things unasked. */
@@ -46,8 +48,8 @@ data class Question(val id: Int, val node: Int, val ask: Ask, val outcome: Outco
         if (packet.from == node && data.portnum == ask.port) return copy(outcome = Outcome.Answered(packet))
         if (data.portnum != PortNum.ROUTING_APP || outcome is Outcome.Answered) return this
         return when (val error = data.payload.read(Routing.ADAPTER::decode)?.error_reason ?: Routing.Error.NONE) {
-            // It arrived, or someone repeated it; the answer itself is another packet.
-            Routing.Error.NONE -> this
+            // It arrived, or someone repeated it; the answer itself is another packet, unless that was the question.
+            Routing.Error.NONE -> if (ask == Ask.PING && packet.from == node) copy(outcome = Outcome.Answered(packet)) else this
             Routing.Error.MAX_RETRANSMIT -> copy(outcome = Outcome.Silent)
             else -> copy(outcome = Outcome.Refused(error))
         }
@@ -55,10 +57,12 @@ data class Question(val id: Int, val node: Int, val ask: Ask, val outcome: Outco
 
     /**
      * The packet that asks, on the [channel] where the node was heard. It tells nothing of this radio but its number, except
-     * when asking who the node is: that also says who asks, and an empty [me] could wipe this radio's name over there.
+     * when asking who the node is: that also says who asks, and an empty [me] could wipe this radio's name over there. A ping
+     * asks for no answer but the receipt that any node gives.
      */
     fun packet(channel: Int, me: User?): MeshPacket {
         val payload = when (ask) {
+            Ask.PING -> "ping".encodeToByteArray()
             Ask.ROUTE -> RouteDiscovery.ADAPTER.encode(RouteDiscovery.Builder().build())
             Ask.TELEMETRY -> Telemetry.ADAPTER.encode(Telemetry.Builder().device_metrics(DeviceMetrics.Builder().build()).build())
             Ask.POSITION -> Position.ADAPTER.encode(Position.Builder().build())
@@ -69,7 +73,7 @@ data class Question(val id: Int, val node: Int, val ask: Ask, val outcome: Outco
             .to(node)
             .channel(channel)
             .want_ack(true)
-            .decoded(Data.Builder().portnum(ask.port).payload(payload.toByteString()).want_response(true).build())
+            .decoded(Data.Builder().portnum(ask.port).payload(payload.toByteString()).want_response(ask != Ask.PING).build())
             .build()
     }
 }

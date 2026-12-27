@@ -34,4 +34,15 @@ class RadioFinderTest {
         assertEquals(Triple(listOf(3, 4), 1, 0), of(MapNetwork.MESHCORE))
         assertEquals(Triple(listOf(1, 2, 3, 4), 2, 1), of(MapNetwork.ALL))
     }
+
+    @Test
+    fun `a radio is at hand while it is heard, plugged in or connected`() {
+        val ana = Radio("AA:00:00:00:00:00", "Ana_0001")
+        val bob = Radio("BB:00:00:00:00:00", "Bob_0002")
+        val gone = Radio("CC:00:00:00:00:00", "Foi_0003")
+        val ofPhone = listOf(FoundRadio(ana, Link.PAIRED), FoundRadio(bob, Link.IN_USE), FoundRadio(gone, Link.PAIRED))
+        val heard = listOf(Sighting(ana.copy(name = null), 90_000), Sighting(bob, 90_000), Sighting(gone, 60_000), Sighting(Radio("DD:00:00:00:00:00", "Novo_0004"), 99_000))
+        val found = radiosAtHand(ofPhone, heard, 100_000)
+        assertEquals(listOf("Ana_0001" to Link.NEARBY, "Novo_0004" to Link.NEARBY, "Bob_0002" to Link.IN_USE, "Foi_0003" to Link.PAIRED), found.map { it.radio.name to it.link })
+    }
 }

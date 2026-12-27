@@ -2,6 +2,7 @@ package com.pt2vhf.meshanalyzer
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -14,6 +15,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Badge
+import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
@@ -53,7 +55,22 @@ private const val DAY_MS = 24 * 60 * 60_000L
 /** From this width on, the list and the conversation go side by side, as on a computer. */
 private val WIDE = 600.dp
 
-class Inbox(val talks: List<Pair<Talk, Conversation?>>, val channels: Map<Int, String>, val names: Map<Int, NodeFacts>)
+/** [everyone] there is to write to, each with the conversation had, if any. */
+class Inbox(val everyone: List<Pair<Talk, Conversation?>>, val channels: Map<Int, String>, val names: Map<Int, NodeFacts>) {
+    /** Those with messages. */
+    val talks = everyone.filter { (_, had) -> had != null }
+
+    /** Those of [some] whose name has [search]. */
+    fun find(some: List<Pair<Talk, Conversation?>>, search: String): List<Pair<Talk, Conversation?>> {
+        val wanted = search.trim().plain()
+        return some.filter { (talk, _) ->
+            when (talk) {
+                is Talk.Channel -> wanted in channels[talk.index].orEmpty().plain()
+                is Talk.Private -> names[talk.node]?.matches(wanted) ?: wanted.isEmpty()
+            }
+        }
+    }
+}
 
 /**
  * Everyone the radio [own] can write to, as in the version for computers: the main channel, the favorites, the conversations
@@ -71,14 +88,14 @@ fun MeshStore.inbox(own: Int): Inbox {
     return Inbox(order.map { it to had[it] }, channels, nodes)
 }
 
-/** The channels of the radio and the nodes to write to. [onOpen] gets the one tapped, and [onNode] a node to see. */
+/** The conversations of the radio. [onOpen] gets the one tapped, [onNode] a node to see and [onMenu] one to do something with. */
 @Composable
-fun MessagesScreen(app: AnalyzerApp, open: Talk?, onOpen: (Talk?) -> Unit, onNode: (Int) -> Unit) {
+fun MessagesScreen(app: AnalyzerApp, open: Talk?, onOpen: (Talk?) -> Unit, onSettings: () -> Unit, onMenu: (Int) -> Unit, onNode: (Int) -> Unit) {
     val own by app.settings.ownNode.collectAsStateWithLifecycle()
     val radio = own
     if (radio == null) {
         return Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
-            Heading(stringResource(R.string.messages), null)
+            Heading(stringResource(R.string.messages), null, onSettings)
             EmptyMesh(app, R.string.messages_none)
         }
     }
@@ -93,29 +110,43 @@ fun MessagesScreen(app: AnalyzerApp, open: Talk?, onOpen: (Talk?) -> Unit, onNod
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val isWide = maxWidth >= WIDE
         val conversation = @Composable { talk: Talk ->
-            ConversationScreen(app, radio, talk, shown.names, titleOf(talk, shown), target, onBack = { open(null) }.takeIf { !isWide }, onNode)
+            ConversationScreen(app, radio, talk, shown.names, titleOf(talk, shown), target, onBack = { open(null) }.takeIf { !isWide }, onSettings, onMenu, onNode)
         }
         when {
             isWide -> Row(Modifier.fillMaxSize()) {
-                Column(Modifier.weight(0.4f)) { TalkList(app, radio, shown, open, ::open) }
+                Column(Modifier.weight(0.4f)) { TalkList(app, radio, shown, open, onSettings, onMenu, ::open) }
                 VerticalDivider()
                 Column(Modifier.weight(0.6f)) {
                     if (open == null) Text(stringResource(R.string.talk_pick), Modifier.padding(24.dp)) else conversation(open)
                 }
             }
             open != null -> conversation(open)
-            else -> TalkList(app, radio, shown, null, ::open)
+            else -> TalkList(app, radio, shown, null, onSettings, onMenu, ::open)
         }
     }
 }
 
 @Composable
-private fun TalkList(app: AnalyzerApp, radio: Int, inbox: Inbox, open: Talk?, onOpen: (Talk, Long?) -> Unit) {
+private fun TalkList(
+    app: AnalyzerApp,
+    radio: Int,
+    inbox: Inbox,
+    open: Talk?,
+    onSettings: () -> Unit,
+    onMenu: (Int) -> Unit,
+    onOpen: (Talk, Long?) -> Unit,
+) {
     var search by rememberSaveable { mutableStateOf("") }
     var searching by rememberSaveable { mutableStateOf(false) }
+    var starting by rememberSaveable { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
-        Heading(stringResource(R.string.messages), null)
-        if (inbox.talks.isEmpty()) return@Column EmptyMesh(app, R.string.messages_none)
+        Heading(stringResource(R.string.messages), null, onSettings)
+        if (inbox.everyone.isEmpty()) return@Column EmptyMesh(app, R.string.messages_none)
+        if (inbox.talks.isEmpty()) {
+            Text(stringResource(R.string.talks_none), Modifier.padding(vertical = 16.dp))
+            Button(onClick = { starting = true }) { Text(stringResource(R.string.talk_new)) }
+            return@Column
+        }
         OutlinedTextField(
             search,
             { search = it },
@@ -123,17 +154,13 @@ private fun TalkList(app: AnalyzerApp, radio: Int, inbox: Inbox, open: Talk?, on
             placeholder = { Text(stringResource(R.string.talk_search)) },
             singleLine = true,
         )
-        TextButton(onClick = { searching = true }) { Text(stringResource(R.string.history_search)) }
-        val wanted = search.trim().plain()
-        val found = inbox.talks.filter { (talk, _) ->
-            when (talk) {
-                is Talk.Channel -> wanted in inbox.channels[talk.index].orEmpty().plain()
-                is Talk.Private -> inbox.names[talk.node]?.matches(wanted) ?: wanted.isEmpty()
-            }
+        FlowRow {
+            TextButton(onClick = { starting = true }) { Text(stringResource(R.string.talk_new)) }
+            TextButton(onClick = { searching = true }) { Text(stringResource(R.string.history_search)) }
         }
         LazyColumn(Modifier.fillMaxSize()) {
-            items(found, key = { it.first.toString() }) { (talk, had) ->
-                TalkRow(talk, had, inbox, radio, isOpen = talk == open) { onOpen(talk, null) }
+            items(inbox.find(inbox.talks, search), key = { it.first.toString() }) { (talk, had) ->
+                TalkRow(talk, had, inbox, radio, isOpen = talk == open, onMenu) { onOpen(talk, null) }
                 HorizontalDivider()
             }
         }
@@ -150,13 +177,53 @@ private fun TalkList(app: AnalyzerApp, radio: Int, inbox: Inbox, open: Talk?, on
             onDismiss = { searching = false },
         )
     }
+    if (starting) {
+        NewTalkDialog(
+            inbox,
+            radio,
+            onPick = {
+                starting = false
+                onOpen(it, null)
+            },
+            onDismiss = { starting = false },
+        )
+    }
 }
 
+/** Every channel and node that can be written to, also those with no messages yet. */
 @Composable
-private fun TalkRow(talk: Talk, had: Conversation?, inbox: Inbox, radio: Int, isOpen: Boolean, onClick: () -> Unit) = Row(
+private fun NewTalkDialog(inbox: Inbox, radio: Int, onPick: (Talk) -> Unit, onDismiss: () -> Unit) {
+    var search by rememberSaveable { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.talk_new)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(search, { search = it }, Modifier.fillMaxWidth(), placeholder = { Text(stringResource(R.string.talk_search)) }, singleLine = true)
+                val found = inbox.find(inbox.everyone, search)
+                if (found.isEmpty()) Text(stringResource(R.string.found_none))
+                LazyColumn(Modifier.weight(1f, fill = false)) {
+                    items(found, key = { it.first.toString() }) { (talk, had) ->
+                        TalkRow(talk, had, inbox, radio, isOpen = false, onMenu = null) { onPick(talk) }
+                        HorizontalDivider()
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
+    )
+}
+
+/** A long press on the conversation with a node opens what can be done with it, through [onMenu]. */
+@Composable
+private fun TalkRow(talk: Talk, had: Conversation?, inbox: Inbox, radio: Int, isOpen: Boolean, onMenu: ((Int) -> Unit)?, onClick: () -> Unit) = Row(
     Modifier.fillMaxWidth()
         .then(if (isOpen) Modifier.background(MaterialTheme.colorScheme.primary.copy(alpha = 0.15f)) else Modifier)
-        .clickable(onClick = onClick).padding(vertical = 10.dp),
+        .combinedClickable(
+            onLongClickLabel = stringResource(R.string.node_actions),
+            onLongClick = if (onMenu != null && talk is Talk.Private) ({ onMenu(talk.node) }) else null,
+            onClick = onClick,
+        ).padding(vertical = 10.dp),
     horizontalArrangement = Arrangement.spacedBy(12.dp),
     verticalAlignment = Alignment.CenterVertically,
 ) {

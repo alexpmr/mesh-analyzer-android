@@ -135,6 +135,10 @@ private class FakeRadio {
                 say(6) { writeByte(0).write(frame, 1, 4).writeIntLe(1000) }
                 say(0x89) { writeByte(0).writeByte(1).writeByte(0).write(frame, 1, 8).write(frame, 10, 1).writeByte(20).writeByte(-8) }
             }
+            52 -> {
+                say(6) { writeByte(0).writeIntLe(1).writeIntLe(1000) }
+                say(0x8D) { writeByte(0).write(frame, 2, 6).writeByte(0).writeByte(0) }
+            }
             39 -> {
                 say(6) { writeByte(0).writeIntLe(1).writeIntLe(1000) }
                 say(0x8B) { writeByte(0).write(frame, 4, 6).write("0174019500".decodeHex()) }
@@ -196,7 +200,7 @@ class MeshCoreRadioTest {
         val inChannel = store.messages(own, Talk.Channel(0), 9).single()
         assertEquals("bom dia" to 1_799_999_100_000, inChannel.text to inChannel.time)
         // Who can be written to: not the repeater, nor who is only a name in a channel.
-        assertEquals(listOf(Talk.Channel(0), Talk.Private(friend.num)), store.inbox(own).talks.map { it.first }.sortedBy { it is Talk.Private })
+        assertEquals(listOf(Talk.Channel(0), Talk.Private(friend.num)), store.inbox(own).everyone.map { it.first }.sortedBy { it is Talk.Private })
         assertEquals(158 - 2, radio.maxTextBytes(Talk.Channel(0)))
     }
 
@@ -265,6 +269,11 @@ class MeshCoreRadioTest {
         assertTrue(radio.ask(questions, friend.num, Ask.TELEMETRY) is Outcome.Answered)
         assertEquals(4.05f, store.nodes().first { it.num == friend.num }.voltage)
         assertEquals(Outcome.NotSent, radio.ask(questions, friend.num, Ask.POSITION))
+        // The way to a repeater is traced, and any other node tells its own.
+        for (node in listOf(repeater, friend)) {
+            assertTrue(radio.ask(questions, node.num, Ask.PING) is Outcome.Answered)
+            assertEquals(0L, questions.asked.value.getValue(node.num to Ask.PING).tookMs)
+        }
     }
 
     private val room = CoreContact(key("dd010203"), CoreKind.ROOM, "Sala", path = CorePath(1, emptyList()), changedAt = 1_799_000_000)
@@ -278,7 +287,7 @@ class MeshCoreRadioTest {
     fun `a room is entered, read and written to`() = with(friend, room) { radio ->
         val talk = Talk.Private(room.num)
         radio.readNodes()
-        assertTrue(talk in store.inbox(own).talks.map { it.first })
+        assertTrue(talk in store.inbox(own).everyone.map { it.first })
         fake.access = 2
         radio.enterRoom(store, room.num, "segredo")
         assertEquals(RoomState.IN, radio.rooms.value[room.num])
@@ -433,5 +442,18 @@ class MeshCoreRadioTest {
         } catch (_: IOException) {
         }
         assertTrue(fake.session.pushes.isClosedForReceive)
+    }
+
+    @Test
+    fun `the pieces of a long text go in their order, and all are kept if the radio goes away`() = runBlocking {
+        fake.put(friend)
+        val radio = MeshCoreRadio.open(fake.session, listener) { NOW }
+        radio.readNodes()
+        radio.readChannels()
+        radio.sendPieces(store, Talk.Channel(0), listOf("1/2 a", "2/2 b"), restMs = 1)
+        assertEquals(listOf("1/2 a", "2/2 b"), fake.told(3).map { it.substring(7).utf8() })
+        fake.session.close(IOException("Gone"))
+        radio.sendPieces(store, Talk.Private(friend.num), listOf("1/2 c", "2/2 d"), restMs = 1)
+        assertEquals(listOf("1/2 c", "2/2 d").map { it to Delivery.WAITING }, store.messages(own, Talk.Private(friend.num), 2).map { it.text to it.delivery })
     }
 }

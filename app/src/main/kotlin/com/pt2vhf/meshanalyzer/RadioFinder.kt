@@ -59,6 +59,21 @@ fun scanAround(): Flow<Heard> = flow {
 /** In the order they are listed: what can be used right now comes before what this phone only remembers. */
 enum class Link { CABLE, NEARBY, IN_USE, PAIRED }
 
+/** A radio not heard for this long is taken for gone. They say who they are every second or two. */
+private const val GONE_MS = 30_000L
+
+/** A radio that was advertising at [at], by the clock that never goes back. */
+class Sighting(val radio: Radio, val at: Long)
+
+/** The radios [ofPhone] and those [heard] lately, each once. One in use does not advertise, and one advertising is more than a memory. */
+fun radiosAtHand(ofPhone: List<FoundRadio>, heard: Collection<Sighting>, now: Long): List<FoundRadio> {
+    val names = ofPhone.associate { it.radio.address to it.radio.name }
+    // Some advertisements leave the name out.
+    val near = heard.filter { now - it.at < GONE_MS }.map { FoundRadio(it.radio.copy(name = it.radio.name ?: names[it.radio.address]), Link.NEARBY) }
+    val (remembered, present) = ofPhone.partition { it.link == Link.PAIRED }
+    return (present + near + remembered).distinctBy { it.radio.address }.inOrder()
+}
+
 /** The new radio is what the person looks for, so the many that a phone may have paired with do not push it down. */
 fun Collection<FoundRadio>.inOrder() = sortedWith(compareBy({ it.link }, { it.radio.name ?: "~" }, { it.radio.address }))
 

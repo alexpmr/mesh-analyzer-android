@@ -31,7 +31,8 @@ class QuestionTest {
             val packet = asked.copy(ask = ask).packet(channel = 2, me = User.Builder().long_name("Eu").build())
             assertEquals(listOf(7, ANA, 2), listOf(packet.id, packet.to, packet.channel))
             assertEquals(ask.port, packet.decoded!!.portnum)
-            assertTrue(packet.decoded!!.want_response)
+            assertEquals(ask != Ask.PING, packet.decoded!!.want_response)
+            assertTrue(packet.want_ack)
         }
     }
 
@@ -70,5 +71,15 @@ class QuestionTest {
         )
         // Without a word on the way back, it is unknown rather than direct.
         assertEquals(Route(listOf(Hop(ANA, 1f)), emptyList()), route { snr_towards(listOf(4)) })
+    }
+
+    @Test
+    fun `a ping is answered by the receipt of the node itself`() {
+        val ping = asked.copy(ask = Ask.PING)
+        // Someone else only passed it on.
+        assertEquals(ping, ping.after(routing(Routing.Error.NONE, OWN)))
+        val receipt = routing(Routing.Error.NONE)
+        assertEquals(Outcome.Answered(receipt), ping.after(receipt).outcome)
+        assertEquals(Outcome.Silent, ping.after(routing(Routing.Error.MAX_RETRANSMIT, OWN)).outcome)
     }
 }

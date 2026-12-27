@@ -786,8 +786,9 @@ class RecorderService : Service() {
         /** Outlives the screen it was written on. */
         private val sending = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
-        fun send(app: AnalyzerApp, radio: MeshRadio, talk: Talk, text: String) {
-            sending.launch { radio.sendText(app.mesh, talk, text) }
+        /** Sends the [pieces] of what was written, which is one when it fits in a message. */
+        fun send(app: AnalyzerApp, radio: MeshRadio, talk: Talk, pieces: List<String>) {
+            sending.launch { radio.sendPieces(app.mesh, talk, pieces, HEARD_REST_MS) }
         }
 
         fun sendAgain(app: AnalyzerApp, radio: MeshRadio, message: Message) {

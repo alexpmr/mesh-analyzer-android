@@ -65,8 +65,8 @@ fun NodeMenu(app: AnalyzerApp, num: Int, onShow: (lat: Double, lon: Double) -> U
                 val isFree = connected != null && asked.values.none { it.isPending && !it.isAuto }
                 for (ask in asks) Item(stringResource(R.string.menu_ask, stringResource(ask.label)), isFree) {
                     if (connected != null) RecorderService.ask(connected, num, ask)
-                    // The answer shows up there.
-                    onDetails()
+                    // The answer shows up there, or in a window of its own.
+                    if (ask.hasWindow) onDismiss() else onDetails()
                 }
                 if (connected == null) Text(stringResource(R.string.ask_offline), style = MaterialTheme.typography.bodySmall)
             }

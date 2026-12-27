@@ -7,11 +7,18 @@ import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -23,6 +30,7 @@ import com.pt2vhf.meshanalyzer.core.Outcome
 import com.pt2vhf.meshanalyzer.core.Question
 import com.pt2vhf.meshanalyzer.core.asksFor
 import com.pt2vhf.meshanalyzer.core.routeIn
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.delay
@@ -40,7 +48,7 @@ class Questions(private val clock: () -> Long = SystemClock::elapsedRealtime) {
     private val _asked = MutableStateFlow(emptyMap<Pair<Int, Ask>, Question>())
     val asked: StateFlow<Map<Pair<Int, Ask>, Question>> = _asked.asStateFlow()
 
-    private val sentAt = mutableMapOf<Ask, Long>()
+    private val sentAt = ConcurrentHashMap<Ask, Long>()
 
     /**
      * Asks [node] through [send], which throws when the radio does not take the packet. Returns once it is answered,
@@ -74,7 +82,12 @@ class Questions(private val clock: () -> Long = SystemClock::elapsedRealtime) {
 
     fun onPacket(packet: MeshPacket) {
         if ((packet.decoded?.request_id ?: 0) == 0) return
-        _asked.update { all -> all.mapValues { it.value.after(packet) } }
+        _asked.update { all ->
+            all.mapValues { (_, question) ->
+                val now = question.after(packet)
+                if (now.outcome is Outcome.Answered && question.outcome == Outcome.Waiting) now.copy(tookMs = sentAt[now.ask]?.let { clock() - it }) else now
+            }
+        }
     }
 
     fun clear() = _asked.update { all -> all.filterValues { it.isPending } }
@@ -82,6 +95,7 @@ class Questions(private val clock: () -> Long = SystemClock::elapsedRealtime) {
 
 internal val Ask.label
     @StringRes get() = when (this) {
+        Ask.PING -> R.string.ask_ping
         Ask.ROUTE -> R.string.ask_route
         Ask.TELEMETRY -> R.string.ask_telemetry
         Ask.POSITION -> R.string.ask_position
@@ -120,6 +134,32 @@ fun AskNode(own: Int?, node: Int, names: Map<Int, NodeFacts>, onRoute: (FoundRou
     }
 }
 
+/** What is asked to see right away what comes of it, in a window of its own. */
+internal val Ask.hasWindow get() = this == Ask.ROUTE || this == Ask.PING
+
+/** Whether to open the window of this question, which was [before]: when the person asks it, and once it ends. */
+internal fun Question.opens(before: Question?) =
+    ask.hasWindow && !isAuto && (before?.id != id || !isPending && before.outcome != outcome && before.outcome !is Outcome.Answered)
+
+/** What comes of [question], from the wait to the whole way there and back. */
+@Composable
+fun AnswerDialog(question: Question, names: Map<Int, NodeFacts>, onRoute: (FoundRoute) -> Unit, onDismiss: () -> Unit) {
+    val radio by RecorderService.mesh.collectAsStateWithLifecycle()
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(if (question.ask == Ask.ROUTE) R.string.route_to else R.string.ping_to, names.titleOf(question.node))) },
+        text = {
+            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                val found = question.route
+                if (found != null) RouteResult(found, names, radio.spreadFactor) { onRoute(found) }
+                else for (line in LocalContext.current.tell(question, names)) Text(line)
+                if (question.isPending) LinearProgressIndicator(Modifier.fillMaxWidth())
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.close)) } },
+    )
+}
+
 /** The way the answer took, when this asked for it. */
 internal val Question.route: FoundRoute?
     get() = (outcome as? Outcome.Answered)?.takeIf { ask == Ask.ROUTE }?.packet?.let { answer -> routeIn(answer)?.let { FoundRoute(answer.to, node, it) } }
@@ -136,6 +176,10 @@ internal fun Context.tell(question: Question, names: Map<Int, NodeFacts>): List<
             Routing.Error.RATE_LIMIT_EXCEEDED, Routing.Error.DUTY_CYCLE_LIMIT -> getString(R.string.ask_too_soon)
             else -> getString(R.string.said_failed, outcome.error.name)
         },
+    )
+    is Outcome.Answered if question.ask == Ask.PING -> listOfNotNull(
+        question.tookMs?.let { getString(R.string.ping_answered_in, it / 1000f) } ?: getString(R.string.ping_answered),
+        outcome.packet.takeIf { it.hop_start != 0 }?.let { it.hop_start - it.hop_limit }?.let { if (it == 0) getString(R.string.ping_direct) else resources.getQuantityString(R.plurals.hops, it, it) },
     )
     is Outcome.Answered -> describe(outcome.packet.decoded, names).ifEmpty { listOf(getString(R.string.ask_nothing)) }
 }

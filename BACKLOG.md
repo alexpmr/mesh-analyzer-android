@@ -16,35 +16,21 @@ Pendente antes de publicar:
 
 ## Próxima versão
 
-Só registro: implementar quando o mantenedor pedir a versão.
+Itens ditados pelo mantenedor em 27/12/2026 e versão pedida no mesmo dia ("gere nova versão android"). No código, PR 17:
 
-- **Aba Mensagens só com quem tem mensagens**, pedido pelo mantenedor em 27/12/2026: "só mostrar os nós e canais que tiveram mensagens. Hoje ele mostra todos os nós." Hoje a lista (`inbox`, em `Messages.kt`) junta às conversas o canal principal, os favoritos, os outros canais e todos os nós alcançáveis.
-  - A definir ao implementar: como começar uma conversa nova. Para um nó já existe o toque longo na aba Nós e no mapa; para um canal ainda sem mensagens, a lista é hoje o caminho.
-- **Engrenagem em todas as telas**, pedido pelo mantenedor em 27/12/2026. Hoje o botão de Configurações só aparece no mapa; faltam as abas Nós, Mensagens e Tráfego.
-- **Mapeamento ativo ligado por padrão**, pedido pelo mantenedor em 27/12/2026. Hoje o modo ativo nasce desligado e liga quando a pessoa aceita o aviso "O rádio vai transmitir", na primeira abertura; com "Agora não", fica desligado.
-- **"(recomendado)" nos botões de aceite do mapeamento e do mapa público**, pedido pelo mantenedor em 27/12/2026: "botão para aceite de mapear, incluir "(recomendado)" ao lado, para indicar que é importante". Vale para os dois avisos da primeira abertura: "Ligar", no do modo ativo (`active_accept`), e "Aceitar", no de localização, que autoriza o envio ao mapa público ("sim, no mapa público").
-  - Ao implementar: o "Aceitar" (`accept`) também é usado em outros avisos, então o de localização precisa de texto próprio. Conferir antes se "(recomendado)" nesse botão atende às regras do Google Play para o aviso de localização.
-- **Envio para o mapa público ligado por padrão**, pedido pelo mantenedor em 27/12/2026. Hoje a opção já nasce ligada (`share`, em `Settings.kt`), mas nada é gravado nem enviado antes do aceite do aviso de localização.
-  - Decidido pelo mantenedor em 27/12/2026, sobre começar a enviar só depois do aceite na primeira abertura: "Sim, de acordo com a marcação da pessoa." Leitura, para os dois itens: as opções vêm marcadas, nada transmite nem é enviado antes do aceite, e vale o que a pessoa marcar. Quem já escolheu "Agora não" ou desligou uma opção continua como escolheu. O aviso de localização segue separado, por exigência do Google Play.
-  - Conferir antes de publicar: a política de privacidade no site e as declarações do Google Play precisam descrever o mesmo comportamento.
-- **Procurar rádios ao entrar em Configurações e listar todos**, pedido pelo mantenedor em 27/12/2026: "quando entrar em configurações, iniciar um scan de dispositivos disponíveis e listar todos. Hoje só mostra 3, mesmo havendo mais."
-  - Complemento do mantenedor, no mesmo dia: "não se limitar aos que já foram usados e sim, mostrar todos os que estão disponíveis. Tire o botão Esquecer." A parte do Esquecer mudou depois, ver abaixo.
-  - Botão de procurar, também do mantenedor no mesmo dia: "ao clicar em procurar outro rádio, ele refaz um scan e atualiza, mostrando os nós que estão ligados e próximos para poder clicar e conectar." Leitura: "nós" são os rádios. O botão refaz a procura na própria lista, que passa a mostrar só os ligados e próximos (e o do cabo), e um toque conecta.
-  - Causa, vista no código: Configurações > Conexões (`ConnectionsPage`) lista só os rádios que já funcionaram com o app (`knownRadios`) e o escolhido; a procura só roda em "Procurar rádio" (`RadioDialog`). Não há limite de 3.
-  - Decidido pelo mantenedor, no mesmo dia: "De acordo em manter esquecer para ele conectar automaticamente em algum deles que estiver ativo. Mostrar só os que estão ativos." Leitura: **o botão Esquecer fica**, o que substitui o pedido de tirá-lo; o app continua conectando sozinho a um rádio já usado que estiver ativo; a lista mostra só os ativos, já usados ou não.
-  - Ao implementar: o Esquecer só faz sentido nos já usados. O rádio conectado deixa de se anunciar, então precisa entrar na lista mesmo sem aparecer na procura.
-  - Ao implementar: juntar a procura à lista de Conexões, com o escolhido marcado; procurar só com a tela aberta e com a permissão de Bluetooth, porque o Android recusa procuras repetidas.
-  - Continuam fora da procura: rádio conectado a outro aparelho, que deixa de se anunciar, e rádio MeshCore com nome fora dos padrões do firmware (`isMeshCoreName`).
-- **Mensagem longa, dividida em blocos**, pedido pelo mantenedor em 27/12/2026: "mensagem, permitir escrever um texto longo. Ao enviar, irá partir em blocos de 220 bytes e enviá-los separadamente." Hoje o botão de enviar trava acima do limite (`Writer`, em `Conversation.kt`).
-  - Limites no código (`maxTextBytes`): Meshtastic, 220 bytes. MeshCore, 160 em conversa direta; em canal, 160 menos o nome do rádio e mais 2; em room server, `CORE_POST_BYTES` (151). Então 220 vale para o Meshtastic, e no MeshCore o bloco usa o limite da conversa.
-  - Ao implementar: partir entre palavras e nunca no meio de um caractere, pois letra acentuada e emoji ocupam mais de um byte; enviar em ordem, um bloco por vez, com a pausa de dois segundos que o rádio pede entre textos; mostrar antes de enviar em quantas mensagens o texto vai sair.
-  - A definir: numerar os blocos, como "1/3", o que gasta alguns bytes de cada um; um número máximo de blocos, porque cada um ocupa o canal; e o que fazer com os seguintes quando um não é entregue.
-- **Toque longo em um nó na aba Mensagens**, pedido pelo mantenedor em 27/12/2026: "mensagens, ao clicar em um nó, long press, adicionar um recurso de ver detalhes sobre este nó, permitir node info, ping, traceroute, etc."
-  - O menu já existe na aba Nós e no mapa (`NodeMenu`): detalhes, apelido, favorito, ver no mapa e perguntar rota (traceroute), telemetria, posição e dados do nó (node info). Falta abri-lo pela lista de conversas (`TalkRow`, em `Messages.kt`), que só tem o toque simples, e, em um canal, pelo autor de uma mensagem.
-  - O ping não existe no app. Proposta: um pedido curto ao nó que mostre se ele respondeu e em quanto tempo. A definir como fazer em cada rede.
-- **Resultado do traceroute em um popup**, pedido pelo mantenedor em 27/12/2026: "mostrar o resultado de um traceroute em um popup mostrando todo o caminho percorrido".
-  - Hoje o caminho já aparece nó por nó, na ida e na volta, com o SNR de cada trecho (`RouteResult`), mas dentro dos detalhes do nó, junto das perguntas (`Questions.kt`). Falta uma janela própria, que abra quando a resposta chega, com o botão para ver no mapa.
-  - Ao implementar: usar o mesmo popup nas abas Nós, Mensagens e no mapa. Enquanto espera, mostrar que o pedido está em andamento; sem resposta, dizer isso no popup. A volta pode não vir, e nós que não se identificam aparecem como desconhecidos.
+- **Aba Mensagens só com quem tem mensagens.** "Nova conversa" lista todos os canais e nós, para começar uma.
+- **Engrenagem em todas as telas**: Nós, Mensagens, conversa aberta e Tráfego, além do mapa.
+- **Modo ativo e envio ao mapa público ligados por padrão, conforme a escolha da pessoa.** Já era assim: nada é gravado, enviado ou transmitido antes do aceite na primeira abertura, e quem recusou ou desligou continua como escolheu. Mudaram só os botões, que agora dizem **"Ligar (recomendado)"** e **"Aceitar (recomendado)"**. A política de dados do usuário do Google Play pede um toque claro de aceite antes da coleta, o que continua.
+- **Rádios ativos em Configurações > Conexões.** A procura começa ao abrir as Configurações e a lista mostra só os rádios ligados: por perto, no cabo ou conectados, já usados ou não. "Procurar outro rádio" recomeça a procura. O Esquecer fica nos já usados, e a conexão automática não mudou.
+- **Mensagem longa em blocos**, cortada entre palavras e numerada ("1/3 "), até 9 blocos. Cada bloco tem até 220 bytes no Meshtastic; no MeshCore, o limite da conversa (até 160). Vão em ordem, com 5 segundos entre eles, e cada um segue as novas tentativas de sempre.
+- **Toque longo em um nó na aba Mensagens**, na lista e no título da conversa, abre o mesmo menu da aba Nós. Em um canal, está em "Opções do nó", no menu da mensagem.
+- **Ping**, nas duas redes: diz se o nó respondeu e em quanto tempo. No Meshtastic, é um pacote curto que pede só a confirmação do nó; no MeshCore, a procura do caminho até ele.
+- **Resultado do traceroute em um popup**, com todo o caminho, a espera e a falta de resposta. O ping usa o mesmo popup.
+
+Falta testar com rádio real:
+- Ping nas duas redes, a nós diretos e a alguns saltos.
+- Mensagem longa em conversa direta e em canal: ordem, ritmo e o que acontece se o rádio cai no meio.
+- A lista de Conexões: rádio que liga, desliga ou está em uso por outro app, e a procura com o app já conectado.
 
 ## 0.3.0
 
