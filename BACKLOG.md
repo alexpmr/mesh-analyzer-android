@@ -28,8 +28,10 @@ Só registro: implementar quando o mantenedor pedir a versão.
   - Decidido pelo mantenedor em 27/12/2026, sobre começar a enviar só depois do aceite na primeira abertura: "Sim, de acordo com a marcação da pessoa." Leitura, para os dois itens: as opções vêm marcadas, nada transmite nem é enviado antes do aceite, e vale o que a pessoa marcar. Quem já escolheu "Agora não" ou desligou uma opção continua como escolheu. O aviso de localização segue separado, por exigência do Google Play.
   - Conferir antes de publicar: a política de privacidade no site e as declarações do Google Play precisam descrever o mesmo comportamento.
 - **Procurar rádios ao entrar em Configurações e listar todos**, pedido pelo mantenedor em 27/12/2026: "quando entrar em configurações, iniciar um scan de dispositivos disponíveis e listar todos. Hoje só mostra 3, mesmo havendo mais."
-  - Causa provável, vista no código: não há limite de 3. Configurações > Conexões (`ConnectionsPage`) lista só os rádios que já funcionaram com o app (`knownRadios`) e o escolhido; a procura só roda em "Procurar rádio" (`RadioDialog`), que também não tem limite. Falta confirmar com o mantenedor em qual das duas listas ele viu 3.
-  - Ao implementar: juntar a procura à lista de Conexões, separando os salvos dos encontrados por perto; procurar só com a tela aberta e com a permissão de Bluetooth, porque o Android recusa procuras repetidas.
+  - Complemento do mantenedor, no mesmo dia: "não se limitar aos que já foram usados e sim, mostrar todos os que estão disponíveis. Tire o botão Esquecer."
+  - Causa, vista no código: Configurações > Conexões (`ConnectionsPage`) lista só os rádios que já funcionaram com o app (`knownRadios`) e o escolhido; a procura só roda em "Procurar rádio" (`RadioDialog`). Não há limite de 3.
+  - Sem o Esquecer, falta outro caminho para tirar um rádio da conexão automática: ao abrir, o app tenta todos os já usados (`radiosToUse`), inclusive um emprestado ou vendido. A definir. Proposta: conectar sozinho só ao último escolhido e ao do cabo, ou esquecer sozinho o que não aparece há muito tempo.
+  - Ao implementar: juntar a procura à lista de Conexões, com o escolhido marcado e todos os disponíveis, já usados ou não; procurar só com a tela aberta e com a permissão de Bluetooth, porque o Android recusa procuras repetidas.
   - Continuam fora da procura: rádio conectado a outro aparelho, que deixa de se anunciar, e rádio MeshCore com nome fora dos padrões do firmware (`isMeshCoreName`).
 
 ## 0.3.0
