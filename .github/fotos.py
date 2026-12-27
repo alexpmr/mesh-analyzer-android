@@ -24,12 +24,22 @@ def shell(command):
     return subprocess.run(["adb", "shell", command], check=True, stdout=subprocess.PIPE, text=True).stdout
 
 
+def press(node):
+    left, top, right, bottom = map(int, re.findall(r"\d+", node.get("bounds")))
+    shell(f"input tap {(left + right) // 2} {(top + bottom) // 2}")
+
+
 def screen():
-    for _ in range(3):
+    for _ in range(10):
         shell("uiautomator dump /sdcard/ui.xml")
         text = shell("cat /sdcard/ui.xml")
         if "<node" in text:
-            return list(xml.fromstring(text[text.index("<hierarchy"):]).iter("node"))
+            nodes = list(xml.fromstring(text[text.index("<hierarchy"):]).iter("node"))
+            # The emulator is slow, and Android offers to close what takes long to answer.
+            wait = next((n for n in nodes if n.get("resource-id") == "android:id/aerr_wait"), None)
+            if wait is None:
+                return nodes
+            press(wait)
         time.sleep(3)
     raise SystemExit("A tela não pôde ser lida")
 
@@ -39,8 +49,7 @@ def tap(name, wait=6):
         nodes = screen()
         node = next((n for n in nodes if name in (n.get("text"), n.get("content-desc"))), None)
         if node is not None:
-            left, top, right, bottom = map(int, re.findall(r"\d+", node.get("bounds")))
-            shell(f"input tap {(left + right) // 2} {(top + bottom) // 2}")
+            press(node)
             time.sleep(wait)
             return
         shell("input swipe 540 1300 540 800 600")
@@ -49,6 +58,8 @@ def tap(name, wait=6):
 
 
 def photo(name):
+    screen()
+    time.sleep(1)
     with open(OUT / f"{name}.png", "wb") as file:
         adb("exec-out", "screencap", "-p", stdout=file)
     print("Foto:", name, flush=True)

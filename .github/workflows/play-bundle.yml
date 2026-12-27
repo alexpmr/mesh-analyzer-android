@@ -87,7 +87,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "fotos-$GITHUB_RUN_NUMBER" fotos/*.png --draft --target "$GITHUB_SHA" \
+          gh release create "fotos-$GITHUB_RUN_NUMBER" fotos/*.png --draft \
             --title "Fotos para a ficha do Google Play" --notes "Rede inventada. Gerado pela execução $GITHUB_RUN_ID."
 
   bundle:
