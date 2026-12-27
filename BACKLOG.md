@@ -20,6 +20,11 @@ Só registro: implementar quando o mantenedor pedir a versão.
 
 - **Aba Mensagens só com quem tem mensagens**, pedido pelo mantenedor em 27/12/2026: "só mostrar os nós e canais que tiveram mensagens. Hoje ele mostra todos os nós." Hoje a lista (`inbox`, em `Messages.kt`) junta às conversas o canal principal, os favoritos, os outros canais e todos os nós alcançáveis.
   - A definir ao implementar: como começar uma conversa nova. Para um nó já existe o toque longo na aba Nós e no mapa; para um canal ainda sem mensagens, a lista é hoje o caminho.
+- **Engrenagem em todas as telas**, pedido pelo mantenedor em 27/12/2026. Hoje o botão de Configurações só aparece no mapa; faltam as abas Nós, Mensagens e Tráfego.
+- **Mapeamento ativo ligado por padrão**, pedido pelo mantenedor em 27/12/2026. Hoje o modo ativo nasce desligado e liga quando a pessoa aceita o aviso "O rádio vai transmitir", na primeira abertura; com "Agora não", fica desligado.
+- **Envio para o mapa público ligado por padrão**, pedido pelo mantenedor em 27/12/2026. Hoje a opção já nasce ligada (`share`, em `Settings.kt`), mas nada é gravado nem enviado antes do aceite do aviso de localização.
+  - A definir ao implementar, nos dois itens: o que muda em relação a hoje. Proposta: manter os avisos da primeira abertura, com as duas opções já ligadas depois do aceite, e decidir se o "Agora não" do modo ativo continua e o que fazer com quem já o escolheu. O aviso de localização é separado por exigência do Google Play.
+  - Conferir antes de publicar: a política de privacidade no site e as declarações do Google Play precisam descrever o mesmo comportamento.
 
 ## 0.3.0
 
