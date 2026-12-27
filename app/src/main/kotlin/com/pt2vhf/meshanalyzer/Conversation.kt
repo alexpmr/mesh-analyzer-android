@@ -70,7 +70,6 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
-import com.pt2vhf.meshanalyzer.core.MAX_TEXT_BYTES
 import com.pt2vhf.meshanalyzer.core.NodeFacts
 import com.pt2vhf.meshanalyzer.core.hueOf
 import com.pt2vhf.meshanalyzer.core.mentionIn
@@ -203,7 +202,7 @@ fun ConversationScreen(
         if (sender == null) {
             Text(stringResource(R.string.cannot_send), Modifier.padding(16.dp), style = MaterialTheme.typography.bodySmall)
         } else {
-            Writer(talk, quote, names, { quote = null }) { text ->
+            Writer(talk, sender.maxTextBytes(talk), quote, names, { quote = null }) { text ->
                 RecorderService.send(app, sender, talk, text)
                 quote = null
             }
@@ -388,7 +387,7 @@ private fun DeliveryDialog(app: AnalyzerApp, message: Message, names: Map<Int, N
 }
 
 @Composable
-private fun Writer(talk: Talk, quote: String?, names: Map<Int, NodeFacts>, onUnquote: () -> Unit, onSend: (String) -> Unit) {
+private fun Writer(talk: Talk, maxBytes: Int, quote: String?, names: Map<Int, NodeFacts>, onUnquote: () -> Unit, onSend: (String) -> Unit) {
     var field by rememberSaveable(talk.toString(), stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue()) }
     var picking by rememberSaveable { mutableStateOf(false) }
     val text = quote.orEmpty() + field.text.trim()
@@ -433,8 +432,8 @@ private fun Writer(talk: Talk, quote: String?, names: Map<Int, NodeFacts>, onUnq
                 },
                 Modifier.weight(1f),
                 placeholder = { Text(stringResource(R.string.write_here)) },
-                supportingText = { Text(stringResource(R.string.bytes_of, size, MAX_TEXT_BYTES)) },
-                isError = size > MAX_TEXT_BYTES,
+                supportingText = { Text(stringResource(R.string.bytes_of, size, maxBytes)) },
+                isError = size > maxBytes,
                 maxLines = 4,
             )
             IconButton(
@@ -443,7 +442,7 @@ private fun Writer(talk: Talk, quote: String?, names: Map<Int, NodeFacts>, onUnq
                     write("")
                     picking = false
                 },
-                enabled = field.text.isNotBlank() && size <= MAX_TEXT_BYTES,
+                enabled = field.text.isNotBlank() && size <= maxBytes,
             ) { Icon(painterResource(R.drawable.ic_send), stringResource(R.string.send)) }
         }
     }

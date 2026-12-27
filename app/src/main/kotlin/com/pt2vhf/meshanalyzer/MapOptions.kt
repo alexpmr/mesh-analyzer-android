@@ -62,6 +62,13 @@ private val LineKind.label
         LineKind.DOTTED -> R.string.line_dotted
     }
 
+private val MapNetwork.label
+    @StringRes get() = when (this) {
+        MapNetwork.ALL -> R.string.network_all
+        MapNetwork.MESHTASTIC -> R.string.network_meshtastic
+        MapNetwork.MESHCORE -> R.string.network_meshcore
+    }
+
 @Composable
 fun LayersDialog(settings: Settings, counts: MapCounts, onDismiss: () -> Unit) = AlertDialog(
     onDismissRequest = onDismiss,
@@ -104,6 +111,12 @@ fun LayerOptions(settings: Settings, counts: MapCounts) {
         Slider(opacity.toFloat(), { settings.radarOpacity.set(it.roundToInt()) }, Modifier.semantics { contentDescription = label }, valueRange = 10f..100f)
     }
     Text(stringResource(R.string.radar_text), style = MaterialTheme.typography.bodySmall)
+    val network by settings.mapNetwork.value.collectAsStateWithLifecycle()
+    Section(R.string.map_network)
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        for (each in MapNetwork.entries) FilterChip(network == each, { settings.mapNetwork.set(each) }, { Text(stringResource(each.label)) })
+    }
+    Text(stringResource(R.string.map_network_text), style = MaterialTheme.typography.bodySmall)
     val hours by settings.mapHours.value.collectAsStateWithLifecycle()
     Section(R.string.map_period)
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

@@ -1,6 +1,6 @@
 # PT2VHF Mesh Analyzer para Android
 
-Versão para celular do PT2VHF Mesh Analyzer, o programa para PC que acompanha redes Meshtastic®. O app se conecta por Bluetooth ou cabo USB a um rádio Meshtastic e mostra os nós da rede, os enlaces no mapa, o tráfego ao vivo e as mensagens, que também dá para enviar. Traz ainda tudo o que o PT2VHF Mesh Mapper faz: cada pacote ouvido por LoRa vira um ponto de cobertura no lugar onde o celular estava.
+Versão para celular do PT2VHF Mesh Analyzer, o programa para PC que acompanha redes Meshtastic®. O app se conecta por Bluetooth ou cabo USB a um rádio Meshtastic, ou MeshCore, e mostra os nós da rede, os enlaces no mapa, o tráfego ao vivo e as mensagens, que também dá para enviar. Traz ainda tudo o que o PT2VHF Mesh Mapper faz: cada pacote ouvido por LoRa vira um ponto de cobertura no lugar onde o celular estava.
 
 Nós, posições, enlaces, tráfego e mensagens ficam só no celular. No primeiro uso, o app explica o que coleta e pede o aceite. Depois, a menos que você desligue o envio em Configurações, só as medições de cobertura vão para o mapa público em [pt2vhf.com/meshmapper](https://www.pt2vhf.com/meshmapper): local, hora, RSSI, SNR, preset, saltos, lugares onde nada foi ouvido e um código aleatório da instalação. O envio leva `"client":"mesh-android"`, e o site grava a versão do app como `android:0.1`, para separar estas medições das do Mesh Mapper no mesmo banco.
 
@@ -75,7 +75,20 @@ Aparece por 5 segundos quando o app abre, ou até o botão Voltar, no estilo do 
 
 ## Rádios conhecidos
 
-O app guarda os rádios que já conectaram. Ao abrir, conecta ao último usado; se ele não aparecer em 10 segundos, usa o próximo que estiver por perto, inclusive um Meshtastic pareado com o celular e nunca usado aqui, desde que não esteja em uso por outro app. Um rádio escolhido pela primeira vez é tentado sozinho. Um rádio conectado para de se anunciar no Bluetooth, então a lista de escolha junta à busca os que este celular já tem conectados, por qualquer app, ou pareados, mas só se forem reconhecidos como rádio pelo serviço Bluetooth, por já terem funcionado aqui ou, enquanto conectados a outro app, pelo nome. Um rádio MeshCore aparece marcado, sem poder ser escolhido, porque o app ainda não fala com ele. A engrenagem sobre o mapa abre as Configurações, onde dá para trocar de rádio, mesmo com um conectado, e esquecer os que não usa mais. O botão Voltar pergunta antes de sair, e sair desconecta o rádio.
+O app guarda os rádios que já conectaram. Ao abrir, conecta ao último usado; se ele não aparecer em 10 segundos, usa o próximo que estiver por perto, inclusive um Meshtastic pareado com o celular e nunca usado aqui, desde que não esteja em uso por outro app. Um rádio escolhido pela primeira vez é tentado sozinho. Um rádio conectado para de se anunciar no Bluetooth, então a lista de escolha junta à busca os que este celular já tem conectados, por qualquer app, ou pareados, mas só se forem reconhecidos como rádio pelo serviço Bluetooth, por já terem funcionado aqui ou, enquanto conectados a outro app, pelo nome. Um rádio MeshCore só entra nessa lista de tentativas depois de escolhido uma vez. A engrenagem sobre o mapa abre as Configurações, onde dá para trocar de rádio, mesmo com um conectado, e esquecer os que não usa mais. O botão Voltar pergunta antes de sair, e sair desconecta o rádio.
+
+## Rádios MeshCore
+
+O app fala com rádios que tenham o firmware Companion do MeshCore, por Bluetooth ou cabo USB. No Bluetooth, o Android pede o PIN: 123456 de fábrica, ou o que aparece na tela do rádio. No cabo não há como saber de antemão qual é o firmware, então na primeira vez o app pergunta ao rádio, o que leva alguns segundos, e depois se lembra.
+
+- **Nós**: os contatos do rádio e quem se anuncia por perto. No mapa têm o fundo roxo, e em Camadas dá para ver só uma das redes. O app conhece cada um pelos quatro primeiros bytes da chave pública.
+- **Enlaces e rotas**: cada pacote ouvido traz os repetidores por onde passou, só com o começo da chave de cada um. O app só liga os que consegue identificar sem dúvida.
+- **Mensagens**: canais e particulares, com até 160 bytes. Em um canal, o nome do rádio ocupa parte disso. Uma particular vai até 3 vezes seguidas à espera da confirmação, a última por todos os repetidores, e depois segue as mesmas regras de reenvio. Só dá para escrever a outro Companion, não a repetidores, sensores ou room servers.
+- **Perguntas**: rota e telemetria. A rota até um repetidor traz o SNR de cada salto; até os outros nós, só o caminho. O app não faz perguntas sozinho a nós MeshCore.
+- **Cobertura**: conta cada pacote ouvido, mas fica só no celular, porque o mapa público é da rede Meshtastic. O modo ativo não funciona, pois depende do registro do Meshtastic.
+- **Configurar o rádio**: mostra os ajustes, sem mudá-los, e traz os botões para o rádio se anunciar. Ao conectar, o app acerta o relógio do rádio.
+
+O rádio atende um app por vez, também em "Só cobertura", em que as mensagens ficam guardadas nele para o app do MeshCore.
 
 ## Uso junto com o app oficial
 

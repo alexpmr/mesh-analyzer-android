@@ -3,9 +3,13 @@ package com.pt2vhf.meshanalyzer
 import android.util.Log
 import com.pt2vhf.meshanalyzer.core.Ask
 import com.pt2vhf.meshanalyzer.core.EVERYONE
+import com.pt2vhf.meshanalyzer.core.LoraSettings
+import com.pt2vhf.meshanalyzer.core.MAX_TEXT_BYTES
 import com.pt2vhf.meshanalyzer.core.Outcome
+import com.pt2vhf.meshanalyzer.core.PathRadio
 import com.pt2vhf.meshanalyzer.core.RadioSetup
 import com.pt2vhf.meshanalyzer.core.SettingGroup
+import com.pt2vhf.meshanalyzer.core.settings
 import java.io.IOException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
@@ -13,6 +17,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import okio.ByteString.Companion.encodeUtf8
 import org.meshtastic.proto.Channel
+import org.meshtastic.proto.Config.LoRaConfig
 import org.meshtastic.proto.Data
 import org.meshtastic.proto.MeshPacket
 import org.meshtastic.proto.PortNum
@@ -28,12 +33,42 @@ private const val HANDING_TIMEOUT_MS = 30_000L
 private const val CANCEL_TIMEOUT_MS = 2_000L
 
 /** The connected radio, while this app has it to itself: it can send messages and ask nodes things. */
-class MeshRadio(private val client: RadioClient, override val ownNode: Int) : Configurable {
-    /** The LoRa settings in use. */
-    val lora get() = client.configBundle.value?.configs?.firstNotNullOfOrNull { it.lora }
+interface MeshRadio {
+    val ownNode: Int
 
-    /** The name of the channel that decides the frequency; null when it has none. */
-    val mainChannel get() = client.channels.value?.find { it.role == Channel.Role.PRIMARY }?.settings?.name
+    /** The LoRa settings in use; null until the radio tells. */
+    val lora: LoraSettings?
+
+    /** What they mean for how far a signal goes. */
+    val path: PathRadio?
+
+    /** Sends [text] and stores it. Returns once the radio has taken or refused it, if not later; the answers come among the packets. */
+    suspend fun sendText(store: MeshStore, talk: Talk, text: String, once: Boolean = false)
+
+    /** Sends [message] again. */
+    suspend fun sendAgain(store: MeshStore, message: Message, byHand: Boolean)
+
+    /** Asks [node] something. What comes of it shows up in [questions], and is returned. */
+    suspend fun ask(questions: Questions, node: Int, ask: Ask, isAuto: Boolean = false): Outcome?
+
+    /** Whether the radio took the change to its own list. Nothing is transmitted. */
+    suspend fun setFavorite(node: Int, favorite: Boolean): Boolean
+
+    /** The longest text that can go to [talk]. */
+    fun maxTextBytes(talk: Talk): Int
+}
+
+/** Until the radio tells, the one of the usual settings. */
+val MeshRadio?.spreadFactor get() = (this?.lora ?: (null as LoRaConfig?).settings()).spreadFactor
+
+class MeshtasticRadio(private val client: RadioClient, override val ownNode: Int) : MeshRadio, Configurable {
+    private val config get() = client.configBundle.value?.configs?.firstNotNullOfOrNull { it.lora }
+    override val lora get() = config?.settings()
+
+    /** The name of the main channel decides the frequency. */
+    override val path get() = config?.pathRadio(client.channels.value?.find { it.role == Channel.Role.PRIMARY }?.settings?.name.orEmpty())
+
+    override fun maxTextBytes(talk: Talk) = MAX_TEXT_BYTES
 
     /** The channels as last read, so that only those that changed are written. */
     @Volatile
@@ -44,14 +79,13 @@ class MeshRadio(private val client: RadioClient, override val ownNode: Int) : Co
 
     override suspend fun writeSetup(setup: RadioSetup, groups: Set<SettingGroup>) = client.writeSetup(setup, groups, channels)
 
-    /** Sends [text] and stores it. Returns once the radio has taken or refused it; the answers come among the packets. */
-    suspend fun sendText(store: MeshStore, talk: Talk, text: String, once: Boolean = false) {
+    override suspend fun sendText(store: MeshStore, talk: Talk, text: String, once: Boolean) {
         val id = client.nextPacketId().raw
         send(store, withContext(Dispatchers.IO) { store.addOutgoing(ownNode, talk, id, text, System.currentTimeMillis(), once) }, id, talk, text)
     }
 
-    /** Sends [message] again. As another packet, because the radio drops one whose number it has just seen. */
-    suspend fun sendAgain(store: MeshStore, message: Message, byHand: Boolean) {
+    /** As another packet, because the radio drops one whose number it has just seen. */
+    override suspend fun sendAgain(store: MeshStore, message: Message, byHand: Boolean) {
         val id = client.nextPacketId().raw
         withContext(Dispatchers.IO) { store.setSentAgain(message.id, id, byHand, System.currentTimeMillis()) }
         send(store, message.id, id, message.talk, message.text)
@@ -74,8 +108,8 @@ class MeshRadio(private val client: RadioClient, override val ownNode: Int) : Co
         withContext(Dispatchers.IO) { store.setHanded(message, if (isSent) Delivery.SENT else Delivery.FAILED, System.currentTimeMillis(), isHopeless(error)) }
     }
 
-    /** Asks [node] something on the channel where the radio hears it. What comes of it shows up in [questions], and is returned. */
-    suspend fun ask(questions: Questions, node: Int, ask: Ask, isAuto: Boolean = false): Outcome? =
+    /** On the channel where the radio hears the node. */
+    override suspend fun ask(questions: Questions, node: Int, ask: Ask, isAuto: Boolean): Outcome? =
         questions.ask(client.nextPacketId().raw, node, ask, isAuto) { question ->
             val nodes = client.nodeSnapshot().values
             val channel = nodes.find { it.num == node }?.channel ?: 0
@@ -85,8 +119,7 @@ class MeshRadio(private val client: RadioClient, override val ownNode: Int) : Co
             if (state is SendState.Failed) throw IOException("The radio refused it: $state")
         }
 
-    /** Whether the radio took the change to its own list. Nothing is transmitted. */
-    suspend fun setFavorite(node: Int, favorite: Boolean): Boolean = try {
+    override suspend fun setFavorite(node: Int, favorite: Boolean): Boolean = try {
         client.admin.setFavorite(NodeId(node), favorite) is AdminResult.Success
     } catch (e: MeshtasticException) {
         Log.i("MeshRadio", "The favorite did not reach the radio", e)

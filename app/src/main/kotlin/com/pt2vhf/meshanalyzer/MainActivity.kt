@@ -89,7 +89,6 @@ import androidx.lifecycle.withResumed
 import com.pt2vhf.meshanalyzer.core.Area
 import com.pt2vhf.meshanalyzer.core.CoverageGrid
 import com.pt2vhf.meshanalyzer.core.NodeFacts
-import com.pt2vhf.meshanalyzer.core.settings
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -351,7 +350,7 @@ private fun MainScreen(
         tab = Tab.MAP
         scope.launch {
             routeNames = withContext(Dispatchers.IO) { app.mesh.nodes().associateBy { it.num } }
-            val spreadFactor = RecorderService.mesh.value?.lora.settings().spreadFactor
+            val spreadFactor = RecorderService.mesh.value.spreadFactor
             camera.route = context.routePicture(found, routeNames, app.settings.ownNode.value, RecorderService.place.value, spreadFactor, palette, System.currentTimeMillis())
             camera.route?.mesh?.area?.let(::frame)
         }

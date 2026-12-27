@@ -32,8 +32,13 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.pt2vhf.meshanalyzer.core.CorePayload
 import com.pt2vhf.meshanalyzer.core.EVERYONE
 import com.pt2vhf.meshanalyzer.core.NodeFacts
+import com.pt2vhf.meshanalyzer.core.advertIn
+import com.pt2vhf.meshanalyzer.core.corePacketIn
+import com.pt2vhf.meshanalyzer.core.facts
+import com.pt2vhf.meshanalyzer.core.isCoreRaw
 import com.pt2vhf.meshanalyzer.core.nodeId
 import com.pt2vhf.meshanalyzer.core.read
 import org.meshtastic.proto.Data
@@ -62,7 +67,12 @@ private enum class Kind(@param:StringRes val label: Int, vararg val ports: PortN
     OTHER(R.string.kind_other),
 }
 
-private val Data?.kind: Kind get() = Kind.entries.find { this?.portnum in it.ports } ?: Kind.OTHER
+private val Data?.kind: Kind get() = when (corePacketIn(this)?.kind) {
+    CorePayload.TEXT, CorePayload.CHANNEL_TEXT -> Kind.TEXT
+    CorePayload.ADVERT -> Kind.NODE
+    CorePayload.PATH, CorePayload.TRACE -> Kind.ROUTE
+    else -> Kind.entries.find { this?.portnum in it.ports } ?: Kind.OTHER
+}
 
 private class Traffic(val packets: List<HeardPacket>, val names: Map<Int, NodeFacts>)
 
@@ -97,7 +107,7 @@ private fun PacketRow(heard: HeardPacket, names: Map<Int, NodeFacts>, time: Date
     val packet = heard.packet
     Column(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 8.dp)) {
         Text(
-            stringResource(R.string.from_to, names.titleOf(packet.from), destination(packet, names)),
+            stringResource(R.string.from_to, party(packet.from, names), destination(packet, names)),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
@@ -127,12 +137,14 @@ private fun PacketDialog(heard: HeardPacket, names: Map<Int, NodeFacts>, time: D
                 for (line in LocalContext.current.describe(packet.decoded, names)) Text(line)
                 HorizontalDivider()
                 Fact(R.string.fact_time, time.format(Instant.ofEpochMilli(heard.time)))
-                Fact(R.string.fact_from, "${names.titleOf(packet.from)} (${nodeId(packet.from)})")
+                Fact(R.string.fact_from, party(packet.from, names) + if (packet.from == 0) "" else " (${nodeId(packet.from)})")
                 Fact(R.string.fact_to, destination(packet, names))
                 Fact(R.string.fact_signal, signalText(packet))
-                if (packet.hop_start != 0) Fact(R.string.fact_hops, stringResource(R.string.hops_used, packet.hop_start - packet.hop_limit, packet.hop_start))
+                val hops = packet.hop_start - packet.hop_limit
+                // MeshCore has no limit to tell.
+                if (packet.hop_start != 0) Fact(R.string.fact_hops, if (isCoreRaw(packet.decoded)) "$hops" else stringResource(R.string.hops_used, hops, packet.hop_start))
                 Fact(R.string.fact_relay, packet.relay_node.takeIf { it != 0 }?.let { relayText(it, names) })
-                Fact(R.string.fact_channel, packet.channel.takeIf { packet.decoded != null }?.toString())
+                Fact(R.string.fact_channel, packet.channel.takeIf { packet.decoded != null && !isCoreRaw(packet.decoded) }?.toString())
                 Fact(R.string.fact_packet, "%08x".format(packet.id))
                 Fact(R.string.fact_size, stringResource(R.string.bytes, (packet.decoded?.payload ?: packet.encrypted)?.size ?: 0))
             }
@@ -143,7 +155,11 @@ private fun PacketDialog(heard: HeardPacket, names: Map<Int, NodeFacts>, time: D
 
 @Composable
 private fun destination(packet: MeshPacket, names: Map<Int, NodeFacts>) =
-    if (packet.to == EVERYONE) stringResource(R.string.everyone) else names.titleOf(packet.to)
+    if (packet.to == EVERYONE) stringResource(R.string.everyone) else party(packet.to, names)
+
+/** A MeshCore packet leaves out who it is from and for, unless it is an advert. */
+@Composable
+private fun party(num: Int, names: Map<Int, NodeFacts>) = if (num == 0) stringResource(R.string.unknown_party) else names.titleOf(num)
 
 /** Only the last byte of the number travels in the packet, so it may stand for more than one node. */
 @Composable
@@ -177,7 +193,8 @@ private fun portText(packet: MeshPacket): String = when (packet.decoded?.portnum
     PortNum.NEIGHBORINFO_APP -> stringResource(R.string.port_neighbors)
     PortNum.ROUTING_APP -> stringResource(R.string.port_routing)
     PortNum.WAYPOINT_APP -> stringResource(R.string.port_waypoint)
-    else -> packet.decoded!!.portnum.name.removeSuffix("_APP")
+    else -> if (isCoreRaw(packet.decoded)) stringResource(R.string.port_mesh_core, corePacketIn(packet.decoded)?.kind?.label ?: "?")
+    else packet.decoded!!.portnum.name.removeSuffix("_APP")
 }
 
 /** What [data] says, one fact to a line and the main one first. */
@@ -232,6 +249,15 @@ internal fun Context.describe(data: Data?, names: Map<Int, NodeFacts>): List<Str
         }
 
         PortNum.WAYPOINT_APP -> payload.read(Waypoint.ADAPTER::decode)?.run { listOf(name, description).filter { it.isNotEmpty() } }
+
+        PortNum.PRIVATE_APP -> corePacketIn(data)?.let { packet ->
+            val advert = if (packet.kind == CorePayload.ADVERT) advertIn(packet.payload)?.facts() else null
+            listOfNotNull(
+                advert?.let { listOfNotNull(it.longName, it.hardware).joinToString(", ") },
+                advert?.lat?.let { "%.5f, %.5f".format(Locale.ROOT, it, advert.lon) },
+                getString(R.string.said_through, packet.path.hashes.joinToString(", ") { it.hex() }).unless(!packet.isFlood || packet.path.hashes.isEmpty()),
+            )
+        }
 
         else -> null
     }.orEmpty()

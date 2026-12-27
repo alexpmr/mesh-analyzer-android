@@ -9,6 +9,7 @@ import androidx.core.graphics.PathParser
 import androidx.core.graphics.createBitmap
 import com.pt2vhf.meshanalyzer.core.NodeFacts
 import com.pt2vhf.meshanalyzer.core.ONLINE_MS
+import com.pt2vhf.meshanalyzer.core.isMeshCore
 
 // The marker is drawn on a square of 34, like in the version for computers, with room around it for the ring of the own radio.
 private const val SIDE = 34f
@@ -16,6 +17,7 @@ private const val SPARE = 4f
 const val MARKER_DP = SIDE + 2 * SPARE
 
 private const val BACK = 0xFF142533.toInt()
+private const val CORE_BACK = 0xFF4C1D77.toInt()
 private const val LINES = 0xFFF0F5F8.toInt()
 private const val ONLINE = 0xFF2ECC71.toInt()
 private const val AWAY = 0xFFE9A94D.toInt()
@@ -50,18 +52,18 @@ private const val UNKNOWN = "M12 2l10 10-10 10L2 12ZM9 8a3 3 0 0 1 6 0c0 2-3 2-3
 val knownRoles: Set<String> get() = drawings.keys
 
 /** How a node looks on the map, apart from its name. */
-data class Marker(val role: String?, val isOnline: Boolean, val isOwn: Boolean, val viaMqtt: Boolean) {
+data class Marker(val role: String?, val isOnline: Boolean, val isOwn: Boolean, val viaMqtt: Boolean, val isMeshCore: Boolean = false) {
     /** What the map calls the picture. */
-    val image get() = "node $role $isOnline $isOwn $viaMqtt"
+    val image get() = "node $role $isOnline $isOwn $viaMqtt $isMeshCore"
 }
 
 fun NodeFacts.isOnline(nowMillis: Long) = heardAt?.let { nowMillis - it < ONLINE_MS } == true
 
 fun NodeFacts.marker(own: Int?, nowMillis: Long) =
     // The radio in use is there, even though it does not hear itself.
-    Marker(role.takeIf { it in drawings }, isOnline(nowMillis) || num == own, num == own, viaMqtt)
+    Marker(role.takeIf { it in drawings }, isOnline(nowMillis) || num == own, num == own, viaMqtt, isMeshCore)
 
-/** A ring tells whether the node was heard lately; one more, in blue, is the own radio, and a purple dot came over the internet. */
+/** A ring tells whether the node was heard lately; one more, in blue, is the own radio, and a purple dot came over the internet. A MeshCore node has a purple background. */
 fun Context.draw(marker: Marker): Bitmap {
     val scale = resources.displayMetrics.density
     val bitmap = createBitmap((MARKER_DP * scale).toInt(), (MARKER_DP * scale).toInt())
@@ -70,7 +72,7 @@ fun Context.draw(marker: Marker): Bitmap {
     canvas.translate(SPARE, SPARE)
     val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     val middle = SIDE / 2
-    canvas.drawCircle(middle, middle, 15f, paint.apply { color = BACK })
+    canvas.drawCircle(middle, middle, 15f, paint.apply { color = if (marker.isMeshCore) CORE_BACK else BACK })
     paint.style = Paint.Style.STROKE
     canvas.drawCircle(middle, middle, 15f, paint.apply { color = if (marker.isOnline) ONLINE else AWAY; strokeWidth = 2.5f })
     if (marker.isOwn) canvas.drawCircle(middle, middle, 18.5f, paint.apply { color = OWN; strokeWidth = 3f })

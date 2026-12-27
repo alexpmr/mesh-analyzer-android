@@ -127,4 +127,17 @@ class SettingsTest {
             assertEquals(listOf(0, 30), listOf(Kept.NODES, Kept.PACKETS).map { keptDays.getValue(it).value.value })
         }
     }
+
+    @Test
+    fun `what is on the cable is remembered, and was Meshtastic before`() {
+        val cable = Radio("usb:10c4:ea60", "CP2102")
+        assertEquals(null, settings.isCableMeshCore(cable.address))
+        settings.rememberRadio(cable)
+        assertEquals(false, settings.isCableMeshCore(cable.address))
+        settings.setCableMeshCore(cable.address, true)
+        assertEquals(true, Settings(app).isCableMeshCore(cable.address))
+        // It did not answer as what it was.
+        settings.setCableMeshCore(cable.address, null)
+        assertEquals(null, settings.isCableMeshCore(cable.address))
+    }
 }

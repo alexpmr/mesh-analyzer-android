@@ -1,1 +1,3 @@
-Toque longo no nó: apelido, favorito, mensagem e perguntas. Rota nó por nó, com sinal e desenho no mapa. Mapa de calor da cobertura. Configurar o rádio pelo app. Análise de enlace com relevo, gráficos de cada nó e saúde dos repetidores. Avisos da rede e resposta automática a "teste". Cópia de segurança. Mais novas tentativas de envio. Aviso quando outro app ocupa o rádio.
+Rádios MeshCore: conecte por Bluetooth ou cabo e veja nós, enlaces, mensagens, rotas e cobertura. As medições deles ficam só no celular.
+O mapa público mostra onde a rede também ouviu o seu rádio, se você permitir.
+O MeshCore é novidade e ainda não foi testado com muitos rádios: conte o que encontrar.

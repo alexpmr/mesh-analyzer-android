@@ -88,16 +88,16 @@ fun RadioDialog(known: Set<String>, onPick: (Radio) -> Unit, onDismiss: () -> Un
                     }
                     items(found.values.inOrder(), key = { it.radio.address }) { each ->
                         val (radio, link) = each
-                        Column(Modifier.fillMaxWidth().clickable(!each.isMeshCore) { onPick(radio) }.padding(vertical = 12.dp)) {
+                        Column(Modifier.fillMaxWidth().clickable { onPick(radio) }.padding(vertical = 12.dp)) {
                             Text(radio.name ?: stringResource(R.string.unnamed_radio))
                             Text(radio.address, style = MaterialTheme.typography.bodySmall)
-                            if (each.isMeshCore) Text(stringResource(R.string.radio_mesh_core), style = MaterialTheme.typography.bodySmall)
-                            else when (link) {
+                            when (link) {
                                 Link.NEARBY -> R.string.radio_nearby
                                 Link.PAIRED -> R.string.radio_paired
                                 Link.IN_USE -> R.string.radio_in_use
                                 Link.CABLE -> R.string.radio_cable
                             }.let { Text(stringResource(it), style = MaterialTheme.typography.bodySmall) }
+                            if (each.isMeshCore) Text(stringResource(R.string.radio_mesh_core), style = MaterialTheme.typography.bodySmall)
                         }
                     }
                     item {

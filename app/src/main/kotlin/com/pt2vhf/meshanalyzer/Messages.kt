@@ -38,6 +38,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pt2vhf.meshanalyzer.core.NodeFacts
+import com.pt2vhf.meshanalyzer.core.canWrite
 import com.pt2vhf.meshanalyzer.core.isNode
 import com.pt2vhf.meshanalyzer.core.plain
 import com.pt2vhf.meshanalyzer.core.replyIn
@@ -61,9 +62,10 @@ fun MeshStore.inbox(own: Int): Inbox {
     val nodes = nodes().associateBy { it.num }
     val channels = channels(own)
     val had = conversations(own).associateBy { it.latest.talk }
-    val stars = nodes.values.filter { it.isFavorite && it.num != own }.map { Talk.Private(it.num) }.sortedByDescending { had[it]?.latest?.id ?: 0 }
+    val reachable = nodes.values.filter { it.num != own && it.num.isNode() && canWrite(nodes[own], it) }
+    val stars = reachable.filter { it.isFavorite }.map { Talk.Private(it.num) }.sortedByDescending { had[it]?.latest?.id ?: 0 }
     val main = listOf(Talk.Channel(0)).filter { it.index in channels || it in had }
-    val others = nodes.keys.filter { it != own && it.isNode() }.map(Talk::Private)
+    val others = reachable.map { Talk.Private(it.num) }
     val order: Set<Talk> = LinkedHashSet<Talk>() + main + stars + had.keys + channels.keys.map(Talk::Channel) + others
     return Inbox(order.map { it to had[it] }, channels, nodes)
 }
