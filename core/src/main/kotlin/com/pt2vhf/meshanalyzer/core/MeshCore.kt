@@ -3,6 +3,7 @@ package com.pt2vhf.meshanalyzer.core
 import java.io.EOFException
 import java.io.IOException
 import kotlin.math.abs
+import kotlin.math.roundToInt
 import okio.Buffer
 import okio.BufferedSource
 import okio.ByteString
@@ -14,6 +15,12 @@ import okio.ByteString.Companion.toByteString
 
 /** The longest text a packet carries, in bytes. In a channel the name of the sender takes part of it. */
 const val CORE_TEXT_BYTES = 160
+
+/** The longest text that a room server keeps. */
+const val CORE_POST_BYTES = 151
+
+/** The longest password of a room server or a repeater. */
+const val CORE_PASSWORD_BYTES = 15
 
 private const val KEY_SIZE = 32
 internal const val MAX_PATH_SIZE = 64
@@ -35,6 +42,14 @@ enum class CoreKind(val code: Int, val hardware: String, val role: String) {
     companion object {
         fun of(code: Int) = entries.find { it.code == code }
     }
+}
+
+/** What a room server or a repeater lets this radio do, from the least to the most. The order is that of the firmware. */
+enum class CoreAccess {
+    GUEST, READ_ONLY, READ_WRITE, ADMIN;
+
+    /** Whether what is written to a room is taken. */
+    val canPost get() = this >= READ_WRITE
 }
 
 /** A path through the repeaters, each known by the first [hashSize] bytes of its key. */
@@ -87,6 +102,15 @@ sealed interface CoreFrame {
         val codingRate: Int,
         val lat: Double?,
         val lon: Double?,
+        val maxPowerDbm: Int = 22,
+        /** How many times more it confirms what it gets. */
+        val extraAcks: Int = 0,
+        /** Whether its adverts have its place; not 0 when they do. */
+        val placePolicy: Int = 0,
+        /** Who gets what it measures: two bits each for the battery, the place and the sensors, from the lowest. */
+        val telemetry: Int = 0,
+        /** The lowest bit is for not keeping by itself the nodes that advertise. */
+        val manualAdd: Int = 0,
     ) : CoreFrame
 
     /** A message is on its way. [confirmation] is what comes back when it arrives, which should take less than [waitMs]. */
@@ -109,8 +133,28 @@ sealed interface CoreFrame {
     ) : CoreFrame
     data object NoMessage : CoreFrame
     data class Millivolts(val value: Int) : CoreFrame
-    data class Device(val firmware: Int, val maxChannels: Int, val model: String, val version: String) : CoreFrame
-    data class Channel(val index: Int, val name: String, val secret: ByteString) : CoreFrame
+    data class Device(
+        val firmware: Int,
+        val maxChannels: Int,
+        val model: String,
+        val version: String,
+        /** Zero when the radio draws one. */
+        val pin: Int = 0,
+        /** Whether it passes on the packets of others. Null, like the next one, for a firmware that does not have it. */
+        val repeats: Boolean? = null,
+        /** How many bytes of its key each repeater adds to a path, less one. */
+        val pathHash: Int? = null,
+    ) : CoreFrame {
+        // It must not end up in a log.
+        override fun toString() = "Device($firmware, $model, $version)"
+    }
+    data class Channel(val index: Int, val name: String, val secret: ByteString) : CoreFrame {
+        // The key must not end up in a log.
+        override fun toString() = "Channel($index, $name)"
+    }
+
+    /** What the clock of the radio says, in seconds. */
+    data class Time(val seconds: Long) : CoreFrame
 
     /** For how long the radio has transmitted and received since it started, in seconds. */
     data class AirTime(val sent: Long, val received: Long) : CoreFrame
@@ -130,6 +174,11 @@ sealed interface CoreFrame {
 
     /** The way a packet took through [hashes] and back to this radio, with the SNR of each reception in quarters of a dB. */
     data class Traced(val tag: Int, val hashes: List<ByteString>, val snrs: List<Int>) : Push
+
+    /** The node whose key starts with [sender] let this radio in. One that keeps a wrong password to itself says nothing. */
+    data class LoggedIn(val sender: ByteString, val access: CoreAccess) : Push
+    data class LoginFailed(val sender: ByteString) : Push
+    data class Status(val sender: ByteString, val counts: ByteString) : Push
     data class Told(val sender: ByteString, val readings: ByteString) : Push
 
     /** The ways found to a node and back from it. */
@@ -161,6 +210,7 @@ private fun frameOf(code: Int, rest: Buffer): CoreFrame = with(rest) {
             CoreFrame.Sent(readIntLe(), unsigned())
         }
         7, 8, 16, 17 -> message(isInChannel = code == 8 || code == 17, hasSnr = code >= 16)
+        9 -> CoreFrame.Time(unsigned())
         10 -> CoreFrame.NoMessage
         12 -> CoreFrame.Millivolts(readShortLe().toInt() and 0xFFFF)
         13 -> {
@@ -169,9 +219,13 @@ private fun frameOf(code: Int, rest: Buffer): CoreFrame = with(rest) {
             if (size < 78) return CoreFrame.Device(firmware, 1, "", "")
             skip(1)
             val channels = byte()
-            // The Bluetooth PIN and the day it was built.
-            skip(4 + 12)
-            CoreFrame.Device(firmware, channels, text(40), text(20))
+            val pin = readIntLe()
+            // The day it was built.
+            skip(12)
+            CoreFrame.Device(
+                firmware, channels, text(40), text(20), pin,
+                repeats = if (exhausted()) null else byte() != 0, pathHash = if (exhausted()) null else byte(),
+            )
         }
         18 -> CoreFrame.Channel(byte(), text(NAME_SIZE), readByteString(16))
         24 -> {
@@ -183,6 +237,22 @@ private fun frameOf(code: Int, rest: Buffer): CoreFrame = with(rest) {
         0x81 -> CoreFrame.PathChanged(key())
         0x82 -> CoreFrame.Confirmed(readIntLe())
         0x83 -> CoreFrame.MessageWaiting
+        0x85 -> {
+            val isAdmin = byte() and 1 != 0
+            val sender = readByteString(6)
+            // An old server tells only whether it is the administrator, and took posts from everyone else.
+            if (size < 5) return CoreFrame.LoggedIn(sender, if (isAdmin) CoreAccess.ADMIN else CoreAccess.READ_WRITE)
+            skip(4)
+            CoreFrame.LoggedIn(sender, CoreAccess.entries[byte() and 3])
+        }
+        0x86 -> {
+            skip(1)
+            CoreFrame.LoginFailed(readByteString(6))
+        }
+        0x87 -> {
+            skip(1)
+            CoreFrame.Status(readByteString(6), readByteString())
+        }
         // A signal weaker than -128 dBm does not fit in its byte, and comes back as a positive number.
         0x88 -> CoreFrame.Heard(readByte() / 4f, readByte().let { if (it > 0) it - 256 else it.toInt() }, readByteString())
         0x89 -> traced()
@@ -207,7 +277,9 @@ private fun BufferedSource.key() = readByteString(KEY_SIZE.toLong())
 /** A text in a space of [size] bytes, ended by a zero when it does not fill it. */
 private fun BufferedSource.text(size: Int) = readByteString(size.toLong()).text()
 
-private fun ByteString.text(): String = (indexOf(byteArrayOf(0)).takeIf { it >= 0 }?.let { substring(0, it) } ?: this).utf8().trim()
+private fun ByteString.text(): String = untrimmed().trim()
+
+private fun ByteString.untrimmed(): String = (indexOf(byteArrayOf(0)).takeIf { it >= 0 }?.let { substring(0, it) } ?: this).utf8()
 
 /** The low bits of a path's length count its hashes, and the high ones say how long each is. */
 private fun hashesIn(length: Int) = (length and 0x3F) to ((length shr 6) + 1)
@@ -242,13 +314,17 @@ private fun BufferedSource.contact(): CoreContact {
 private fun BufferedSource.self(): CoreFrame.Self {
     skip(1)
     val power = readByte().toInt()
-    skip(1)
+    val maxPower = readByte().toInt()
     val key = key()
     val place = placeOf(degrees(), degrees())
-    skip(4)
     return CoreFrame.Self(
         key,
         powerDbm = power,
+        maxPowerDbm = maxPower,
+        extraAcks = byte(),
+        placePolicy = byte(),
+        telemetry = byte(),
+        manualAdd = byte(),
         lat = place?.first,
         lon = place?.second,
         frequencyMHz = unsigned() / 1e3,
@@ -267,7 +343,7 @@ private fun BufferedSource.message(isInChannel: Boolean, hasSnr: Boolean): CoreF
     val kind = byte()
     val time = unsigned()
     val author = if (!isInChannel && kind == 2) readByteString(4) else null
-    return CoreFrame.Message(sender, channel, hops, snr, time, readByteString().text(), author, isCommand = kind == 1 || kind == 3)
+    return CoreFrame.Message(sender, channel, hops, snr, time, readByteString().untrimmed(), author, isCommand = kind == 1 || kind == 3)
 }
 
 private fun BufferedSource.traced(): CoreFrame.Traced {
@@ -287,6 +363,10 @@ object CoreCommand {
     val nextMessage = of(10) {}
     val battery = of(20) {}
     val airTime = of(56) { writeByte(1) }
+    val time = of(5) {}
+
+    /** It gets no answer. */
+    val restart = of(19) { writeUtf8("reboot") }
 
     /** Tells the radio that an app is there, which makes it tell who it is. */
     fun start(app: String) = of(1) { write(ByteArray(7)).writeUtf8(app) }
@@ -296,6 +376,37 @@ object CoreCommand {
     fun channel(index: Int) = of(31) { writeByte(index) }
     fun advertise(toAll: Boolean) = of(7) { writeByte(if (toAll) 1 else 0) }
     fun telemetry(key: ByteString) = of(39) { write(ByteArray(3)).write(key) }
+    fun login(key: ByteString, password: String) = of(26) { write(key).writeUtf8(password) }
+    fun logout(key: ByteString) = of(29) { write(key) }
+
+    /** Asks a repeater or a room server for its counts. */
+    fun status(key: ByteString) = of(27) { write(key) }
+
+    /** Gives the node an order in words, which it only takes from an administrator. What it says comes back as a message. */
+    fun order(key: ByteString, order: String, time: Long) = of(2) { writeByte(1).writeByte(0).writeIntLe(time.toInt()).write(key, 0, 6).writeUtf8(order) }
+
+    fun setName(name: String) = of(8) { writeUtf8(name) }
+    fun setPlace(lat: Double, lon: Double) = of(14) { writeIntLe((lat * 1e6).roundToInt()).writeIntLe((lon * 1e6).roundToInt()) }
+    fun setPower(dbm: Int) = of(12) { writeByte(dbm) }
+    fun setPathHash(mode: Int) = of(61) { writeByte(0).writeByte(mode) }
+
+    /** It counts from the next time the radio starts. */
+    fun setPin(pin: Int) = of(37) { writeIntLe(pin) }
+    fun setRadio(self: CoreFrame.Self, repeats: Boolean?) = of(11) {
+        writeIntLe((self.frequencyMHz * 1e3).roundToInt()).writeIntLe((self.bandwidthKHz * 1e3).roundToInt())
+        writeByte(self.spreadFactor).writeByte(self.codingRate)
+        // Left out, the radio would stop repeating.
+        if (repeats != null) writeByte(if (repeats) 1 else 0)
+    }
+
+    /** The parts of [self] that the radio takes together. */
+    fun setOthers(self: CoreFrame.Self) = of(38) { writeByte(self.manualAdd).writeByte(self.telemetry).writeByte(self.placePolicy).writeByte(self.extraAcks) }
+    fun setChannel(channel: CoreFrame.Channel) = of(32) {
+        writeByte(channel.index)
+        writeFilled(channel.name.encodeUtf8().run { substring(0, minOf(size, NAME_SIZE - 1)) }, NAME_SIZE)
+        write(channel.secret)
+    }
+
     fun findPath(key: ByteString) = of(52) { writeByte(0).write(key) }
 
     /** The same [time] in each try of a message lets the other end see that it is one. */

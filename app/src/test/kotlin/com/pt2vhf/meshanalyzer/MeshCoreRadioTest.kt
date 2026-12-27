@@ -2,15 +2,22 @@ package com.pt2vhf.meshanalyzer
 
 import androidx.test.core.app.ApplicationProvider
 import com.pt2vhf.meshanalyzer.core.Ask
+import com.pt2vhf.meshanalyzer.core.CoreAccess
 import com.pt2vhf.meshanalyzer.core.CoreCommand
 import com.pt2vhf.meshanalyzer.core.CoreContact
 import com.pt2vhf.meshanalyzer.core.CoreKind
 import com.pt2vhf.meshanalyzer.core.CorePath
 import com.pt2vhf.meshanalyzer.core.NodeFacts
 import com.pt2vhf.meshanalyzer.core.Outcome
+import com.pt2vhf.meshanalyzer.core.SettingGroup
 import com.pt2vhf.meshanalyzer.core.Translated
+import com.pt2vhf.meshanalyzer.core.changesIn
 import com.pt2vhf.meshanalyzer.core.channelPayload
+import com.pt2vhf.meshanalyzer.core.coreHash
 import com.pt2vhf.meshanalyzer.core.coreNumber
+import com.pt2vhf.meshanalyzer.core.groupsIn
+import com.pt2vhf.meshanalyzer.core.roomHash
+import com.pt2vhf.meshanalyzer.core.with
 import java.io.IOException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -52,6 +59,13 @@ private class FakeRadio {
     var arrivesAt = 1
     var isDeaf = false
 
+    /** What lets one into the nodes, and what they say to an order. */
+    var password = "segredo"
+    var access = 3
+    var answer: (String) -> String? = { "ok" }
+    var name = "Eu"
+    val channels = mutableMapOf(0 to bytes { writeUtf8("Public").write(ByteArray(26)).write(secret) })
+
     fun put(contact: CoreContact) = CoreCommand.put(contact).let { contacts[contact.key] = it.substring(1) }
     fun say(frame: ByteString) = session.onFrame(frame)
     private fun say(code: Int, rest: Buffer.() -> Unit = {}) = say(bytes { writeByte(code).rest() })
@@ -65,7 +79,7 @@ private class FakeRadio {
             22 -> say(13) { writeByte(11).writeByte(50).writeByte(4).writeIntLe(0).write(ByteArray(12)).writeUtf8("Placa").write(ByteArray(35)).writeUtf8("v1").write(ByteArray(18)) }
             1 -> say(5) {
                 writeByte(1).writeByte(20).writeByte(22).write(key("01020304")).writeIntLe(0).writeIntLe(0).writeIntLe(0)
-                writeIntLe(915_000).writeIntLe(250_000).writeByte(10).writeByte(5).writeUtf8("Eu")
+                writeIntLe(915_000).writeIntLe(250_000).writeByte(10).writeByte(5).writeUtf8(name)
             }
             6 -> say(1) { writeByte(6) }
             4 -> {
@@ -80,12 +94,38 @@ private class FakeRadio {
             }
             13 -> say(0)
             31 -> when (val index = body.readByte().toInt()) {
-                0 -> say(18) { writeByte(0).writeUtf8("Public").write(ByteArray(26)).write(secret) }
-                1, 2, 3 -> say(18) { writeByte(index).write(ByteArray(48)) }
+                in 0..3 -> say(18) { writeByte(index).write(channels[index] ?: ByteArray(48).toByteString()) }
                 else -> say(1) { writeByte(2) }
             }
             10 -> messages.removeFirstOrNull()?.let(::say) ?: say(10)
-            2 -> {
+            5 -> say(9) { writeIntLe((NOW / 1000).toInt() + 50) }
+            8 -> {
+                name = body.readUtf8()
+                say(0)
+            }
+            32 -> {
+                channels[body.readByte().toInt()] = body.readByteString()
+                say(0)
+            }
+            26 -> {
+                say(6) { writeByte(0).writeIntLe(1).writeIntLe(100) }
+                val given = frame.substring(33).utf8()
+                if (given == password || given.isEmpty()) say(0x85) { writeByte(0).write(frame, 1, 6).writeIntLe(5).writeByte(access).writeByte(1) }
+            }
+            27 -> {
+                say(6) { writeByte(0).writeIntLe(1).writeIntLe(100) }
+                say(0x87) { writeByte(0).write(frame, 1, 6).writeShortLe(4000).write(ByteArray(54)) }
+            }
+            29 -> say(0)
+            2 -> if (frame[1].toInt() == 1) {
+                say(6) { writeByte(0).writeIntLe(0).writeIntLe(100) }
+                val (mark, order) = frame.substring(13).utf8().split('|', limit = 2)
+                answer(order)?.let { said ->
+                    messages += bytes { writeByte(16).writeByte(20).writeShort(0).write(frame, 7, 6).writeByte(0).writeByte(1).writeIntLe(5).writeUtf8("$mark|$said") }
+                    say(0x83)
+                }
+                Unit
+            } else {
                 val attempt = frame[2].toInt()
                 say(6) { writeByte(0).writeIntLe(500 + attempt).writeIntLe(100) }
                 if (attempt + 1 == arrivesAt) say(0x82) { writeIntLe(500 + attempt).writeIntLe(900) }
@@ -122,6 +162,7 @@ class MeshCoreRadioTest {
         }
 
         override suspend fun onNodes(nodes: List<NodeFacts>) = store.addNodes(nodes)
+        override suspend fun onChannels(names: Map<Int, String>) = store.setChannels(own, names)
         override suspend fun onHeard(heard: Translated) {
             receptions += heard
         }
@@ -224,6 +265,138 @@ class MeshCoreRadioTest {
         assertTrue(radio.ask(questions, friend.num, Ask.TELEMETRY) is Outcome.Answered)
         assertEquals(4.05f, store.nodes().first { it.num == friend.num }.voltage)
         assertEquals(Outcome.NotSent, radio.ask(questions, friend.num, Ask.POSITION))
+    }
+
+    private val room = CoreContact(key("dd010203"), CoreKind.ROOM, "Sala", path = CorePath(1, emptyList()), changedAt = 1_799_000_000)
+
+    private fun post(text: String, time: Int = 1_799_999_000) {
+        fake.messages += bytes { writeByte(16).writeByte(20).writeShort(0).write(room.key, 0, 6).writeByte(0).writeByte(2).writeIntLe(time).write(friend.key, 0, 4).writeUtf8(text) }
+        fake.say(bytes { writeByte(0x83) })
+    }
+
+    @Test
+    fun `a room is entered, read and written to`() = with(friend, room) { radio ->
+        val talk = Talk.Private(room.num)
+        radio.readNodes()
+        assertTrue(talk in store.inbox(own).talks.map { it.first })
+        fake.access = 2
+        radio.enterRoom(store, room.num, "segredo")
+        assertEquals(RoomState.IN, radio.rooms.value[room.num])
+        assertEquals(mapOf(room.num to CoreAccess.READ_WRITE), store.rooms(own))
+        assertEquals("segredo", fake.told(26).single().substring(33).utf8())
+        assertEquals("so that the room tells what it had given up on", 1, fake.told(27).size)
+        post("bom dia")
+        withTimeout(5_000) { store.version.first { store.messages(own, talk, 1).isNotEmpty() } }
+        val got = store.messages(own, talk, 1).single()
+        assertEquals(friend.num to "bom dia", got.from to got.text)
+        assertEquals(room.num, store.packetOf(got)!!.packet.from)
+        assertEquals(151, radio.maxTextBytes(talk))
+        radio.sendText(store, talk, "olá")
+        awaitDelivery(talk, Delivery.DELIVERED)
+        val time = Buffer().write(fake.told(2).last(), 3, 4).readIntLe()
+        assertTrue("not before the clock of the radio", time >= NOW / 1000 + 50)
+        radio.react(store, got, "👍")
+        assertEquals("@[CC030405]👍\n" + roomHash("bom dia"), fake.told(2).last().substring(13).utf8())
+        radio.returnToRooms(store)
+        assertEquals("", fake.told(26).last().substring(33).utf8())
+        radio.leaveRoom(store, room.num)
+        assertEquals(emptyMap<Int, CoreAccess>(), store.rooms(own))
+        assertNull(radio.rooms.value[room.num])
+    }
+
+    @Test
+    fun `reactions go and come as in the other apps`() = with(friend) { radio ->
+        val talk = Talk.Private(friend.num)
+        radio.readNodes()
+        radio.readChannels()
+        radio.sendText(store, talk, "oi")
+        val mine = store.messages(own, talk, 1).single()
+        fun hear(text: String, time: Int) {
+            fake.messages += bytes { writeByte(16).writeByte(20).writeShort(0).write(friend.key, 0, 6).writeByte(0).writeByte(0).writeIntLe(time).writeUtf8(text) }
+        }
+        hear("❤️\n" + coreHash("oi", mine.stamp!!), 1_799_999_500)
+        hear("❤️\n" + coreHash("oi", mine.stamp), 1_799_999_501)
+        hear("🎉\nparabens", 1_799_999_502)
+        radio.readMessages(areLive = true)
+        assertEquals(listOf("❤️"), store.reactions(own, talk).getValue(mine.id).map { it.text })
+        assertEquals("one that names nothing is a text", listOf("oi", "🎉\nparabens"), store.messages(own, talk, 9).map { it.text })
+        val theirs = store.messages(own, talk, 1).single()
+        assertTrue(radio.canReact(theirs))
+        repeat(2) { radio.react(store, theirs, "😂") }
+        assertEquals(1, store.reactions(own, talk).getValue(theirs.id).size)
+        assertEquals("😂\n" + coreHash("🎉\nparabens", 1_799_999_502), fake.told(2).last().substring(13).utf8())
+        // In a channel it says whose message it is.
+        fake.messages += bytes { writeByte(17).writeByte(20).writeShort(0).writeByte(0).writeByte(1).writeByte(0).writeIntLe(1_799_999_100).writeUtf8("Ana: bom dia") }
+        radio.readMessages(areLive = true)
+        radio.react(store, store.messages(own, Talk.Channel(0), 1).single(), "👍")
+        assertEquals("@[Ana]👍\n" + coreHash("bom dia", 1_799_999_100), fake.told(3).last().substring(7).utf8())
+    }
+
+    @Test
+    fun `the settings are read, and only what changed is written`() = with { radio ->
+        val setup = radio.readSetup(null, SettingGroup.entries.toSet())
+        assertEquals("Eu", setup.core!!.self.name)
+        assertEquals(4, setup.core!!.channels.size)
+        val changes = changesIn(setup, mapOf("core.name" to "Casa", "core.channel1.name" to "#praia"))
+        assertTrue(radio.writeSetup(setup.with(changes), groupsIn(changes)))
+        assertEquals(1 to 1, fake.told(8).size to fake.told(32).size)
+        assertEquals(emptyList<ByteString>(), fake.told(11) + fake.told(14) + fake.told(38))
+        val then = radio.readSetup(setup, groupsIn(changes)).core!!
+        assertEquals("Casa" to "#praia", then.self.name to then.channels[1].name)
+        assertEquals("Casa", radio.self.name)
+        assertEquals(mapOf(0 to "Public", 1 to "#praia"), store.channels(own))
+        // The fake one refuses this, as one with other limits would.
+        val power = changesIn(radio.readSetup(null, emptySet()), mapOf("core.power" to "10"))
+        assertFalse(radio.writeSetup(setup.with(power), groupsIn(power)))
+    }
+
+    private suspend fun RemoteControl.rest() = withTimeout(20_000) { state.first { it.work == null } }
+
+    @Test
+    fun `a repeater is set by who has its password`() = with(repeater) { radio ->
+        radio.readNodes()
+        val kept = mutableMapOf("name" to "Morro", "repeat" to "on", "tx" to "20")
+        fake.answer = { order ->
+            val words = order.split(' ', limit = 3)
+            when {
+                order == "neighbors" -> "CC030405:75:-10"
+                order == "reboot" -> null
+                order.startsWith("password ") -> "password now: ${words[1]}"
+                words[0] == "get" -> kept[words[1]]?.let { "> $it" } ?: "??: ${words[1]}"
+                words[1] == "tx" -> "Error, no"
+                else -> "OK".also { kept[words[1]] = words[2] }
+            }
+        }
+        val remote = radio.remote(repeater.num)
+        remote.enter("segredo")
+        assertEquals(CoreAccess.ADMIN, remote.rest().access)
+        assertEquals(4000, remote.state.value.stats!!.millivolts)
+        remote.readSettings()
+        assertEquals(mapOf("name" to "Morro", "repeat" to "true", "tx" to "20"), remote.rest().values)
+        remote.type("name", "Serra")
+        remote.type("repeat", "false")
+        remote.type("tx", "22")
+        remote.type("password", "outra")
+        remote.save()
+        val saved = remote.rest()
+        assertEquals(mapOf("name" to true, "password" to true, "tx" to false, "repeat" to true), saved.results.associate { it.setting.key to it.isWritten })
+        assertEquals("Error, no", saved.results.single { !it.isWritten }.reply)
+        assertEquals("Serra" to "off", kept["name"] to kept["repeat"])
+        assertEquals("what was not taken stays typed", mapOf("tx" to "22"), saved.draft)
+        remote.tell("neighbors")
+        assertEquals(friend.num, remote.rest().lines.first().neighbors!!.single().node)
+        remote.tell("reboot")
+        assertEquals(RemoteLine("reboot", null, isAwaited = false), remote.rest().lines.first())
+        assertEquals("none of it is a message", emptyList<Conversation>(), store.conversations(own))
+    }
+
+    @Test
+    fun `a wrong password gets no answer`() = with(room) { radio ->
+        radio.readNodes()
+        radio.enterRoom(store, room.num, "errada")
+        assertEquals(RoomState.SILENT, radio.rooms.value[room.num])
+        assertEquals(emptyMap<Int, CoreAccess>(), store.rooms(own))
+        assertEquals("the second time without the known path", 2 to 1, fake.told(26).size to fake.told(13).size)
     }
 
     @Test

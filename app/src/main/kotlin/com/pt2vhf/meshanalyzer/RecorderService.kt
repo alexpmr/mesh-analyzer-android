@@ -366,6 +366,8 @@ class RecorderService : Service() {
                 override suspend fun onNodes(nodes: List<NodeFacts>) = withContext(Dispatchers.IO) { app.mesh.addNodes(nodes) }
 
                 override suspend fun onHeard(heard: Translated) = opened.await().let { keep(heard.packet, it.ownNode, it.lora, fix.value) }
+
+                override suspend fun onChannels(names: Map<Int, String>) = opened.await().let { withContext(Dispatchers.IO) { app.mesh.setChannels(it.ownNode, names) } }
             },
         )
         opened.complete(radio)
@@ -401,6 +403,7 @@ class RecorderService : Service() {
         launch { tend(app) }
         launch { watchTroubles(app, own, isCore = true) }
         radio.readMessages(areLive = false)
+        launch { radio.returnToRooms(app.mesh) }
         for ((node, favorite) in changes) if (radio.setFavorite(node, favorite)) {
             withContext(Dispatchers.IO) { app.mesh.setRadioFavorite(own, node, favorite) }
         }
@@ -598,7 +601,8 @@ class RecorderService : Service() {
         if (packet.from == own || !packet.from.isNode() || now - heardAt(packet, now) > FRESH_MS) return
         _traffic.tryEmit(packet.from)
         val radio = _mesh.value?.takeIf { !isAirBusy() } ?: return
-        if (new != null && app.settings.autoReply.on.value && autoReply.wants(contents.text!!, packet.from, own, heardAt(packet, now), now)) {
+        // Those in a room did not write to this radio.
+        if (new != null && contents.text?.author == null && app.settings.autoReply.on.value && autoReply.wants(contents.text!!, packet.from, own, heardAt(packet, now), now)) {
             reply(app, radio, new, packet)
         }
         // Someone heard over the internet may be far from any radio.
@@ -788,6 +792,18 @@ class RecorderService : Service() {
 
         fun sendAgain(app: AnalyzerApp, radio: MeshRadio, message: Message) {
             sending.launch { radio.sendAgain(app.mesh, message, byHand = true) }
+        }
+
+        fun react(app: AnalyzerApp, radio: MeshRadio, to: Message, emoji: String) {
+            sending.launch { radio.react(app.mesh, to, emoji) }
+        }
+
+        fun enterRoom(app: AnalyzerApp, radio: MeshCoreRadio, room: Int, password: String) {
+            sending.launch { radio.enterRoom(app.mesh, room, password) }
+        }
+
+        fun leaveRoom(app: AnalyzerApp, radio: MeshCoreRadio, room: Int) {
+            sending.launch { radio.leaveRoom(app.mesh, room) }
         }
 
         private val autoReply = AutoReply()

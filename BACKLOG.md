@@ -14,6 +14,21 @@ Pendente antes de publicar:
 - Google Play: a 0.1.0 está no teste interno desde 25/12/2026 (`com.pt2vhf.meshanalyzer`). Falta a ficha do app, necessária para o teste fechado.
 - Mapa em OpenGL desde a 0.1.1: conferir a fluidez em celular real.
 
+## Próxima versão
+
+Pedido pelo mantenedor em 27/12/2026 ("de acordo. implemente em android e pc"). No código, sem versão gerada:
+
+- **Mudar os ajustes do rádio MeshCore** pelo app, na mesma tela dos rádios Meshtastic.
+- **Entrar em room servers** do MeshCore, ler e escrever. As senhas não são guardadas.
+- **Administrar repetidores e room servers** do MeshCore pelo rádio: estado, ajustes, ações e comandos.
+- **Reagir às mensagens**, no Meshtastic e no MeshCore. No MeshCore, com o formato do MeshCore One, o mesmo da versão para PC.
+
+Falta testar com rádio real:
+- Gravar cada grupo de ajustes em um Companion, inclusive frequência, canais e PIN.
+- Entrar em uma sala com senha, sem senha e só para leitura, receber o que ela guardou e voltar depois de perder a conexão.
+- Administrar um repetidor perto e outro a alguns saltos: os tempos de espera são estimados.
+- Reações nos dois sentidos com o app do Meshtastic, com o MeshCore One e com a versão para PC.
+
 ## 0.2.0
 
 Pedida pelo mantenedor em 27/12/2026 ("Prossiga com as novas partes"). No código:
@@ -32,7 +47,7 @@ Falta testar com rádio MeshCore real:
 - Mensagens nos dois sentidos, com as confirmações, e a repetição ouvida em canal.
 - Rota até repetidores próximos e distantes, e telemetria.
 
-Fora desta etapa: mudar os ajustes de um rádio MeshCore, entrar em room servers e administrar repetidores.
+Fora daquela etapa, e feito depois: ver "Próxima versão".
 
 ## 0.1.3
 

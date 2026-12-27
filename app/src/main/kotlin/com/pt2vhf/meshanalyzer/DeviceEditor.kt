@@ -33,6 +33,9 @@ private const val HIDDEN = "sekrit"
 interface Configurable {
     val ownNode: Int
 
+    /** Whether it may restart by itself after a change, and so has to be waited for. */
+    val restarts: Boolean get() = true
+
     /** Reads [groups] again, over what is in [known]; everything when that is null. [onStep] tells how far it is, from 0 to 1. */
     suspend fun readSetup(known: RadioSetup?, groups: Set<SettingGroup>, onStep: (Float) -> Unit = {}): RadioSetup
 
@@ -93,7 +96,7 @@ class DeviceEditor(
             val taken = tryTo { to.writeSetup(setup.with(changes), groups) } == true
             _state.update { it.copy(work = DeviceWork.RETURNING) }
             // Refused or cut halfway, some of it may have been written all the same.
-            withTimeoutOrNull(if (taken) restartMs else 1_000) { radio.first { it !== to } }
+            if (to.restarts || !taken) withTimeoutOrNull(if (taken) restartMs else 1_000) { radio.first { it !== to } }
             val back = withTimeoutOrNull(returnMs) { radio.first { it?.ownNode == to.ownNode } }
             _state.update { it.copy(work = DeviceWork.CHECKING) }
             // A restart that came late cuts the first reading.

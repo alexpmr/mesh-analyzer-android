@@ -49,11 +49,11 @@ class MeshCoreTest {
     fun `the radio tells who it is and how it is set`() {
         val frame = bytes {
             writeByte(5).writeByte(1).writeByte(22).writeByte(30).write(key("01020304"))
-            writeIntLe(-22_900_000).writeIntLe(-43_200_000).writeInt(0)
+            writeIntLe(-22_900_000).writeIntLe(-43_200_000).writeByte(1).writeByte(2).writeByte(0x15).writeByte(1)
             writeIntLe(915_800).writeIntLe(62_500).writeByte(8).writeByte(5).writeUtf8("PT2VHF")
         }
         val self = coreFrameOf(frame) as CoreFrame.Self
-        assertEquals(CoreFrame.Self(key("01020304"), "PT2VHF", 22, 915.8, 62.5, 8, 5, -22.9, -43.2), self)
+        assertEquals(CoreFrame.Self(key("01020304"), "PT2VHF", 22, 915.8, 62.5, 8, 5, -22.9, -43.2, maxPowerDbm = 30, extraAcks = 1, placePolicy = 2, telemetry = 0x15, manualAdd = 1), self)
         assertEquals(LoraSettings(8, "MESHCORE_SF8_BW62.5"), self.settings())
         assertTrue(isCorePreset(self.settings().preset))
         assertFalse(isCorePreset("LONG_FAST"))
@@ -75,9 +75,9 @@ class MeshCoreTest {
         assertNull(coreFrameOf(ByteString.EMPTY))
         val device = bytes {
             writeByte(13).writeByte(11).writeByte(50).writeByte(8).writeIntLe(123456).write(ByteArray(12))
-            write("Heltec V3".encodeUtf8()).write(ByteArray(31)).write("v1.12.0".encodeUtf8()).write(ByteArray(13)).writeShort(0)
+            write("Heltec V3".encodeUtf8()).write(ByteArray(31)).write("v1.12.0".encodeUtf8()).write(ByteArray(13)).writeByte(1).writeByte(2)
         }
-        assertEquals(CoreFrame.Device(11, 8, "Heltec V3", "v1.12.0"), coreFrameOf(device))
+        assertEquals(CoreFrame.Device(11, 8, "Heltec V3", "v1.12.0", pin = 123456, repeats = true, pathHash = 2), coreFrameOf(device))
         val channel = bytes { writeByte(18).writeByte(1).writeUtf8("Praia").write(ByteArray(27)).write(ByteArray(16) { 7 }) }
         assertEquals(CoreFrame.Channel(1, "Praia", ByteArray(16) { 7 }.toByteString()), coreFrameOf(channel))
     }
@@ -177,7 +177,11 @@ class MeshCoreTest {
         assertFalse(stranger.isCompanion)
 
         val fromRoom = coreFrameOf(bytes { writeByte(7).write(repeaterA.key, 0, 6).writeByte(0).writeByte(2).writeIntLe(5).write(friend.key, 0, 4).writeUtf8("bom dia") }) as CoreFrame.Message
-        assertEquals("João: bom dia", translate(fromRoom, OWN, book, NOW, isLive = true).contents.text!!.text)
+        val post = translate(fromRoom, OWN, book, NOW, isLive = true)
+        assertEquals(Text("bom dia", isReaction = false, author = friend.num, stamp = 5), post.contents.text)
+        assertEquals(repeaterA.num, post.packet.from)
+        assertEquals("the room's clock is not to be believed", (NOW / 1000).toInt(), post.packet.rx_time)
+        assertEquals("written before", 1_799_999_000, translate(fromRoom.copy(time = 1_799_999_000), OWN, book, NOW, isLive = true).packet.rx_time)
         assertTrue((coreFrameOf(bytes { writeByte(7).write(friend.key, 0, 6).writeByte(0).writeByte(1).writeIntLe(5).writeUtf8("ver") }) as CoreFrame.Message).isCommand)
     }
 

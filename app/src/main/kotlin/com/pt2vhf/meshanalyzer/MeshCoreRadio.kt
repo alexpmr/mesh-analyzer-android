@@ -2,37 +2,56 @@ package com.pt2vhf.meshanalyzer
 
 import android.util.Log
 import com.pt2vhf.meshanalyzer.core.Ask
+import com.pt2vhf.meshanalyzer.core.CORE_POST_BYTES
 import com.pt2vhf.meshanalyzer.core.CORE_TEXT_BYTES
+import com.pt2vhf.meshanalyzer.core.CoreAccess
 import com.pt2vhf.meshanalyzer.core.CoreBook
 import com.pt2vhf.meshanalyzer.core.CoreCommand
 import com.pt2vhf.meshanalyzer.core.CoreContact
 import com.pt2vhf.meshanalyzer.core.CoreFrame
+import com.pt2vhf.meshanalyzer.core.CoreKind
 import com.pt2vhf.meshanalyzer.core.CorePayload
+import com.pt2vhf.meshanalyzer.core.CoreSetup
+import com.pt2vhf.meshanalyzer.core.CoreStats
 import com.pt2vhf.meshanalyzer.core.NodeFacts
 import com.pt2vhf.meshanalyzer.core.Outcome
 import com.pt2vhf.meshanalyzer.core.PathRadio
+import com.pt2vhf.meshanalyzer.core.RadioSetup
+import com.pt2vhf.meshanalyzer.core.SettingGroup
 import com.pt2vhf.meshanalyzer.core.Translated
 import com.pt2vhf.meshanalyzer.core.advertIn
+import com.pt2vhf.meshanalyzer.core.asSetup
 import com.pt2vhf.meshanalyzer.core.channelPayload
+import com.pt2vhf.meshanalyzer.core.coreHash
 import com.pt2vhf.meshanalyzer.core.coreNumber
 import com.pt2vhf.meshanalyzer.core.corePacketOf
+import com.pt2vhf.meshanalyzer.core.coreReactionText
 import com.pt2vhf.meshanalyzer.core.coreReceipt
 import com.pt2vhf.meshanalyzer.core.coreRoute
+import com.pt2vhf.meshanalyzer.core.coreStatsOf
 import com.pt2vhf.meshanalyzer.core.coreStatus
 import com.pt2vhf.meshanalyzer.core.coreTelemetry
 import com.pt2vhf.meshanalyzer.core.facts
 import com.pt2vhf.meshanalyzer.core.of
 import com.pt2vhf.meshanalyzer.core.readingsIn
+import com.pt2vhf.meshanalyzer.core.roomAuthor
+import com.pt2vhf.meshanalyzer.core.roomHash
 import com.pt2vhf.meshanalyzer.core.settings
 import com.pt2vhf.meshanalyzer.core.tracePath
 import com.pt2vhf.meshanalyzer.core.translate
 import java.io.IOException
 import java.util.Collections
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.random.Random
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import okio.ByteString
@@ -46,6 +65,10 @@ private const val USUAL_CHANNELS = 8
 private const val TRIES = 3
 private const val MIN_WAIT_MS = 3_000L
 private const val MAX_WAIT_MS = 45_000L
+
+/** A node does what it is told before it answers, and the way back is as long. */
+private const val MIN_ORDER_WAIT_MS = 10_000L
+private const val MAX_ORDER_WAIT_MS = 60_000L
 private const val FIRST_STATUS_MS = 60_000L
 private const val STATUS_EVERY_MS = 5 * 60_000L
 
@@ -64,7 +87,20 @@ interface CoreListener {
 
     /** Any reception, for the coverage. */
     suspend fun onHeard(heard: Translated)
+
+    /** The names of the channels in use, after they were changed from here. */
+    suspend fun onChannels(names: Map<Int, String>) {}
 }
+
+/** What came of asking a node to let this radio in. A wrong password is not told apart from a node out of reach: both are [Silent]. */
+sealed interface Entry {
+    data class In(val access: CoreAccess) : Entry
+    data object Refused : Entry
+    data object Silent : Entry
+}
+
+/** How it is going with a room since the radio connected. */
+enum class RoomState { ENTERING, IN, REFUSED, SILENT }
 
 private fun <K, V> remembering(): MutableMap<K, V> = Collections.synchronizedMap(
     object : LinkedHashMap<K, V>() {
@@ -78,20 +114,33 @@ private fun <K, V> remembering(): MutableMap<K, V> = Collections.synchronizedMap
  */
 class MeshCoreRadio private constructor(
     private val session: MeshCoreSession,
-    val self: CoreFrame.Self,
-    /** Null for a firmware too old to tell. */
-    val device: CoreFrame.Device?,
+    self: CoreFrame.Self,
+    device: CoreFrame.Device?,
     private val listener: CoreListener,
     private val clock: () -> Long,
-) : MeshRadio {
+) : MeshRadio, Configurable, RemoteRadio {
+    /** The radio as last read. */
+    @Volatile
+    var self = self
+        private set
+
+    /** Null for a firmware too old to tell. */
+    @Volatile
+    var device = device
+        private set
+
     override val ownNode = coreNumber(self.key)
-    override val lora = self.settings()
-    override val path = PathRadio().of(self)
+    override val lora get() = self.settings()
+    override val path get() = PathRadio().of(self)
 
     private val book = CoreBook()
 
     @Volatile
     private var channels = emptyMap<Int, CoreFrame.Channel>()
+
+    /** All that there is room for, also those with nothing. */
+    @Volatile
+    private var slots = emptyList<CoreFrame.Channel>()
 
     private class Awaited(val node: Int, val packet: Int, val arrived: CompletableDeferred<Unit>)
 
@@ -105,15 +154,36 @@ class MeshCoreRadio private constructor(
     private val traces = remembering<Int, Int>()
     private val asked = remembering<Pair<Ask, ByteString>, Pair<Int, Int>>()
 
+    /** Who waits to be let in, for the counts of a node and for what it says to an order, by the start of its key. */
+    private val entries = ConcurrentHashMap<ByteString, CompletableDeferred<Entry>>()
+    private val counts = ConcurrentHashMap<ByteString, CompletableDeferred<ByteString>>()
+    private val orders = remembering<Pair<ByteString, String>, CompletableDeferred<String>>()
+    private val lastOrder = AtomicInteger(Random.nextInt(100))
+
+    private val _rooms = MutableStateFlow(emptyMap<Int, RoomState>())
+    val rooms: StateFlow<Map<Int, RoomState>> = _rooms.asStateFlow()
+
     private val lastTime = AtomicLong()
+    private val lastPost = AtomicLong()
+
+    /** For how many seconds the clock of the radio is ahead of the phone's. It never goes back. */
+    @Volatile
+    private var ahead = 0L
 
     /** In seconds. Never twice the same, because the nodes drop what looks like something they have already had. */
     private fun newTime() = lastTime.updateAndGet { maxOf(clock() / 1000, it + 1) }
 
+    /** A room drops what looks older than the last thing it had from this radio, which wrote some of it by its own clock. */
+    private fun postTime() = lastPost.updateAndGet { maxOf(clock() / 1000 + ahead, it + 1) }
+
+    private fun isRoom(talk: Talk) = talk is Talk.Private && book[talk.node]?.kind == CoreKind.ROOM
+
+    private fun timeFor(talk: Talk) = if (isRoom(talk)) postTime() else newTime()
+
     override fun maxTextBytes(talk: Talk) = when (talk) {
         // The name goes along with the text, with a colon and a space.
         is Talk.Channel -> CORE_TEXT_BYTES - self.name.encodeToByteArray().size - 2
-        is Talk.Private -> CORE_TEXT_BYTES
+        is Talk.Private -> if (isRoom(talk)) CORE_POST_BYTES else CORE_TEXT_BYTES
     }
 
     /** Reads the nodes that the radio keeps. */
@@ -130,12 +200,12 @@ class MeshCoreRadio private constructor(
 
     /** The names of the channels in use. */
     suspend fun readChannels(): Map<Int, String> {
-        channels = buildMap {
+        slots = buildList {
             for (index in 0..<(device?.maxChannels ?: USUAL_CHANNELS)) {
-                val channel = orNull { session.ask(CoreCommand.channel(index)) { it as? CoreFrame.Channel } } ?: break
-                if (channel.name.isNotEmpty()) put(index, channel)
+                add(orNull { session.ask(CoreCommand.channel(index)) { it as? CoreFrame.Channel } } ?: break)
             }
         }
+        channels = slots.filter { it.name.isNotEmpty() }.associateBy { it.index }
         return channels.mapValues { it.value.name }
     }
 
@@ -146,7 +216,8 @@ class MeshCoreRadio private constructor(
                 frame.takeIf { it is CoreFrame.Message || it == CoreFrame.NoMessage || it is CoreFrame.Other && it.code == DATA_IN_CHANNEL }
             }
             if (next == CoreFrame.NoMessage) return
-            if (next is CoreFrame.Message && !next.isCommand) listener.onTold(translate(next, ownNode, book, clock(), areLive))
+            if (next !is CoreFrame.Message) continue
+            if (next.isCommand) onReply(next) else listener.onTold(translate(next, ownNode, book, clock(), areLive))
         }
     }
 
@@ -193,6 +264,9 @@ class MeshCoreRadio private constructor(
             is CoreFrame.Told -> asked.remove(Ask.TELEMETRY to push.sender)?.let { (node, packet) ->
                 for (told in coreTelemetry(readingsIn(push.readings), node, ownNode, packet, now)) listener.onTold(told)
             }
+            is CoreFrame.LoggedIn -> entries.remove(push.sender)?.complete(Entry.In(push.access))
+            is CoreFrame.LoginFailed -> entries.remove(push.sender)?.complete(Entry.Refused)
+            is CoreFrame.Status -> counts.remove(push.sender)?.complete(push.counts)
             is CoreFrame.Heard, is CoreFrame.OtherPush -> Unit
         }
     }
@@ -225,15 +299,37 @@ class MeshCoreRadio private constructor(
 
     override suspend fun sendText(store: MeshStore, talk: Talk, text: String, once: Boolean) {
         val id = newId()
-        send(store, withContext(Dispatchers.IO) { store.addOutgoing(ownNode, talk, id, text, clock(), once) }, id, talk, text, newTime())
+        val time = timeFor(talk)
+        send(store, withContext(Dispatchers.IO) { store.addOutgoing(ownNode, talk, id, text, clock(), once, time) }, id, talk, text, time)
     }
 
     override suspend fun sendAgain(store: MeshStore, message: Message, byHand: Boolean) {
         val id = newId()
-        withContext(Dispatchers.IO) { store.setSentAgain(message.id, id, byHand, clock()) }
         // In private the time stays, so that whoever had already got it sees that it is the same one.
-        val time = if (message.talk is Talk.Private) message.time / 1000 else newTime()
-        send(store, message.id, id, message.talk, message.text, time)
+        val time = if (message.talk is Talk.Private && !isRoom(message.talk)) message.stamp ?: (message.time / 1000) else timeFor(message.talk)
+        val target = withContext(Dispatchers.IO) {
+            store.setSentAgain(message.id, id, byHand, clock(), time)
+            message.target?.let(store::message)
+        }
+        send(store, message.id, id, message.talk, if (target == null) message.text else reactionText(store, target, message.text), time)
+    }
+
+    override fun canReact(message: Message) = isRoom(message.talk) || message.stamp != null
+
+    override suspend fun react(store: MeshStore, to: Message, emoji: String) {
+        val id = newId()
+        val time = timeFor(to.talk)
+        val message = withContext(Dispatchers.IO) { store.addReaction(ownNode, to, id, emoji, clock(), time) } ?: return
+        send(store, message, id, to.talk, reactionText(store, to, emoji), time)
+    }
+
+    /** What goes on the air for a reaction with [emoji] to the message [to]. */
+    private suspend fun reactionText(store: MeshStore, to: Message, emoji: String): String {
+        if (isRoom(to.talk)) return coreReactionText(emoji, roomAuthor(to.from), roomHash(to.text))
+        val author = if (to.talk is Talk.Private) null else if (to.from == ownNode) self.name else {
+            withContext(Dispatchers.IO) { store.nameOf(to.from) } ?: book[to.from]?.name.orEmpty()
+        }
+        return coreReactionText(emoji, author, coreHash(to.text, to.stamp ?: (to.time / 1000)))
     }
 
     private suspend fun send(store: MeshStore, message: Long, id: Int, talk: Talk, text: String, time: Long) {
@@ -303,6 +399,155 @@ class MeshCoreRadio private constructor(
         false
     }
 
+    /** Asks [node] to let this radio in. The password goes no further than here. */
+    override suspend fun enter(node: Int, password: String): Entry = try {
+        val contact = reach(node)
+        val start = contact.key.substring(0, 6)
+        val answer = CompletableDeferred<Entry>()
+        entries[start] = answer
+        try {
+            // The way there may no longer work, so the second time everybody passes it on.
+            (0..1).firstNotNullOfOrNull { attempt ->
+                if (attempt > 0) orNull { session.ask(CoreCommand.resetPath(contact.key)) { it as? CoreFrame.Done } }
+                val sent = session.ask(CoreCommand.login(contact.key, password)) { it as? CoreFrame.Sent }
+                withTimeoutOrNull(sent.waitMs.coerceIn(MIN_ORDER_WAIT_MS, MAX_WAIT_MS)) { answer.await() }
+            } ?: Entry.Silent
+        } finally {
+            entries.remove(start, answer)
+        }
+    } catch (e: IOException) {
+        Log.i(TAG, "Could not ask to be let in", e)
+        Entry.Silent
+    }
+
+    /** Enters [room], where a blank [password] is for one that needs none or already knows this radio. */
+    suspend fun enterRoom(store: MeshStore, room: Int, password: String) {
+        if (_rooms.value[room] == RoomState.ENTERING) return
+        _rooms.update { it + (room to RoomState.ENTERING) }
+        val entry = enter(room, password)
+        if (entry is Entry.In) {
+            withContext(Dispatchers.IO) { store.setRoom(ownNode, room, entry.access) }
+            // The room stops telling a radio that did not confirm the last few posts, until it asks for something.
+            try {
+                book[room]?.let { contact -> orNull { session.ask(CoreCommand.status(contact.key)) { it as? CoreFrame.Sent } } }
+            } catch (e: IOException) {
+                Log.i(TAG, "Lost the radio in a room", e)
+            }
+        }
+        _rooms.update {
+            it + (room to when (entry) {
+                is Entry.In -> RoomState.IN
+                Entry.Refused -> RoomState.REFUSED
+                Entry.Silent -> RoomState.SILENT
+            })
+        }
+    }
+
+    /** Tells the rooms that the person is in that this radio is back, so that they give what it missed. */
+    suspend fun returnToRooms(store: MeshStore) {
+        for (room in withContext(Dispatchers.IO) { store.rooms(ownNode) }.keys) if (book[room] != null) enterRoom(store, room, "")
+    }
+
+    /** Leaves [room]. It has no word for that, and just gives up after a few posts that nobody confirms. */
+    suspend fun leaveRoom(store: MeshStore, room: Int) {
+        withContext(Dispatchers.IO) { store.setRoom(ownNode, room, null) }
+        _rooms.update { it - room }
+        val key = book[room]?.key ?: return
+        try {
+            orNull { session.ask(CoreCommand.logout(key)) { it as? CoreFrame.Done } }
+        } catch (e: IOException) {
+            Log.i(TAG, "Lost the radio on the way out of a room", e)
+        }
+    }
+
+    override suspend fun stats(node: Int): CoreStats? = try {
+        val contact = reach(node)
+        val start = contact.key.substring(0, 6)
+        val answer = CompletableDeferred<ByteString>()
+        counts[start] = answer
+        try {
+            val sent = session.ask(CoreCommand.status(contact.key)) { it as? CoreFrame.Sent }
+            withTimeoutOrNull(sent.waitMs.coerceIn(MIN_ORDER_WAIT_MS, MAX_WAIT_MS)) { answer.await() }?.let { coreStatsOf(it, contact.kind == CoreKind.ROOM) }
+        } finally {
+            counts.remove(start, answer)
+        }
+    } catch (e: IOException) {
+        Log.i(TAG, "Could not ask for the counts", e)
+        null
+    }
+
+    override suspend fun order(node: Int, order: String, awaits: Boolean): String? {
+        val key = (reach(node)).key
+        // The node puts this before what it says, which tells the answers apart.
+        val mark = "%02d".format(lastOrder.updateAndGet { (it + 1) % 100 })
+        val waiting = key.substring(0, 6) to mark
+        val answer = CompletableDeferred<String>()
+        orders[waiting] = answer
+        try {
+            val sent = session.ask(CoreCommand.order(key, "$mark|$order", newTime())) { it as? CoreFrame.Sent }
+            if (!awaits) return null
+            return withTimeoutOrNull((2 * sent.waitMs).coerceIn(MIN_ORDER_WAIT_MS, MAX_ORDER_WAIT_MS)) { answer.await() }
+        } finally {
+            orders.remove(waiting)
+        }
+    }
+
+    private fun onReply(message: CoreFrame.Message) {
+        val mark = message.text.substringBefore('|', "")
+        orders.remove((message.sender ?: return) to mark)?.complete(message.text.substringAfter('|').trim())
+    }
+
+    override fun kindOf(node: Int) = book[node]?.kind
+
+    private val remotes = ConcurrentHashMap<Int, RemoteControl>()
+
+    /** What the person is doing with [node], which lasts as long as this connection. */
+    fun remote(node: Int): RemoteControl = remotes.getOrPut(node) { RemoteControl(this, node) }
+
+    // It takes each change at once.
+    override val restarts get() = false
+
+    override suspend fun readSetup(known: RadioSetup?, groups: Set<SettingGroup>, onStep: (Float) -> Unit): RadioSetup {
+        self = session.ask(CoreCommand.start(APP_NAME)) { it as? CoreFrame.Self }
+        device = orNull { session.ask(CoreCommand.device) { it as? CoreFrame.Device } }
+        onStep(0.2f)
+        if (known == null || SettingGroup.CHANNELS in groups || slots.isEmpty()) listener.onChannels(readChannels())
+        listener.onNodes(listOf(self.facts(clock())))
+        onStep(1f)
+        return CoreSetup(self, device, slots).asSetup()
+    }
+
+    /** Only what is not as last read, and the settings of the air at the end. One that the radio refuses does not stop the others. */
+    override suspend fun writeSetup(setup: RadioSetup, groups: Set<SettingGroup>): Boolean {
+        val new = setup.core ?: return false
+        val (was, had) = self to device
+        val now = new.self
+        var isTaken = true
+        suspend fun write(command: ByteString) {
+            if (orNull { session.ask(command) { it as? CoreFrame.Done } } == null) isTaken = false
+        }
+        if (now.name != was.name) write(CoreCommand.setName(now.name))
+        if (now.lat != was.lat || now.lon != was.lon) write(CoreCommand.setPlace(now.lat ?: 0.0, now.lon ?: 0.0))
+        fun others(of: CoreFrame.Self) = listOf(of.manualAdd, of.telemetry, of.placePolicy, of.extraAcks)
+        if (others(now) != others(was)) write(CoreCommand.setOthers(now))
+        new.device?.pathHash?.takeIf { it != had?.pathHash }?.let { write(CoreCommand.setPathHash(it)) }
+        for (channel in new.channels) if (channel != slots.find { it.index == channel.index }) write(CoreCommand.setChannel(channel))
+        new.device?.pin?.takeIf { it != had?.pin }?.let { write(CoreCommand.setPin(it)) }
+        if (now.powerDbm != was.powerDbm) write(CoreCommand.setPower(now.powerDbm))
+        fun air(of: CoreFrame.Self, device: CoreFrame.Device?) = listOf(of.frequencyMHz, of.bandwidthKHz, of.spreadFactor, of.codingRate, device?.repeats)
+        if (air(now, new.device) != air(was, had)) write(CoreCommand.setRadio(now, new.device?.repeats))
+        return isTaken
+    }
+
+    /** Whether the radio was told to restart, after which the connection is lost and made again. */
+    suspend fun restart(): Boolean = try {
+        session.tell(CoreCommand.restart)
+        true
+    } catch (e: IOException) {
+        Log.i(TAG, "The radio did not get the order to restart", e)
+        false
+    }
+
     /** Makes the radio tell who it is: to everyone, through the repeaters, or only to those around. Whether it did. */
     suspend fun advertise(toAll: Boolean): Boolean = try {
         session.ask(CoreCommand.advertise(toAll)) { it as? CoreFrame.Done }
@@ -327,6 +572,8 @@ class MeshCoreRadio private constructor(
     private fun newId() = Random.nextInt(1, Int.MAX_VALUE)
 
     companion object {
+        private const val APP_NAME = "Mesh Analyzer"
+
         /** Greets the radio, and sets its clock. */
         suspend fun open(session: MeshCoreSession, listener: CoreListener, clock: () -> Long = System::currentTimeMillis): MeshCoreRadio {
             val device = try {
@@ -335,10 +582,11 @@ class MeshCoreRadio private constructor(
                 Log.i(TAG, "An old firmware", e)
                 null
             }
-            val self = session.ask(CoreCommand.start("Mesh Analyzer")) { it as? CoreFrame.Self }
+            val self = session.ask(CoreCommand.start(APP_NAME)) { it as? CoreFrame.Self }
             return MeshCoreRadio(session, self, device, listener, clock).apply {
                 // It refuses to go back in time, which is no harm.
                 orNull { session.ask(CoreCommand.setTime(clock() / 1000)) { it as? CoreFrame.Done } }
+                orNull { session.ask(CoreCommand.time) { it as? CoreFrame.Time } }?.let { ahead = maxOf(0, it.seconds - clock() / 1000) }
             }
         }
     }

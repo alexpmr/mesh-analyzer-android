@@ -62,7 +62,10 @@ class DeviceSettingsTest {
     @Test
     fun `every setting takes a new value and changes nothing else`() {
         assertEquals(deviceSettings.size, deviceSettings.map { it.id }.toSet().size)
-        for (setting in deviceSettings) {
+        // Those of a MeshCore radio are no part of this one.
+        val settings = deviceSettings.filter { !it.id.startsWith("core.") }
+        assertEquals(settings, deviceSettings.filter { it.of(setup) != null })
+        for (setting in settings) {
             val before = setting.of(setup)!!
             val after = when (val kind = setting.kind) {
                 Kind.Switch -> (!before.toBoolean()).toString()
@@ -72,11 +75,12 @@ class DeviceSettingsTest {
                 Kind.Address -> "192.168.1.254"
                 is Kind.Secret -> listOf("123456", "uma-senha", key.base64()).first(setting::accepts)
                 is Kind.OneOf -> kind.options.first { it.first != before }.first
+                is Kind.Written -> error("None of them is")
             }
             assertTrue(setting.id, setting.accepts(after))
             val then = setup.with(listOf(Change(setting, before, after)))
             assertEquals(setting.id, after, setting.of(then))
-            for (other in deviceSettings - setting) assertEquals("${setting.id} and ${other.id}", other.of(setup), other.of(then))
+            for (other in settings - setting) assertEquals("${setting.id} and ${other.id}", other.of(setup), other.of(then))
         }
     }
 

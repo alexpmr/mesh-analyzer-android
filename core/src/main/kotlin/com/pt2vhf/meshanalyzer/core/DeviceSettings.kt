@@ -23,7 +23,14 @@ import org.meshtastic.proto.Team
 import org.meshtastic.proto.User
 
 /** Everything a radio keeps that can be set from here. A section that the radio did not send is null, and stays out. */
-data class RadioSetup(val owner: User, val config: LocalConfig, val modules: LocalModuleConfig, val channels: List<Channel>)
+data class RadioSetup(
+    val owner: User?,
+    val config: LocalConfig,
+    val modules: LocalModuleConfig,
+    val channels: List<Channel>,
+    /** What a MeshCore radio keeps, which is all there is of one. */
+    val core: CoreSetup? = null,
+)
 
 /** What a value can be. All of them are written as text, the way the person types them. */
 sealed interface Kind {
@@ -33,6 +40,9 @@ sealed interface Kind {
     data class Words(val maxBytes: Int, val minBytes: Int = 0) : Kind
     data object Address : Kind
 
+    /** Something written in a way of its own. */
+    data class Written(val accepts: (String) -> Boolean) : Kind
+
     /** Never shown: it can only be replaced. */
     data class Secret(val accepts: (String) -> Boolean) : Kind
 
@@ -41,7 +51,7 @@ sealed interface Kind {
 }
 
 /** What can go wrong with a change, so that the person is told before. */
-enum class Danger { REGION, CHANNEL, BLUETOOTH, CABLE, KEYS }
+enum class Danger { REGION, CHANNEL, BLUETOOTH, CABLE, KEYS, REMOTE, ADMIN }
 
 enum class SettingGroup(val label: String) {
     OWNER("Identificação"),
@@ -72,6 +82,25 @@ enum class SettingGroup(val label: String) {
     TAK("TAK"),
 }
 
+fun Kind.accepts(value: String): Boolean = when (this) {
+    Kind.Switch -> value.toBooleanStrictOrNull() != null
+    is Kind.Whole -> value.toLongOrNull()?.let { it in range } == true
+    is Kind.Decimal -> value.replace(',', '.').toFloatOrNull()?.let { it in from..to } == true
+    is Kind.Words -> value.toByteArray().size in minBytes..maxBytes
+    Kind.Address -> addressOf(value) != null
+    is Kind.Written -> accepts(value)
+    is Kind.Secret -> accepts(value)
+    is Kind.OneOf -> options.any { it.first == value }
+}
+
+/** What the person reads for [value]. */
+fun Kind.tell(value: String): String = when (this) {
+    Kind.Switch -> if (value.toBoolean()) "ligado" else "desligado"
+    is Kind.Secret -> if (value.isEmpty()) "vazia" else "••••"
+    is Kind.OneOf -> options.find { it.first == value }?.second ?: value
+    else -> value.ifEmpty { "vazio" }
+}
+
 /** One setting. [read] gives null when this radio does not have it, and [write] gets only what [accepts] takes. */
 class Setting(
     val id: String,
@@ -81,28 +110,16 @@ class Setting(
     val danger: Danger?,
     private val read: (RadioSetup) -> String?,
     private val write: (RadioSetup, String) -> RadioSetup,
+    /** The channel it is of, in a MeshCore radio, which has room for too many to show them all. */
+    val slot: Int? = null,
 ) {
     fun of(setup: RadioSetup): String? = read(setup)
 
     fun set(setup: RadioSetup, value: String): RadioSetup = write(setup, value)
 
-    fun accepts(value: String): Boolean = when (kind) {
-        Kind.Switch -> value.toBooleanStrictOrNull() != null
-        is Kind.Whole -> value.toLongOrNull()?.let { it in kind.range } == true
-        is Kind.Decimal -> value.replace(',', '.').toFloatOrNull()?.let { it in kind.from..kind.to } == true
-        is Kind.Words -> value.toByteArray().size in kind.minBytes..kind.maxBytes
-        Kind.Address -> addressOf(value) != null
-        is Kind.Secret -> kind.accepts(value)
-        is Kind.OneOf -> kind.options.any { it.first == value }
-    }
+    fun accepts(value: String): Boolean = kind.accepts(value)
 
-    /** What the person reads for [value]. */
-    fun tell(value: String): String = when (kind) {
-        Kind.Switch -> if (value.toBoolean()) "ligado" else "desligado"
-        is Kind.Secret -> if (value.isEmpty()) "vazia" else "••••"
-        is Kind.OneOf -> kind.options.find { it.first == value }?.second ?: value
-        else -> value.ifEmpty { "vazio" }
-    }
+    fun tell(value: String): String = kind.tell(value)
 }
 
 data class Change(val setting: Setting, val before: String, val after: String)
@@ -122,6 +139,7 @@ fun RadioSetup.with(changes: List<Change>): RadioSetup = changes.fold(this) { se
 fun obstacleTo(setup: RadioSetup, changes: List<Change>): String? {
     changes.find { !it.setting.accepts(it.after) }?.let { return "Valor inválido: ${it.setting.group.label}, ${it.setting.label}." }
     val then = setup.with(changes)
+    if (setup.core != null && then.core != null) return obstacleTo(setup.core, then.core)
     val used = then.channels.map { it.role != Channel.Role.DISABLED }
     if (used.indexOf(false).let { gap -> gap >= 0 && used.drop(gap).any { it } }) return "Os canais em uso precisam ser seguidos, sem pular nenhum."
     // Without a key, whatever goes in it is open, and the person may not know.
@@ -170,9 +188,9 @@ private class Part<M : Message<M, B>, B : Message.Builder<M, B>>(
     private val put: (RadioSetup, M) -> RadioSetup,
 ) {
     fun add(id: String, label: String, kind: Kind, danger: Danger?, read: (M) -> String, write: B.(String) -> Unit) {
-        into += Setting("$prefix.$id", group, titled + label, kind, danger, { get(it)?.let(read) }) { setup, value ->
+        into += Setting("$prefix.$id", group, titled + label, kind, danger, { get(it)?.let(read) }, { setup, value ->
             get(setup)?.let { put(setup, it.newBuilder().apply { write(value) }.build()) } ?: setup
-        }
+        })
     }
 
     fun switch(id: String, label: String, danger: Danger? = null, read: (M) -> Boolean, write: B.(Boolean) -> Unit) =
@@ -210,7 +228,7 @@ private val deviceRoles = mapOf(
 )
 
 /** Every setting, in the order of the screen. */
-val deviceSettings: List<Setting> by lazy { buildList { basics(); modules() } }
+val deviceSettings: List<Setting> by lazy { buildList { basics(); modules(); core() } }
 
 private fun MutableList<Setting>.basics() {
     Part(this, SettingGroup.OWNER, "owner", "", { it.owner }) { setup, it -> setup.copy(owner = it) }.run {
