@@ -34,11 +34,16 @@ Falta testar com rádio real:
 
 ## Depois da 0.4.0
 
-Só registro. Item ditado pelo mantenedor em 27/12/2026:
+Só registro. Itens ditados pelo mantenedor em 27/12/2026:
 
 - **Precisão da posição dos canais em forma amigável**, como no app do Meshtastic, no lugar dos números 0, 15 e 32. Leitura: três opções, "Não enviar", "Aproximada" e "Exata", e na aproximada a distância em metros ou quilômetros (15 = cerca de 729 m, 13 = cerca de 2,9 km). A lista de confirmação antes de gravar também mostra o texto, não o número.
   - Avisar na tela que, com firmware 2.8 ou mais novo, um canal público (sem chave, com a chave padrão ou com chave de um byte) vai no máximo até 15, cerca de 729 m, mesmo com 32 gravado. O app do Meshtastic desliga a opção exata nesses canais e para o controle em 15.
   - O rádio anuncia a posição só no primeiro canal com precisão diferente de "Não enviar". Para a posição exata em um canal próprio, o Principal precisa ficar em "Não enviar"; vale dizer isso na tela.
+- **Baixar as mensagens pendentes ao conectar em um nó.** Leitura: trazer para o app o que o rádio guardou enquanto o app estava desconectado. O que o código faz hoje (lido, não reproduzido em teste nem com rádio):
+  - **Meshtastic: há um defeito, parte das pendentes pode se perder.** O rádio guarda na memória os últimos pacotes (de 8 a 32, conforme a placa e o firmware) e os entrega logo que termina de mandar os ajustes, antes da lista de nós. O `followMesh`, no `RecorderService.kt`, lê o `client.fromRadio` e descarta o pacote enquanto `client.configBundle` é nulo, o que dura até o fim da lista de nós. O que chega nesse intervalo some, e o rádio não manda de novo. Existe desde a 0.1.0. Correção provável: ler as mensagens do `client.packets`, que segura esses pacotes e os entrega depois de conectar. Conferir também a volta da conexão e não duplicar.
+  - **Meshtastic, Store & Forward: falta.** O app não lê esses pacotes nem pede o histórico, quando o próprio nó é o servidor ou quando há um na rede. O SDK já tem `requestLocalHistory` e `requestHistory`. Pela rede, o pedido gasta tempo de ar e não vale no canal público padrão: não fazer sozinho.
+  - **MeshCore: já faz.** Ao conectar, depois dos nós e dos canais, o app lê a fila do rádio até o fim. Falta conferir com rádio real.
+  - **"Só cobertura"**: no MeshCore as mensagens ficam no rádio; no Meshtastic, são lidas e não são guardadas. Decidir se a tela deve avisar.
 
 ## 0.3.0
 
