@@ -47,6 +47,9 @@ private fun SharedPreferences.number(key: String, usual: Int) = Choice(this, key
 
 enum class MapTheme { AUTO, LIGHT, DARK }
 
+/** Which of the two kinds of network the map shows. */
+enum class MapNetwork { ALL, MESHTASTIC, MESHCORE }
+
 enum class LineKind { SOLID, DASHED, DOTTED }
 
 /** How links are drawn on the map. */
@@ -140,6 +143,7 @@ class Settings(context: Context, name: String = "settings") {
     val showTraffic = Option(prefs, "show_traffic", usual = true)
     val showRoutes = Option(prefs, "show_routes")
     val showRadar = Option(prefs, "show_radar")
+    val mapNetwork = prefs.oneOf("map_network", MapNetwork.ALL)
 
     /** In percent. */
     val radarOpacity = prefs.number("radar_opacity", 65)
@@ -213,10 +217,25 @@ class Settings(context: Context, name: String = "settings") {
         }
     }
 
+    /**
+     * Whether the radio on the cable at [address] is a MeshCore one, as its maker's numbers do not tell; null when that is not
+     * known. Those used before the app knew MeshCore were all Meshtastic.
+     */
+    fun isCableMeshCore(address: String): Boolean? = when (prefs.getString("cable_$address", null)) {
+        "meshcore" -> true
+        "meshtastic" -> false
+        null -> if (knownRadios.value.any { it.address == address }) false else null
+        else -> null
+    }
+
+    fun setCableMeshCore(address: String, isCore: Boolean?) =
+        prefs.edit { putString("cable_$address", if (isCore == null) "unknown" else if (isCore) "meshcore" else "meshtastic") }
+
     /** Drops the radio at [address], and what was read from it. */
     fun forgetRadio(address: String) {
         saveKnown(_knownRadios.value.filter { it.address != address })
         setLogSetup(address, null)
+        prefs.edit { remove("cable_$address") }
         if (radio.value?.address == address) setRadio(_knownRadios.value.firstOrNull())
     }
 

@@ -36,7 +36,7 @@ private val ownKeys = setOf("install_id", "accepted")
 /** What makes the phone or the radio send something. A copy may turn these off, but only the person turns them on. */
 private val consents = setOf("share", "active_mode", "check_presence", "fill_in", "auto_reply")
 
-private fun isCopied(key: String) = key !in ownKeys && !key.startsWith("log_")
+private fun isCopied(key: String) = key !in ownKeys && !key.startsWith("log_") && !key.startsWith("cable_")
 
 /** What a copy has, for the person to know which one it is. */
 data class BackupFacts(val madeAt: Long, val version: String, val messages: Long, val readings: Int)

@@ -28,11 +28,14 @@ private val PREFERRED_WAIT = 10.seconds
 
 /** A radio for the person to choose. [link] says how this phone knows it when it is not simply advertising nearby. */
 data class FoundRadio(val radio: Radio, val link: Link) {
-    /** A MeshCore radio speaks another language, which the app does not know yet. */
-    val isMeshCore get() = !radio.isUsb && isMeshCoreName(radio.name)
+    val isMeshCore get() = radio.isMeshCore
 }
 
-private fun isMeshCoreName(name: String?) = name?.startsWith("MeshCore-") == true
+/** Whether it is known by its name to be a MeshCore radio, which speaks another language. On the cable the name does not tell. */
+val Radio.isMeshCore get() = !isUsb && isMeshCoreName(name)
+
+// The names that the firmware gives. What it offers over Bluetooth is no sign, as other devices offer the same.
+private fun isMeshCoreName(name: String?) = listOf("MeshCore-", "Whisper-", "WisCore-").any { name?.startsWith(it) == true }
 
 /** What a device that advertises nearby is: a radio, or null for anything else, which only shows that the scan works. */
 class Heard(val address: String, val radio: Radio?)
@@ -108,7 +111,7 @@ suspend fun Context.findRadio(radios: List<Radio>, known: Set<String>): Radio {
     if (radios.size == 1) return preferred
     val seen = radios.map { it.address }.filterTo(mutableSetOf()) { it in known && isRadioInUse(it) }
     usbRadios().mapTo(seen) { it.address }
-    val sightings = sightings(withCable = radios.any { it.isUsb })
+    val sightings = sightings(withCable = radios.any { it.isUsb }, withCore = radios.any { it.isMeshCore })
     if (preferred.address !in seen) {
         withTimeoutOrNull(PREFERRED_WAIT) {
             sightings.first {
@@ -123,8 +126,12 @@ suspend fun Context.findRadio(radios: List<Radio>, known: Set<String>): Radio {
 }
 
 /** The address of each radio as it shows up. Without Bluetooth, the cable still works. */
-private fun Context.sightings(withCable: Boolean): Flow<String> {
-    val nearby = BleScanner.scan().map { it.address }
+private fun Context.sightings(withCable: Boolean, withCore: Boolean): Flow<String> {
+    val meshtastic = BleScanner.scan().map { it.address }
+    val nearby = if (!withCore) meshtastic else {
+        val scanner = Scanner { filters { match { services = listOf(CORE_SERVICE_UUID) } } }
+        merge(meshtastic, scanner.advertisements.map { it.identifier })
+    }
     if (!withCable) return nearby
     val cabled = flow {
         while (true) {

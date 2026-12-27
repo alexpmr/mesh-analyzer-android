@@ -25,18 +25,24 @@ import com.pt2vhf.meshanalyzer.core.CONNECT_SETTLE_MS
 import com.pt2vhf.meshanalyzer.core.CUSTOM_PRESET
 import com.pt2vhf.meshanalyzer.core.Cell
 import com.pt2vhf.meshanalyzer.core.Check
+import com.pt2vhf.meshanalyzer.core.Contents
 import com.pt2vhf.meshanalyzer.core.Fix
 import com.pt2vhf.meshanalyzer.core.LoraSettings
+import com.pt2vhf.meshanalyzer.core.NodeFacts
 import com.pt2vhf.meshanalyzer.core.Outcome
 import com.pt2vhf.meshanalyzer.core.Reading
 import com.pt2vhf.meshanalyzer.core.Sample
 import com.pt2vhf.meshanalyzer.core.SilenceWatch
+import com.pt2vhf.meshanalyzer.core.Translated
 import com.pt2vhf.meshanalyzer.core.airIn
 import com.pt2vhf.meshanalyzer.core.batteryIn
 import com.pt2vhf.meshanalyzer.core.contentsOf
 import com.pt2vhf.meshanalyzer.core.factsOf
 import com.pt2vhf.meshanalyzer.core.heardAt
 import com.pt2vhf.meshanalyzer.core.isAirBusy
+import com.pt2vhf.meshanalyzer.core.isCorePreset
+import com.pt2vhf.meshanalyzer.core.isMeshCore
+import com.pt2vhf.meshanalyzer.core.isNode
 import com.pt2vhf.meshanalyzer.core.nextCheck
 import com.pt2vhf.meshanalyzer.core.problemsIn
 import com.pt2vhf.meshanalyzer.core.quoteOf
@@ -53,6 +59,7 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.random.Random
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -237,7 +244,7 @@ class RecorderService : Service() {
                 onPhase(phase)
             }
             try {
-                recordFrom(radio.address, fix, onRadioPhase)
+                recordFrom(radio, fix, onRadioPhase)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -260,8 +267,14 @@ class RecorderService : Service() {
      * coverage only, it follows the radio's log where it can, because every connected app gets the whole log, so it works
      * with or without the official app. A radio that gives no log is read packet by packet all the same.
      */
-    private suspend fun recordFrom(address: String, fix: StateFlow<Fix?>, onPhase: (Phase) -> Unit) {
-        if (isUsbAddress(address)) recordFromCable(address, fix, onPhase)
+    private suspend fun recordFrom(radio: Radio, fix: StateFlow<Fix?>, onPhase: (Phase) -> Unit) {
+        val address = radio.address
+        if (radio.isUsb) recordFromCable(address, fix, onPhase)
+        if (radio.isMeshCore) {
+            // It takes one app at a time, whatever that app wants of it.
+            waitUntilFree(address, ASK_ALONE_MS, onPhase)
+            followMeshCore(address, onPhase) { session, onUsePhase -> recordFromCore(session, fix, onUsePhase) }
+        }
         val settings = (application as AnalyzerApp).settings
         if (!settings.coverageOnly.on.value) {
             // Android may call a radio connected with no app holding it, so this does not wait for ever.
@@ -305,18 +318,91 @@ class RecorderService : Service() {
 
     /** Plugs in and out until cancelled. The cable carries both the log and the packets. */
     private suspend fun recordFromCable(address: String, fix: StateFlow<Fix?>, onPhase: (Phase) -> Unit): Nothing {
+        val settings = (application as AnalyzerApp).settings
         while (true) {
             val device = awaitUsb(address) { onPhase(Phase.CABLE) }
             onPhase(Phase.CONNECTING)
+            var worked = false
+            fun onUsePhase(isCore: Boolean) = { phase: Phase ->
+                if (phase == Phase.CONNECTED) {
+                    worked = true
+                    settings.setCableMeshCore(address, isCore)
+                }
+                onPhase(phase)
+            }
             try {
-                recordFromClient(usbClient(device), fix, onPhase, comesBack = false)
+                val wasCore = settings.isCableMeshCore(address)
+                // A MeshCore radio says at once that it is one. Asked first, because it would be lost with what a Meshtastic one is told.
+                val isCore = wasCore != false && useCable(device) { session ->
+                    (wasCore == true || session.isMeshCore()).also { if (it) recordFromCore(session, fix, onUsePhase(true)) }
+                }
+                if (!isCore) recordFromClient(usbClient(device), fix, onUsePhase(false), comesBack = false)
             } catch (e: Exception) {
                 currentCoroutineContext().ensureActive()
                 Log.i("Recorder", "Lost the cable", e)
+                // Another radio with the same maker's numbers may be there now.
+                if (!worked) settings.setCableMeshCore(address, null)
             }
             listening = null
             onPhase(Phase.RECONNECTING)
             delay(3_000)
+        }
+    }
+
+    /** Follows a MeshCore radio until the connection ends, which is always by an exception. It gives no log, so there are no test signals. */
+    private suspend fun recordFromCore(session: MeshCoreSession, fix: StateFlow<Fix?>, onPhase: (Phase) -> Unit): Unit = coroutineScope {
+        val app = application as AnalyzerApp
+        val coverageOnly = app.settings.coverageOnly.on.value
+        val opened = CompletableDeferred<MeshCoreRadio>()
+        val radio = MeshCoreRadio.open(
+            session,
+            object : CoreListener {
+                override suspend fun onTold(told: Translated) {
+                    val own = opened.await().ownNode
+                    batteryIn(told.packet, own)?.let(::onBattery)
+                    if (!coverageOnly) take(app, told.packet, told.contents, own)
+                }
+
+                override suspend fun onNodes(nodes: List<NodeFacts>) = withContext(Dispatchers.IO) { app.mesh.addNodes(nodes) }
+
+                override suspend fun onHeard(heard: Translated) = opened.await().let { keep(heard.packet, it.ownNode, it.lora, fix.value) }
+            },
+        )
+        opened.complete(radio)
+        onPhase(Phase.CONNECTED)
+        launch {
+            while (true) {
+                listening = Listening(radio.lora, SystemClock.elapsedRealtime() + 5_000)
+                delay(1_000)
+            }
+        }
+        launch { radio.watchStatus() }
+        try {
+            if (!coverageOnly) launch { followCore(app, radio) }
+            radio.follow(coverageOnly)
+            throw IOException("Disconnected")
+        } finally {
+            listening = null
+            setMesh(null)
+        }
+    }
+
+    /** Reads what the radio knows, and then tends to the messages until cancelled. */
+    private suspend fun followCore(app: AnalyzerApp, radio: MeshCoreRadio): Unit = coroutineScope {
+        val own = radio.ownNode
+        val known = radio.readNodes()
+        val names = radio.readChannels()
+        val changes = withContext(Dispatchers.IO) {
+            app.mesh.setChannels(own, names)
+            app.mesh.joinFavorites(own, known.map { it.num }.toSet(), known.filter { it.isFavorite }.map { it.num }.toSet())
+        }
+        app.settings.setOwnNode(own)
+        setMesh(radio)
+        launch { tend(app) }
+        launch { watchTroubles(app, own, isCore = true) }
+        radio.readMessages(areLive = false)
+        for ((node, favorite) in changes) if (radio.setFavorite(node, favorite)) {
+            withContext(Dispatchers.IO) { app.mesh.setRadioFavorite(own, node, favorite) }
         }
     }
 
@@ -451,7 +537,7 @@ class RecorderService : Service() {
             awaitCancellation()
         } finally {
             sender = null
-            _mesh.value = null
+            setMesh(null)
             withContext(NonCancellable) { client.disconnect() }
         }
     }
@@ -461,12 +547,12 @@ class RecorderService : Service() {
         val app = application as AnalyzerApp
         launch {
             client.connection.map { it is ConnectionState.Connected }.distinctUntilChanged().collectLatest { connected ->
-                _mesh.value = null
+                setMesh(null)
                 if (!connected) return@collectLatest
                 val config = client.configBundle.filterNotNull().first()
                 val own = config.myInfo.my_node_num
-                val radio = MeshRadio(client, own)
-                _mesh.value = radio
+                val radio = MeshtasticRadio(client, own)
+                setMesh(radio)
                 app.settings.setOwnNode(own)
                 val known = try {
                     client.nodeSnapshot().values
@@ -482,7 +568,7 @@ class RecorderService : Service() {
                     withContext(Dispatchers.IO) { app.mesh.setRadioFavorite(own, node, favorite) }
                 }
                 coroutineScope {
-                    launch { watchTroubles(app, own) }
+                    launch { watchTroubles(app, own, isCore = false) }
                     checkNodes(app, radio)
                 }
             }
@@ -494,6 +580,33 @@ class RecorderService : Service() {
                 withContext(Dispatchers.IO) { app.mesh.setChannels(config.myInfo.my_node_num, channelNames(channels, preset)) }
             }
         }
+        launch { tend(app) }
+        client.fromRadio.collect { message ->
+            val packet = message.packet ?: return@collect
+            val own = client.configBundle.value?.myInfo?.my_node_num ?: return@collect
+            take(app, packet, contentsOf(packet, own, System.currentTimeMillis()), own)
+        }
+    }
+
+    /** Stores what the radio [own] received, tells the person of it, and answers what is to be answered. */
+    private suspend fun take(app: AnalyzerApp, packet: MeshPacket, contents: Contents, own: Int) {
+        questions.onPacket(packet)
+        val now = System.currentTimeMillis()
+        val new = withContext(Dispatchers.IO) { app.mesh.add(packet, contents, own, now) }
+        if (new != null) notifyMessage(new, own)
+        airIn(packet, own)?.let { (channel, transmitting) -> air = Air(channel, transmitting, SystemClock.elapsedRealtime()) }
+        if (packet.from == own || !packet.from.isNode() || now - heardAt(packet, now) > FRESH_MS) return
+        _traffic.tryEmit(packet.from)
+        val radio = _mesh.value?.takeIf { !isAirBusy() } ?: return
+        if (new != null && app.settings.autoReply.on.value && autoReply.wants(contents.text!!, packet.from, own, heardAt(packet, now), now)) {
+            reply(app, radio, new, packet)
+        }
+        // Someone heard over the internet may be far from any radio.
+        if (!packet.via_mqtt) sendWaiting(app, radio, Talk.Private(packet.from), dueBy = null)
+    }
+
+    /** Sends the messages that wait, gives up on old ones and forgets what is no longer kept. Runs until cancelled. */
+    private suspend fun tend(app: AnalyzerApp): Unit = coroutineScope {
         launch {
             while (true) {
                 val now = System.currentTimeMillis()
@@ -511,34 +624,17 @@ class RecorderService : Service() {
                 delay(60 * 60_000)
             }
         }
-        client.fromRadio.collect { message ->
-            val packet = message.packet ?: return@collect
-            val own = client.configBundle.value?.myInfo?.my_node_num ?: return@collect
-            questions.onPacket(packet)
-            val now = System.currentTimeMillis()
-            val contents = contentsOf(packet, own, now)
-            val new = withContext(Dispatchers.IO) { app.mesh.add(packet, contents, own, now) }
-            if (new != null) notifyMessage(new, own)
-            airIn(packet, own)?.let { (channel, transmitting) -> air = Air(channel, transmitting, SystemClock.elapsedRealtime()) }
-            if (packet.from == own || now - heardAt(packet, now) > FRESH_MS) return@collect
-            _traffic.tryEmit(packet.from)
-            val radio = _mesh.value?.takeIf { !isAirBusy() } ?: return@collect
-            if (new != null && app.settings.autoReply.on.value && autoReply.wants(contents.text!!, packet.from, own, heardAt(packet, now), now)) {
-                reply(app, radio, new, packet)
-            }
-            // Someone heard over the internet may be far from any radio.
-            if (!packet.via_mqtt) sendWaiting(app, radio, Talk.Private(packet.from), dueBy = null)
-        }
     }
 
     /** Tells the person of what goes wrong in the network, once for each problem until it is over. Runs until cancelled. */
-    private suspend fun watchTroubles(app: AnalyzerApp, own: Int) {
+    private suspend fun watchTroubles(app: AnalyzerApp, own: Int, isCore: Boolean) {
         // What the radio heard while the phone was away takes a moment to come.
         delay(TROUBLES_START_MS)
         while (true) {
             val wanted = app.settings.alerts.filterValues { it.on.value }.keys
             val told = app.settings.toldProblems.value.value
-            val nodes = withContext(Dispatchers.IO) { app.mesh.nodes() }
+            // This radio knows nothing new of the other kind of network.
+            val nodes = withContext(Dispatchers.IO) { app.mesh.nodes() }.filter { it.isMeshCore == isCore }
             val channelUse = air?.takeIf { SystemClock.elapsedRealtime() - it.at < AIR_NEWS_MS }?.channelUse
             val problems = problemsIn(nodes, channelUse, own, told, System.currentTimeMillis()).filterTo(mutableSetOf()) { it.trouble in wanted }
             for (over in told - problems) dismissProblem(over)
@@ -603,7 +699,8 @@ class RecorderService : Service() {
 
     private suspend fun store(sample: Sample) {
         val app = application as AnalyzerApp
-        val share = app.settings.share.value
+        // The public map is of the Meshtastic network.
+        val share = app.settings.share.value && !isCorePreset(sample.preset)
         withContext(Dispatchers.IO) { app.store.add(sample, queue = share) }
         if (share) UploadWorker.schedule(app)
     }
@@ -674,6 +771,14 @@ class RecorderService : Service() {
         /** The radio that can send messages now; null when there is none. */
         val mesh: StateFlow<MeshRadio?> = _mesh.asStateFlow()
 
+        /** The same, when its settings can be read and written. */
+        private val _configurable = MutableStateFlow<Configurable?>(null)
+
+        private fun setMesh(radio: MeshRadio?) {
+            _configurable.value = radio as? Configurable
+            _mesh.value = radio
+        }
+
         /** Outlives the screen it was written on. */
         private val sending = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
@@ -693,7 +798,10 @@ class RecorderService : Service() {
                 val names = withContext(Dispatchers.IO) { app.mesh.nodes().associateBy { it.num } }
                 // The nodes are still repeating what came.
                 delay(HEARD_REST_MS)
-                radio.sendText(app.mesh, message.talk, quoteOf(names.publicName(message.from), message.text) + receptionText(packet), once = true)
+                val reception = receptionText(packet)
+                val quoted = quoteOf(names.publicName(message.from), message.text) + reception
+                val fits = quoted.encodeToByteArray().size <= radio.maxTextBytes(message.talk)
+                radio.sendText(app.mesh, message.talk, if (fits) quoted else reception, once = true)
             }
         }
 
@@ -768,7 +876,7 @@ class RecorderService : Service() {
 
         val questions = Questions()
 
-        val device = DeviceEditor(_mesh)
+        val device = DeviceEditor(_configurable)
 
         fun ask(radio: MeshRadio, node: Int, ask: Ask) {
             sending.launch { radio.ask(questions, node, ask) }
