@@ -23,7 +23,7 @@ Só registro: implementar quando o mantenedor pedir a versão.
 - **Engrenagem em todas as telas**, pedido pelo mantenedor em 27/12/2026. Hoje o botão de Configurações só aparece no mapa; faltam as abas Nós, Mensagens e Tráfego.
 - **Mapeamento ativo ligado por padrão**, pedido pelo mantenedor em 27/12/2026. Hoje o modo ativo nasce desligado e liga quando a pessoa aceita o aviso "O rádio vai transmitir", na primeira abertura; com "Agora não", fica desligado.
 - **Envio para o mapa público ligado por padrão**, pedido pelo mantenedor em 27/12/2026. Hoje a opção já nasce ligada (`share`, em `Settings.kt`), mas nada é gravado nem enviado antes do aceite do aviso de localização.
-  - A definir ao implementar, nos dois itens: o que muda em relação a hoje. Proposta: manter os avisos da primeira abertura, com as duas opções já ligadas depois do aceite, e decidir se o "Agora não" do modo ativo continua e o que fazer com quem já o escolheu. O aviso de localização é separado por exigência do Google Play.
+  - Decidido pelo mantenedor em 27/12/2026, sobre começar a enviar só depois do aceite na primeira abertura: "Sim, de acordo com a marcação da pessoa." Leitura, para os dois itens: as opções vêm marcadas, nada transmite nem é enviado antes do aceite, e vale o que a pessoa marcar. Quem já escolheu "Agora não" ou desligou uma opção continua como escolheu. O aviso de localização segue separado, por exigência do Google Play.
   - Conferir antes de publicar: a política de privacidade no site e as declarações do Google Play precisam descrever o mesmo comportamento.
 
 ## 0.3.0
