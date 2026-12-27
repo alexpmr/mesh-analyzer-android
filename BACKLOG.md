@@ -49,6 +49,15 @@ Só registro. Itens ditados pelo mantenedor em 27/12/2026:
   - O mapa público não é afetado: o app já o pede sem período, e o limite do servidor (8.000 células por resposta) não muda.
   - Rotas: o app lê no máximo as 2.000 mais recentes, então com muito histórico a opção não traz todas.
   - Com muitos nós, o mapa pode ficar mais lento e cheio: ele não agrupa nós próximos e redesenha tudo quando chega novidade. Medir com milhares de nós antes de lançar. Nós antigos já se distinguem pelo anel laranja.
+- **Mapa: tudo ligado por padrão.** Leitura: as camadas de "O que mostrar". Já nascem ligadas todas, menos **Rotas e gargalos** e **Radar de chuva**, que passam a ligadas. Quem já ligou ou desligou uma delas fica como está. Não muda os aceites de envio, de localização e de transmissão.
+  - **Radar de chuva:** ligado, a RainViewer recebe a região que está no mapa. Por padrão, isso aconteceria sem a pessoa escolher: rever o aviso da primeira abertura, a política de privacidade e as declarações do Google Play antes de lançar, e só começar depois do aceite. As cores da chuva também podem se confundir com as da cobertura e gastam dados. Confirmar com o mantenedor.
+  - **Rotas e gargalos** passa por cima dos enlaces: com muito histórico, e com "Todo o período", o mapa pode ficar carregado. O desenho já para nas 80 rotas mais recentes.
+- **Animação dos pacotes como na versão para PC.** O app já tem "Animar o tráfego", ligado por padrão: um anel cresce no nó que enviou o pacote, por 1,2 s, até 18 ao mesmo tempo. No PC (0.7.8, `pulseNewPackets` em `mesh_analyzer/ui.html`) a ideia é a mesma, um pulso no nó de origem, sem linha andando entre os nós, porque o caminho não é conhecido. O que o PC tem e falta aqui:
+  - Cor pela origem: azul para rádio, roxo para internet/MQTT. Pulso preenchido, que some aos poucos.
+  - Duração escolhida de 1 a 5 s (padrão 2 s) e velocidade de 0,5x a 4x.
+  - Linha "Tráfego observado", com o tipo do pacote, de quem e para quem, também quando o nó não tem posição, com a conta desses. Aqui, nó sem posição não mostra nada.
+  - No PC a animação pede a camada Nós ligada, e segue os filtros do mapa.
+  - Se o pedido for o pacote andando pelas linhas, é recurso novo nos dois: só em trechos conhecidos, como os de um traceroute.
 
 ## 0.3.0
 
