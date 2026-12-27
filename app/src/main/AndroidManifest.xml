@@ -18,6 +18,11 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
+    <!-- To know whether the official app is there, as it may be holding the radio. -->
+    <queries>
+        <package android:name="com.geeksville.mesh" />
+    </queries>
+
     <!-- The readings are a track of where the person went, so they stay out of cloud backups. -->
     <application
         android:name=".AnalyzerApp"

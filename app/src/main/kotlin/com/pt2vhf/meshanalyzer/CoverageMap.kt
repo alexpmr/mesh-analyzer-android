@@ -56,12 +56,16 @@ private const val PICKED_RADIUS_PX = 16f
 private const val HEARD_RADIUS_PX = 3.5f
 private const val FRAME_MARGIN = 0.0004
 
-// Half the spacing of the readings kept, so that neighbours touch. It does not stand for how far the signal reaches.
+// Half the spacing of the readings kept. It does not stand for how far the signal reaches.
 private const val SPOT_RADIUS_M = 27.5f
 private const val SPOT_MIN_PX = 4f
 
-// A little over half an area at zoom 13, so that neighbours touch.
+// A little over half an area at zoom 13.
 private const val PUBLIC_MIN_PX = 7f
+
+// In those halves: how far a patch of heat goes, fading, and the size of a place with nothing heard.
+private const val HEAT_SPREAD = 3.4f
+private const val SILENCE_SPREAD = 0.7f
 
 /** Apart from the qualities, and visible on both maps. */
 private const val PICKED_COLOR = 0xFF2563EB.toInt()
@@ -94,6 +98,12 @@ class MapCamera {
     internal var mesh by mutableStateOf<MeshFeatures?>(null)
     internal var onNode: (Int) -> Unit = {}
     internal var onMark: (Int) -> Unit = {}
+
+    /** For a long press on a node. */
+    internal var onMenu: (Int) -> Unit = {}
+
+    /** The route that takes the place of the network, while there is one. */
+    internal var route by mutableStateOf<RoutePicture?>(null)
 
     /** Whether a packet makes its node pulse. */
     internal var showsTraffic = true
@@ -202,6 +212,11 @@ fun CoverageMap(
                 node?.getNumberProperty(MARK_ID)?.let { camera.onMark(it.toInt()) }
                 node != null
             }
+            map.addOnMapLongClickListener { place ->
+                val node = map.queryRenderedFeatures(map.projection.toScreenLocation(place), *NODE_LAYERS).firstNotNullOfOrNull { it.getNumberProperty(NODE_NUM) }
+                node?.let { camera.onMenu(it.toInt()) }
+                node != null
+            }
             camera.map = map
             ready = map
         }
@@ -237,9 +252,10 @@ fun CoverageMap(
         val (_, style) = loaded ?: return@LaunchedEffect
         camera.publicGeoJson.takeIf { showPublic }.orNothing().let { style.getSourceAs<GeoJsonSource>(PUBLIC)?.setGeoJson(it) }
     }
-    LaunchedEffect(loaded, camera.mesh) {
+    LaunchedEffect(loaded, camera.mesh, camera.route) {
         val (_, style) = loaded ?: return@LaunchedEffect
-        camera.mesh?.let { showMesh(style, it) }
+        (camera.route?.mesh ?: camera.mesh)?.let { showMesh(style, it) }
+        showRoute(style, camera.route)
     }
     LaunchedEffect(loaded, camera.picked) {
         val (_, style) = loaded ?: return@LaunchedEffect
@@ -282,40 +298,47 @@ private fun addCoverage(style: Style, palette: Palette) {
             .map { Expression.stop(it.name, Expression.color(palette.of(it).toArgb())) }
             .toTypedArray(),
     )
-    // Areas of about 110 m, larger when zoomed out so that there are never too many. They have no outline, which tells
-    // them from this phone's own, drawn over them.
-    style.addSource(GeoJsonSource(PUBLIC))
-    style.addLayer(
-        CircleLayer(PUBLIC_SPOTS, PUBLIC).withProperties(
-            PropertyFactory.circleColor(color),
-            PropertyFactory.circleRadius(
-                Expression.interpolate(
-                    Expression.exponential(2f),
-                    Expression.zoom(),
-                    Expression.stop(13f, PUBLIC_MIN_PX),
-                    Expression.stop(22f, PUBLIC_MIN_PX * (1 shl 9)),
-                ),
-            ),
-            PropertyFactory.circleOpacity(0.4f),
-        ),
+    // Each reading is a patch that fades to nothing, so that neighbours run into each other. The clearest is drawn last, and
+    // so the colour tells how good the signal was and never how many readings there are.
+    val isSilent = Expression.eq(Expression.get("quality"), Expression.literal(Quality.SILENT.name))
+    val clearestLast = Expression.match(
+        Expression.get("quality"),
+        Expression.literal(0),
+        *Quality.entries.map { Expression.stop(it.name, it.ordinal) }.toTypedArray(),
     )
-    style.addSource(GeoJsonSource(COVERAGE))
-    // Grows with the map from a dot that stays visible when zoomed out.
-    val radius = Expression.interpolate(
+    fun CircleLayer.asHeat(radius: Expression, opacity: Float) = withFilter(Expression.not(isSilent)).withProperties(
+        PropertyFactory.circleColor(color),
+        PropertyFactory.circleRadius(radius),
+        PropertyFactory.circleBlur(1f),
+        PropertyFactory.circleOpacity(opacity),
+        PropertyFactory.circleSortKey(clearestLast),
+    )
+    fun CircleLayer.asSilence(radius: Expression) = withFilter(isSilent).withProperties(
+        PropertyFactory.circleColor(color),
+        PropertyFactory.circleRadius(radius),
+        PropertyFactory.circleOpacity(0.6f),
+    )
+    // Areas of about 110 m, larger when zoomed out so that there are never too many. They are fainter than this phone's own.
+    fun publicRadius(times: Float) = Expression.interpolate(
         Expression.exponential(2f),
         Expression.zoom(),
-        Expression.stop(12f, SPOT_MIN_PX),
-        Expression.stop(22f, Expression.product(Expression.get("stretch"), Expression.literal(SPOT_RADIUS_M * PX_PER_M_AT_22))),
+        Expression.stop(13f, PUBLIC_MIN_PX * times),
+        Expression.stop(22f, PUBLIC_MIN_PX * times * (1 shl 9)),
     )
-    style.addLayer(
-        CircleLayer("coverage-spots", COVERAGE).withProperties(
-            PropertyFactory.circleColor(color),
-            PropertyFactory.circleRadius(radius),
-            PropertyFactory.circleOpacity(0.45f),
-            PropertyFactory.circleStrokeColor(color),
-            PropertyFactory.circleStrokeWidth(2f),
-        ),
+    // Grows with the map from a dot that stays visible when zoomed out.
+    fun ownRadius(times: Float) = Expression.interpolate(
+        Expression.exponential(2f),
+        Expression.zoom(),
+        Expression.stop(12f, SPOT_MIN_PX * times),
+        Expression.stop(22f, Expression.product(Expression.get("stretch"), Expression.literal(SPOT_RADIUS_M * times * PX_PER_M_AT_22))),
     )
+    style.addSource(GeoJsonSource(PUBLIC))
+    style.addSource(GeoJsonSource(COVERAGE))
+    style.addLayer(CircleLayer(PUBLIC_SPOTS, PUBLIC).asHeat(publicRadius(HEAT_SPREAD), 0.45f))
+    style.addLayer(CircleLayer("coverage-spots", COVERAGE).asHeat(ownRadius(HEAT_SPREAD), 0.7f))
+    // Where nothing was heard comes after, so that the heat of its neighbours does not hide it.
+    style.addLayer(CircleLayer("public-silence", PUBLIC).asSilence(publicRadius(SILENCE_SPREAD)))
+    style.addLayer(CircleLayer("silence", COVERAGE).asSilence(ownRadius(SILENCE_SPREAD)))
     // Where this phone's radio was heard too.
     style.addLayer(
         CircleLayer("heard-spots", COVERAGE).withFilter(Expression.eq(Expression.get("heard"), Expression.literal(true))).withProperties(

@@ -39,6 +39,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pt2vhf.meshanalyzer.core.NodeFacts
 import com.pt2vhf.meshanalyzer.core.isNode
+import com.pt2vhf.meshanalyzer.core.plain
 import com.pt2vhf.meshanalyzer.core.replyIn
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay

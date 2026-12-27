@@ -178,7 +178,7 @@ suspend fun Context.showNetwork(app: AnalyzerApp, camera: MapCamera): Unit = cor
 }
 
 /** Drawn here, so that the names need no font from the map's site and also show without internet. */
-private fun Context.nameTag(name: String): Bitmap {
+internal fun Context.nameTag(name: String, back: Int = Color.argb(200, 11, 18, 32)): Bitmap {
     val scale = resources.displayMetrics.density
     val text = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.WHITE
@@ -189,8 +189,8 @@ private fun Context.nameTag(name: String): Bitmap {
     val height = text.descent() - text.ascent()
     val bitmap = Bitmap.createBitmap((text.measureText(name) + 2 * pad).toInt().coerceAtLeast(1), (height + pad).toInt(), Bitmap.Config.ARGB_8888)
     Canvas(bitmap).apply {
-        val back = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(200, 11, 18, 32) }
-        drawRoundRect(0f, 0f, bitmap.width.toFloat(), bitmap.height.toFloat(), pad, pad, back)
+        val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = back }
+        drawRoundRect(0f, 0f, bitmap.width.toFloat(), bitmap.height.toFloat(), pad, pad, fill)
         drawText(name, pad, pad / 2 - text.ascent(), text)
     }
     return bitmap
@@ -232,6 +232,7 @@ internal fun addMesh(style: Style) {
             PropertyFactory.circleStrokeWidth(2f),
         ),
     )
+    addRouteLines(style)
     style.addLayer(
         SymbolLayer(NODES, NODES).withProperties(
             PropertyFactory.iconImage(Expression.get("icon")),
@@ -248,6 +249,7 @@ internal fun addMesh(style: Style) {
             PropertyFactory.iconOffset(arrayOf(0f, -MARKER_DP / 2)),
         ),
     )
+    addRouteArrows(style)
 }
 
 internal fun showMesh(style: Style, mesh: MeshFeatures) {

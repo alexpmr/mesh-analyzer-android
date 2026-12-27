@@ -7,17 +7,33 @@ Nós, posições, enlaces, tráfego e mensagens ficam só no celular. No primeir
 ## Nós, enlaces, tráfego e mensagens
 
 - **Mapa**: os nós que informam a posição, com o desenho da função de cada um, como na versão para PC, e os enlaces entre eles. O anel verde é de quem foi ouvido nas últimas 2 horas, o laranja de quem foi ouvido antes, e o azul do seu rádio. O botão de camadas, ou Configurações > Mapa, escolhe o que aparece: enlaces, pontos marcados, rotas e gargalos, tráfego animado, cobertura, radar de chuva e o período.
-- **Nós**: uma tabela com todos os que o rádio conhece, com busca, só os online ou todos, as colunas que você escolher e a ordem por qualquer uma delas. A estrela marca os favoritos, os mesmos da lista do rádio. Tocar em um nó mostra os detalhes, os enlaces, o apelido, o botão para escrever a ele e os pedidos de rota, telemetria, posição e dados do nó.
-- **Mensagens**: conversas por canal e particulares, com os favoritos primeiro, busca e aviso do Android quando chega uma nova. Cada mensagem enviada mostra ◷ enquanto sai, ✓ quando o rádio a aceitou e ✓✓ quando outro nó a repetiu ou o destinatário confirmou; nenhum deles quer dizer lida. Um toque longo responde, copia, reenvia e mostra os detalhes da entrega. Uma mensagem particular que não chega espera até 24 horas e vai de novo quando o nó é ouvido, até 5 envios.
+- **Nós**: uma tabela com todos os que o rádio conhece, com busca, só os online ou todos, as colunas que você escolher e a ordem por qualquer uma delas. A estrela marca os favoritos, os mesmos da lista do rádio. Tocar em um nó mostra os detalhes, os enlaces, o apelido, o botão para escrever a ele, os gráficos, a análise de enlace e os pedidos de rota, telemetria, posição e dados do nó. Um toque longo, na tabela ou no mapa, abre um menu com o apelido, favoritar, mensagem, ver no mapa e os pedidos. "Repetidores" mostra em quantas das horas em que o app recebeu pacotes cada repetidor deu sinal de vida, a bateria e as rotas que passam por ele.
+- **Mensagens**: conversas por canal e particulares, com os favoritos primeiro, busca e aviso do Android quando chega uma nova. Cada mensagem enviada mostra ◷ enquanto sai, ✓ quando o rádio a aceitou e ✓✓ quando outro nó a repetiu ou o destinatário confirmou; nenhum deles quer dizer lida. Um toque longo responde, copia, reenvia e mostra os detalhes da entrega. Uma mensagem particular que não chega vai de novo quando o nó é ouvido ou depois de 2, 5, 15 e 45 minutos, 2, 4 e 8 horas, até 8 envios ou 24 horas, esperando se o canal estiver ocupado. Em canal, só vai de novo, por até 2 horas, o que o rádio não chegou a transmitir. A resposta automática a "teste", em Configurações > Mensagens, vem desligada.
 - **Tráfego**: os pacotes que o rádio entrega, com filtro por tipo. O celular guarda os 100.000 mais recentes, ou o limite escolhido em Configurações > Retenções, onde também se define por quantos dias fica cada tipo de dado.
 
 Um enlace vem de um pacote ouvido direto, da lista de vizinhos que um nó informa ou de um traceroute. O que passou por MQTT aparece marcado, pode ser escondido e nunca conta como cobertura.
 
 ## Perguntar a um nó
 
-Nos detalhes de um nó, "Rota" faz um traceroute e mostra a ida e a volta com o SNR de cada salto, "Telemetria" pede bateria, tensão e uso do canal, "Posição" pede onde ele está e "Dados do nó" pede nome, rádio e função. Um pedido por vez, com 30 segundos entre rotas e 10 entre os outros. Só conta como resposta o pacote que cita o pedido; depois de um minuto aparece "Sem resposta", e uma resposta atrasada ainda entra. O pedido de posição vai vazio, sem a sua. A resposta também atualiza o nó, o tráfego e os enlaces. Precisa do rádio só para o app, com "Só cobertura" desligado.
+Nos detalhes de um nó, "Rota" faz um traceroute e mostra a ida e a volta, nó por nó, com o SNR de cada salto na cor da qualidade, e "Ver no mapa" destaca só aquela rota: ida contínua, volta tracejada. Um nó sem posição fica fora do mapa e os vizinhos dele não são ligados. "Telemetria" pede bateria, tensão e uso do canal, "Posição" pede onde ele está e "Dados do nó" pede nome, rádio e função. Um pedido por vez, com 30 segundos entre rotas e 10 entre os outros. Só conta como resposta o pacote que cita o pedido; depois de um minuto aparece "Sem resposta", e uma resposta atrasada ainda entra. O pedido de posição vai vazio, sem a sua. A resposta também atualiza o nó, o tráfego e os enlaces. Precisa do rádio só para o app, com "Só cobertura" desligado.
 
 O app também pode perguntar sozinho, se você ligar em Configurações > Nós, depois de um aviso: "Pedir o que falta automaticamente" completa os nós ouvidos nas últimas 24 horas, e "Verificar quem ficou em silêncio" confere os calados há mais de 2 horas e até 3 dias. Vai no máximo uma pergunta por minuto e 24 por hora, somando as duas, metade para a presença, e nenhuma com o canal acima de 25% de uso ou o rádio transmitindo mais de 7% do tempo. São as regras da versão para PC. Um nó que deixa de responder duas vezes aparece apagado no mapa.
+
+## Gráficos, avisos e análise de enlace
+
+"Gráficos", nos detalhes de um nó, mostra bateria, tensão, SNR e uso do canal em 24 horas, 7 ou 30 dias, a partir dos pacotes guardados. O SNR só conta quando o rádio ouviu o nó direto.
+
+Os avisos da rede, em Configurações > Notificações, contam de um favorito calado, de bateria baixa, de canal congestionado e de quando citam o seu nome. Cada problema avisa uma vez, até se resolver, e só com o rádio conectado.
+
+"Análise de enlace" estima se um sinal chega do celular, ou do seu rádio, até o nó: relevo com a curvatura da Terra, zona de Fresnel e folga sobre o mínimo do rádio. O relevo vem do [Open-Meteo](https://open-meteo.com/), que recebe as coordenadas de 100 pontos do caminho, e só quando você toca no botão. Árvores e prédios não entram na conta.
+
+## Configurar o rádio
+
+Configurações > Configurar o rádio lê os ajustes do rádio conectado, por grupo, e grava de uma vez o que mudou, depois de mostrar a lista e avisar do que pode tirar o rádio da rede ou cortar a conexão. O rádio pode reiniciar: o app espera, lê de novo e diz o que ficou e o que não ficou gravado. Senhas e chaves não aparecem, só podem ser trocadas. Ficam de fora as chaves de segurança, o modo gerenciado e as listas de pinos remotos.
+
+## Cópia de segurança
+
+Configurações > Cópia de segurança salva em um arquivo `.zip`, sem senha, as conversas, os nós, os apelidos, a cobertura e as configurações. Restaurar troca tudo o que está no app e o reabre. A cópia não liga nada que transmita ou envie dados: isso só você liga.
 
 ## Versão nova
 
@@ -25,7 +41,7 @@ Ao abrir, e ao voltar para a tela depois de 12 horas, o app consulta `https://ww
 
 ## Cobertura de todos
 
-Depois do aceite, com o app na tela, o mapa também mostra as áreas do mapa público, atualizadas a cada minuto e sem contorno. As deste celular ficam por cima, com contorno. O app pede a `https://www.pt2vhf.com/meshmapper_data.php` só a região visível, arredondada para blocos de cerca de 5 km ou mais, sem medições nem o código da instalação. As cores usam o limite do LongFast, porque o mapa público não informa a configuração do rádio de cada área.
+Depois do aceite, com o app na tela, o mapa também mostra as áreas do mapa público, atualizadas a cada minuto e em cor mais suave. As deste celular ficam por cima, em cor mais forte. O app pede a `https://www.pt2vhf.com/meshmapper_data.php` só a região visível, arredondada para blocos de cerca de 5 km ou mais, sem medições nem o código da instalação. As cores usam o limite do LongFast, porque o mapa público não informa a configuração do rádio de cada área.
 
 ## Meu sinal e Minhas estatísticas
 
@@ -63,7 +79,7 @@ O app guarda os rádios que já conectaram. Ao abrir, conecta ao último usado; 
 
 ## Uso junto com o app oficial
 
-O rádio entrega cada pacote a um app só. Para receber nós e mensagens, este app precisa do rádio só para ele, com o app oficial desconectado.
+O rádio entrega cada pacote a um app só. Para receber nós e mensagens, este app precisa do rádio só para ele, com o app oficial desconectado. Se o rádio estiver ocupado e o app Meshtastic estiver instalado, o aviso traz um botão que abre a tela dele no Android, onde você pode tocar em "Forçar parada", porque o Android não deixa um app fechar outro. Na volta, a conexão é automática.
 
 Com "Só cobertura" ligado em Configurações, os dois podem ficar conectados por Bluetooth: este app escuta só o registro de depuração do rádio, que vai para todos os apps conectados e traz RSSI e SNR de cada pacote ouvido. Nesse modo:
 
@@ -97,7 +113,7 @@ Com um adaptador OTG, o app usa o rádio assim que ele é ligado no cabo, sem pr
 - Cada leitura leva o preset LoRa do rádio, para o mapa não misturar redes que não se ouvem, e quantas vezes o pacote foi repetido, quando dá para saber.
 - "Nada ouvido" aparece onde o celular ficou 10 minutos, num raio de 75 m, com rádio conectado e GPS bom, sem o rádio receber nenhum pacote. Como os nós transmitem pouco, isso sugere falta de cobertura, mas não prova.
 - Posição de GPS com até 15 segundos e precisão de 50 m ou melhor.
-- Cada círculo fica centrado onde o pacote foi ouvido, um para cada trecho de cerca de 55 m. O tamanho dele não indica o alcance do rádio. A cor mostra a melhor folga do SNR sobre o mínimo que o rádio decodifica com o preset em uso: vermelho abaixo de 5 dB, amarelo de 5 a 12 dB, verde a partir de 12 dB. "Cores para daltônicos", em Configurações, troca verde, amarelo e vermelho por azul, amarelo-escuro e roxo-avermelhado.
+- O mapa de calor junta as medições, uma para cada trecho de cerca de 55 m, em manchas que passam um pouco do lugar medido e não indicam o alcance do rádio. A cor não depende da quantidade de medições: onde duas manchas se cruzam, a melhor fica por cima. Os lugares onde nada foi ouvido são pontos cinza, por cima das manchas. A cor mostra a melhor folga do SNR sobre o mínimo que o rádio decodifica com o preset em uso: vermelho abaixo de 5 dB, amarelo de 5 a 12 dB, verde a partir de 12 dB. "Cores para daltônicos", em Configurações, troca verde, amarelo e vermelho por azul, amarelo-escuro e roxo-avermelhado.
 
 ## Radar de chuva
 

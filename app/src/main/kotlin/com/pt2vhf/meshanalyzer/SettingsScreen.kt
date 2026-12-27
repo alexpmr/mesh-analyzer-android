@@ -57,6 +57,7 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pt2vhf.meshanalyzer.core.Check
+import com.pt2vhf.meshanalyzer.core.Trouble
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -70,12 +71,14 @@ private val keptPackets = listOf(20_000, 50_000, 100_000, 500_000)
 
 private enum class Page(@param:StringRes val label: Int, @param:StringRes val about: Int) {
     CONNECTIONS(R.string.page_connections, R.string.page_connections_about),
+    DEVICE(R.string.page_device, R.string.page_device_about),
     MAP(R.string.map, R.string.page_map_about),
     MAPPING(R.string.page_mapping, R.string.page_mapping_about),
     NODES(R.string.nodes, R.string.page_nodes_about),
     MESSAGES(R.string.messages, R.string.page_messages_about),
     NOTICES(R.string.page_notices, R.string.page_notices_about),
     KEPT(R.string.page_kept, R.string.page_kept_about),
+    BACKUP(R.string.page_backup, R.string.page_backup_about),
     SYSTEM(R.string.page_system, R.string.page_system_about),
 }
 
@@ -116,12 +119,14 @@ fun SettingsScreen(app: AnalyzerApp, camera: MapCamera, radios: RadioChoices, se
                                 HorizontalDivider()
                             }
                             Page.CONNECTIONS -> ConnectionsPage(app, radios)
+                            Page.DEVICE -> DevicePage(app, RecorderService.device)
                             Page.MAP -> MapPage(app, camera)
                             Page.MAPPING -> MappingPage(app, camera, setShare)
                             Page.NODES -> NodesPage(app)
                             Page.MESSAGES -> MessagesPage(app)
                             Page.NOTICES -> NoticesPage(app)
                             Page.KEPT -> KeptPage(app)
+                            Page.BACKUP -> BackupPage(app)
                             Page.SYSTEM -> SystemPage(app, latest)
                         }
                     }
@@ -279,6 +284,9 @@ private fun MessagesPage(app: AnalyzerApp) {
         app.mesh.keepsUndelivered = it
     }
     Small(R.string.keep_undelivered_text)
+    HorizontalDivider()
+    AskedOption(R.string.auto_reply, app.settings.autoReply, R.string.checks_notice_title, R.string.auto_reply_notice)
+    Small(R.string.auto_reply_text)
 }
 
 @Composable
@@ -290,6 +298,21 @@ private fun NoticesPage(app: AnalyzerApp) {
         onPauseOrDispose { }
     }
     if (!allowed) Text(stringResource(R.string.notices_blocked), color = MaterialTheme.colorScheme.error)
+    Section(R.string.notice_network)
+    for ((trouble, option) in app.settings.alerts) {
+        OptionRow(
+            when (trouble) {
+                Trouble.SILENT -> R.string.alert_silent_option
+                Trouble.BATTERY -> R.string.alert_battery_option
+                Trouble.BUSY -> R.string.alert_busy_option
+            },
+            option,
+        )
+    }
+    Small(R.string.alerts_text)
+    HorizontalDivider()
+    Section(R.string.messages)
+    OptionRow(R.string.alert_mention, app.settings.alertMention)
     OptionRow(R.string.sound_private, app.settings.soundPrivate)
     OptionRow(R.string.sound_channel, app.settings.soundChannel)
     Small(R.string.sound_messages_text)

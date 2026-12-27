@@ -3,10 +3,15 @@ package com.pt2vhf.meshanalyzer
 import androidx.test.core.app.ApplicationProvider
 import com.pt2vhf.meshanalyzer.core.Check
 import com.pt2vhf.meshanalyzer.core.EVERYONE
+import com.pt2vhf.meshanalyzer.core.KEEP_CHANNEL_MS
+import com.pt2vhf.meshanalyzer.core.KEEP_PRIVATE_MS
 import com.pt2vhf.meshanalyzer.core.Link
 import com.pt2vhf.meshanalyzer.core.LinkKind
+import com.pt2vhf.meshanalyzer.core.MAX_TRIES
 import com.pt2vhf.meshanalyzer.core.NodeFacts
+import com.pt2vhf.meshanalyzer.core.Vital
 import com.pt2vhf.meshanalyzer.core.contentsOf
+import com.pt2vhf.meshanalyzer.core.resendAfter
 import okio.ByteString
 import okio.ByteString.Companion.encodeUtf8
 import okio.ByteString.Companion.toByteString
@@ -164,7 +169,7 @@ class MeshStoreTest {
         val id = sent(60, talk)
         answer(OWN, 60, Routing.Error.MAX_RETRANSMIT)
         assertEquals(Delivery.WAITING, delivery(talk))
-        assertEquals(listOf(id), store.waiting(OWN, BOB).map { it.id })
+        assertEquals(listOf(id), store.waiting(OWN, talk).map { it.id })
         store.setSentAgain(id, 61, byHand = false, NOW)
         store.setHanded(id, Delivery.SENT, NOW)
         // News of the first try no longer count, except that it did arrive.
@@ -176,26 +181,80 @@ class MeshStoreTest {
     }
 
     @Test
-    fun `a message waits a day and five tries at most, and only when wanted`() {
+    fun `a message waits a day and a few tries at most, and only when wanted`() {
         val talk = Talk.Private(BOB)
         val id = sent(62, talk)
         answer(OWN, 62, Routing.Error.NONE)
         store.expire(NOW + 1, NOW + 1)
         assertEquals(Delivery.WAITING, delivery(talk))
-        for (packet in 63..66) {
-            store.setSentAgain(id, packet, byHand = false, NOW)
+        for (packet in 1..<MAX_TRIES) {
+            assertEquals(Delivery.WAITING, delivery(talk))
+            store.setSentAgain(id, 100 + packet, byHand = false, NOW)
             store.setHanded(id, Delivery.FAILED, NOW)
         }
         assertEquals(Delivery.FAILED, delivery(talk))
         store.setSentAgain(id, 67, byHand = true, NOW)
         store.setHanded(id, Delivery.FAILED, NOW)
         assertEquals(Delivery.WAITING, delivery(talk))
-        store.expire(NOW, NOW + KEEP_MESSAGE_MS + 1)
+        store.expire(NOW, NOW + KEEP_PRIVATE_MS + 1)
         assertEquals(Delivery.UNCONFIRMED, delivery(talk))
         store.keepsUndelivered = false
         sent(68, talk)
         answer(OWN, 68, Routing.Error.NO_ROUTE, id = 803)
         assertEquals(Delivery.FAILED, delivery(talk))
+    }
+
+    @Test
+    fun `what waits is due after a while, longer each time`() {
+        val talk = Talk.Private(BOB)
+        val id = sent(62, talk)
+        answer(OWN, 62, Routing.Error.MAX_RETRANSMIT)
+        assertNull(store.nextDue(OWN, NOW))
+        assertEquals(talk, store.nextDue(OWN, NOW + resendAfter(1)))
+        assertEquals(emptyList<Message>(), store.waiting(OWN, talk, dueBy = NOW))
+        assertEquals(1, store.waiting(OWN, talk).size)
+        store.setSentAgain(id, 63, byHand = false, NOW)
+        store.setHanded(id, Delivery.FAILED, NOW)
+        assertEquals(NOW + resendAfter(2), store.waiting(OWN, talk).single().dueAt)
+    }
+
+    @Test
+    fun `in a channel only what was not transmitted goes again, and not for long`() {
+        val talk = Talk.Channel(0)
+        sent(80, talk)
+        answer(OWN, 80, Routing.Error.MAX_RETRANSMIT, id = 810)
+        assertEquals(Delivery.UNCONFIRMED, delivery(talk))
+        sent(81, talk)
+        store.expire(NOW + 1, NOW + 1)
+        assertEquals(Delivery.UNCONFIRMED, delivery(talk))
+        sent(82, talk)
+        answer(OWN, 82, Routing.Error.DUTY_CYCLE_LIMIT, id = 811)
+        assertEquals(Delivery.WAITING, delivery(talk))
+        store.expire(NOW, NOW + KEEP_CHANNEL_MS + 1)
+        assertEquals(Delivery.FAILED, delivery(talk))
+        store.addOutgoing(OWN, talk, 83, "Oi", NOW).let { store.setHanded(it, Delivery.FAILED, NOW) }
+        assertEquals(Delivery.WAITING, delivery(talk))
+        store.addOutgoing(OWN, talk, 84, "Oi", NOW).let { store.setHanded(it, Delivery.FAILED, NOW, isFinal = true) }
+        assertEquals(Delivery.FAILED, delivery(talk))
+        store.addOutgoing(OWN, talk, 85, "Oi", NOW, once = true).let { store.setHanded(it, Delivery.FAILED, NOW) }
+        assertEquals(Delivery.FAILED, delivery(talk))
+    }
+
+    @Test
+    fun `repeaters are seen by their packets, routes and neighbours`() {
+        store.addNodes(listOf(NodeFacts(0x55, NOW, role = "ROUTER"), NodeFacts(ANA, NOW, role = "CLIENT")))
+        hear(70, ANA, OWN, PortNum.TRACEROUTE_APP, RouteDiscovery.ADAPTER.encode(RouteDiscovery.Builder().route(listOf(0x55)).snr_towards(listOf(20, 6)).build()).toByteString(), 7)
+        val health = store.repeaters(NOW - 1).single()
+        assertEquals(listOf(0x55, 1, 1, 1), listOf(health.node.num, health.hours, health.listened, health.routes))
+        store.forgetSigns(NOW + 60 * 60_000)
+        assertEquals(0, store.repeaters(NOW - 1).single().listened)
+    }
+
+    @Test
+    fun `the charts read what the kept packets told`() {
+        hear(1)
+        assertEquals(listOf(NOW to 5f), store.vitals(ANA, OWN, NOW)[Vital.SNR])
+        assertEquals(emptyMap<Vital, Any>(), store.vitals(ANA, OWN, NOW + 1))
     }
 
     @Test
@@ -274,9 +333,11 @@ class MeshStoreTest {
         old.execSQL("CREATE TABLE link (a INTEGER NOT NULL, b INTEGER NOT NULL, kind TEXT NOT NULL, snr REAL, seen INTEGER NOT NULL, times INTEGER NOT NULL, PRIMARY KEY (a, b, kind)) WITHOUT ROWID")
         old.execSQL("INSERT INTO node VALUES ($ANA, $NOW, 'Ana', 'ANA', NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, 0)")
         old.execSQL("INSERT INTO message VALUES (1, $OWN, $NOW, 0, $BOB, $OWN, 80, 'Oi', 0, 'SENT', 0)")
+        old.execSQL("INSERT INTO packet VALUES (1, $NOW, $ANA, 5, x'')")
         old.version = 1
         old.close()
         assertEquals("Ana", store.nodes().single().longName)
+        assertEquals("the hours come from the packets", NOW / (60 * 60_000), store.readableDatabase.rawQuery("SELECT hour FROM sign WHERE num = $ANA", null).use { it.moveToFirst(); it.getLong(0) })
         answer(BOB, 80, Routing.Error.NONE)
         assertEquals(Delivery.DELIVERED, delivery(Talk.Private(BOB)))
     }

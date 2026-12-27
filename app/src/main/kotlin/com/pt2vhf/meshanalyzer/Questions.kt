@@ -18,12 +18,11 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pt2vhf.meshanalyzer.core.ANSWER_TIMEOUT_MS
 import com.pt2vhf.meshanalyzer.core.Ask
-import com.pt2vhf.meshanalyzer.core.EVERYONE
-import com.pt2vhf.meshanalyzer.core.Hop
 import com.pt2vhf.meshanalyzer.core.NodeFacts
 import com.pt2vhf.meshanalyzer.core.Outcome
 import com.pt2vhf.meshanalyzer.core.Question
 import com.pt2vhf.meshanalyzer.core.routeIn
+import com.pt2vhf.meshanalyzer.core.settings
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.delay
@@ -81,7 +80,7 @@ class Questions(private val clock: () -> Long = SystemClock::elapsedRealtime) {
     fun clear() = _asked.update { all -> all.filterValues { it.isPending } }
 }
 
-private val Ask.label
+internal val Ask.label
     @StringRes get() = when (this) {
         Ask.ROUTE -> R.string.ask_route
         Ask.TELEMETRY -> R.string.ask_telemetry
@@ -91,7 +90,7 @@ private val Ask.label
 
 /** The buttons that ask [node] something, and what came of it. */
 @Composable
-fun AskNode(node: Int, names: Map<Int, NodeFacts>) = Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+fun AskNode(node: Int, names: Map<Int, NodeFacts>, onRoute: (FoundRoute) -> Unit) = Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
     val radio by RecorderService.mesh.collectAsStateWithLifecycle()
     val asked by RecorderService.questions.asked.collectAsStateWithLifecycle()
     val connected = radio
@@ -114,9 +113,15 @@ fun AskNode(node: Int, names: Map<Int, NodeFacts>) = Column(verticalArrangement 
     for (ask in Ask.entries) {
         val question = asked[node to ask] ?: continue
         Text(stringResource(ask.label), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodySmall)
-        for (line in LocalContext.current.tell(question, names)) Text(line, style = MaterialTheme.typography.bodyMedium)
+        val found = question.route
+        if (found != null) RouteResult(found, names, connected?.lora.settings().spreadFactor) { onRoute(found) }
+        else for (line in LocalContext.current.tell(question, names)) Text(line, style = MaterialTheme.typography.bodyMedium)
     }
 }
+
+/** The way the answer took, when this asked for it. */
+internal val Question.route: FoundRoute?
+    get() = (outcome as? Outcome.Answered)?.takeIf { ask == Ask.ROUTE }?.packet?.let { answer -> routeIn(answer)?.let { FoundRoute(answer.to, node, it) } }
 
 /** What became of [question], one fact to a line. */
 internal fun Context.tell(question: Question, names: Map<Int, NodeFacts>): List<String> = when (val outcome = question.outcome) {
@@ -131,18 +136,5 @@ internal fun Context.tell(question: Question, names: Map<Int, NodeFacts>): List<
             else -> getString(R.string.said_failed, outcome.error.name)
         },
     )
-    is Outcome.Answered -> if (question.ask == Ask.ROUTE) {
-        routeIn(outcome.packet)?.let { route ->
-            fun way(from: Int, hops: List<Hop>) = (listOf(names.titleOf(from)) + hops.map { hop ->
-                val name = if (hop.node == EVERYONE) "?" else names.titleOf(hop.node)
-                hop.snr?.let { getString(R.string.route_hop, name, it) } ?: name
-            }).joinToString(" → ")
-            listOf(
-                getString(R.string.route_there, way(outcome.packet.to, route.there)),
-                if (route.back.isEmpty()) getString(R.string.route_back_unknown) else getString(R.string.route_back, way(question.node, route.back)),
-            )
-        }.orEmpty()
-    } else {
-        describe(outcome.packet.decoded, names)
-    }.ifEmpty { listOf(getString(R.string.ask_nothing)) }
+    is Outcome.Answered -> describe(outcome.packet.decoded, names).ifEmpty { listOf(getString(R.string.ask_nothing)) }
 }

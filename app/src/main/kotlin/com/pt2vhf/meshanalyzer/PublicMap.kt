@@ -56,7 +56,7 @@ suspend fun textAt(url: String): String? = withContext(Dispatchers.IO) {
             connection.disconnect()
         }
     } catch (e: IOException) {
-        Log.i("Site", "No answer: $url", e)
+        Log.i("Site", "No answer: ${url.substringBefore('?')}", e)
         null
     }
 }

@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -47,6 +48,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pt2vhf.meshanalyzer.core.NodeFacts
 import com.pt2vhf.meshanalyzer.core.distanceM
 import com.pt2vhf.meshanalyzer.core.nodeId
+import com.pt2vhf.meshanalyzer.core.plain
 
 /** From where distances are measured. */
 data class Origin(val lat: Double, val lon: Double, val isRadio: Boolean)
@@ -134,7 +136,7 @@ fun List<NodeFacts>.inOrder(column: NodeColumn, up: Boolean, from: Origin?): Lis
 private val NAME_WIDTH = 132.dp
 
 @Composable
-fun NodesScreen(app: AnalyzerApp, onNode: (Int) -> Unit) {
+fun NodesScreen(app: AnalyzerApp, onMenu: (Int) -> Unit, onNode: (Int) -> Unit) {
     val nodes by remember { app.mesh.watch { nodes() } }.collectAsStateWithLifecycle(null)
     val own by app.settings.ownNode.collectAsStateWithLifecycle()
     val place by RecorderService.place.collectAsStateWithLifecycle()
@@ -144,6 +146,7 @@ fun NodesScreen(app: AnalyzerApp, onNode: (Int) -> Unit) {
     val up by app.settings.nodeOrderUp.on.collectAsStateWithLifecycle()
     var search by rememberSaveable { mutableStateOf("") }
     var choosing by rememberSaveable { mutableStateOf(false) }
+    var repeaters by rememberSaveable { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().padding(horizontal = 12.dp)) {
         val all = nodes ?: return@Column
         val now = System.currentTimeMillis()
@@ -166,6 +169,7 @@ fun NodesScreen(app: AnalyzerApp, onNode: (Int) -> Unit) {
             FilterChip(!onlineOnly, { app.settings.onlineOnly.set(false) }, { Text(stringResource(R.string.kind_all)) })
             FilterChip(onlineOnly, { app.settings.onlineOnly.set(true) }, { Text(stringResource(R.string.online)) })
             TextButton(onClick = { choosing = true }) { Text(stringResource(R.string.columns)) }
+            TextButton(onClick = { repeaters = true }) { Text(stringResource(R.string.repeaters)) }
         }
         if (NodeColumn.DISTANCE in columns) {
             val from = when (origin?.isRadio) {
@@ -205,7 +209,7 @@ fun NodesScreen(app: AnalyzerApp, onNode: (Int) -> Unit) {
             items(rows, key = { it.num }) { node ->
                 Row(
                     Modifier.fillMaxWidth().then(if (node.num == own) Modifier.background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)) else Modifier)
-                        .clickable { onNode(node.num) },
+                        .combinedClickable(onLongClickLabel = stringResource(R.string.node_actions), onLongClick = { onMenu(node.num) }) { onNode(node.num) },
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Star(node.isFavorite, node.title) { RecorderService.setFavorite(app, node.num, !node.isFavorite) }
@@ -230,6 +234,7 @@ fun NodesScreen(app: AnalyzerApp, onNode: (Int) -> Unit) {
             }
         }
     }
+    if (repeaters) RepeatersDialog(app, onNode) { repeaters = false }
     if (choosing) {
         AlertDialog(
             onDismissRequest = { choosing = false },

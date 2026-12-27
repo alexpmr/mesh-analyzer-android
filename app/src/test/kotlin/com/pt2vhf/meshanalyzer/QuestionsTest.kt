@@ -2,9 +2,13 @@ package com.pt2vhf.meshanalyzer
 
 import androidx.test.core.app.ApplicationProvider
 import com.pt2vhf.meshanalyzer.core.Ask
+import com.pt2vhf.meshanalyzer.core.Fix
+import com.pt2vhf.meshanalyzer.core.Hop
+import com.pt2vhf.meshanalyzer.core.Leg
 import com.pt2vhf.meshanalyzer.core.NodeFacts
 import com.pt2vhf.meshanalyzer.core.Outcome
 import com.pt2vhf.meshanalyzer.core.Question
+import com.pt2vhf.meshanalyzer.core.Route
 import kotlinx.coroutines.runBlocking
 import okio.ByteString
 import okio.ByteString.Companion.toByteString
@@ -58,8 +62,24 @@ class QuestionsTest {
         val asked = Question(1, ANA, Ask.ROUTE, Outcome.Waiting)
         val found = RouteDiscovery.Builder().route(listOf(BOB)).snr_towards(listOf(20, 6)).build()
         val answered = asked.after(answerTo(asked, RouteDiscovery.ADAPTER.encode(found).toByteString()))
-        assertEquals("Ida: Eu → Bob (SNR 5.0 dB) → Ana (SNR 1.5 dB)", told(answered).first().replace(',', '.'))
-        assertEquals("Volta: não informada", told(answered).last())
+        val route = answered.route!!
+        assertEquals(listOf(Leg(OWN, BOB, 5f), Leg(BOB, ANA, 1.5f)), route.there)
+        assertTrue(route.back.isEmpty())
+        assertEquals(setOf(OWN, BOB, ANA), route.nodes)
+    }
+
+    @Test
+    fun `the map joins only nodes that heard each other and says which have no place`() {
+        val app = ApplicationProvider.getApplicationContext<TestApp>()
+        val eve = 0x43
+        val hops = listOf(Hop(BOB, 5f), Hop(eve, null), Hop(ANA, 1.5f))
+        val found = FoundRoute(OWN, ANA, Route(hops, listOf(Hop(BOB, 2f), Hop(OWN, 3f))))
+        val placed = names.mapValues { (num, node) -> if (num == OWN) node else node.copy(lat = -15.0, lon = -47.0 - num / 1000.0) }
+        val picture = app.routePicture(found, placed, OWN, Fix(-15.1, -47.0, 5f, 0), 11, Palette.USUAL, 0)
+        // Bob to Eve and Eve to Ana have no line, and nothing joins Bob to Ana on the way there.
+        assertEquals(listOf(false, true, true), picture.lines.features()!!.map { it.getBooleanProperty("back") })
+        assertEquals(listOf(eve), picture.missing)
+        assertTrue(picture.lines.features()!!.first().getNumberProperty("offset").toFloat() > 0)
     }
 
     @Test

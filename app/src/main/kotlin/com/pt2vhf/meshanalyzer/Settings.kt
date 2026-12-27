@@ -6,6 +6,8 @@ import androidx.core.content.edit
 import com.pt2vhf.meshanalyzer.core.Check
 import com.pt2vhf.meshanalyzer.core.LoraSettings
 import com.pt2vhf.meshanalyzer.core.PrivateArea
+import com.pt2vhf.meshanalyzer.core.Problem
+import com.pt2vhf.meshanalyzer.core.Trouble
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -56,8 +58,8 @@ private fun SharedPreferences.look(key: String, usual: LineLook) =
         LineLook(color.toIntOrNull() ?: return@Choice null, width.toIntOrNull() ?: return@Choice null, LineKind.entries.find { it.name == kind } ?: return@Choice null)
     }
 
-class Settings(context: Context) {
-    private val prefs = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
+class Settings(context: Context, name: String = "settings") {
+    private val prefs = context.getSharedPreferences(name, Context.MODE_PRIVATE)
 
     private val _radio = MutableStateFlow(prefs.getString("radio", null)?.let { Radio(it, prefs.getString("radio_name", null)) })
     val radio: StateFlow<Radio?> = _radio.asStateFlow()
@@ -103,10 +105,18 @@ class Settings(context: Context) {
     val fillIn = Option(prefs, "fill_in")
     val fillInWith = prefs.someOf("fill_in_with", Check.entries.toSet() - Check.PRESENCE)
 
-    /** Whether a private message that does not arrive goes again when the node comes back. */
+    /** Whether a message that does not arrive goes again by itself. */
     val keepUndelivered = Option(prefs, "keep_undelivered", usual = true)
     val soundPrivate = Option(prefs, "sound_private", usual = true)
     val soundChannel = Option(prefs, "sound_channel", usual = true)
+
+    /** What goes wrong in the network that the person wants to be told of, and what they were already told. */
+    val alerts = Trouble.entries.associateWith { Option(prefs, "alert_${it.name}", usual = true) }
+    val toldProblems = Choice(prefs, "told_problems", emptySet(), { it.joinToString(" ") }, { text -> text.split(' ').mapNotNull(Problem::of).toSet() })
+    val alertMention = Option(prefs, "alert_mention", usual = true)
+
+    /** Whether a call of "teste" gets an answer. It makes the radio transmit, so it is off until accepted. */
+    val autoReply = Option(prefs, "auto_reply")
 
     /** For how many days each kind is kept, 0 being for ever. */
     val keptDays = Kept.entries.associateWith { prefs.number("kept_days_${it.name}", 0) }

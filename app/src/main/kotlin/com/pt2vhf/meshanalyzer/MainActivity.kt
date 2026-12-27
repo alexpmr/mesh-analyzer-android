@@ -62,6 +62,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -79,6 +80,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
@@ -86,6 +88,8 @@ import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.withResumed
 import com.pt2vhf.meshanalyzer.core.Area
 import com.pt2vhf.meshanalyzer.core.CoverageGrid
+import com.pt2vhf.meshanalyzer.core.NodeFacts
+import com.pt2vhf.meshanalyzer.core.settings
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -238,6 +242,8 @@ private fun MainScreen(
     var tab by rememberSaveable { mutableStateOf(Tab.MAP) }
     var talk by rememberSaveable(stateSaver = TalkSaver) { mutableStateOf<Talk?>(null) }
     var node by rememberSaveable { mutableStateOf<Int?>(null) }
+    var menu by rememberSaveable { mutableStateOf<Int?>(null) }
+    val scope = rememberCoroutineScope()
     var layers by rememberSaveable { mutableStateOf(false) }
     var connecting by rememberSaveable { mutableStateOf(false) }
     var mark by rememberSaveable { mutableStateOf<Int?>(null) }
@@ -330,6 +336,25 @@ private fun MainScreen(
             else -> quitting = true
         }
     }
+    fun frame(area: Area) = with(density) {
+        val edge = 32.dp.roundToPx()
+        // Room for the buttons, so that they cover no node, and for what is said of a route.
+        val side = 72.dp.roundToPx()
+        val under = if (camera.route == null) edge else 120.dp.roundToPx()
+        camera.frame(area, intArrayOf(insets.getLeft(density, direction) + side, insets.getTop(density) + edge, insets.getRight(density, direction) + side, under))
+    }
+    val palette = LocalPalette.current
+    var routeNames by remember { mutableStateOf(emptyMap<Int, NodeFacts>()) }
+    fun showRoute(found: FoundRoute) {
+        node = null
+        tab = Tab.MAP
+        scope.launch {
+            routeNames = withContext(Dispatchers.IO) { app.mesh.nodes().associateBy { it.num } }
+            val spreadFactor = RecorderService.mesh.value?.lora.settings().spreadFactor
+            camera.route = context.routePicture(found, routeNames, app.settings.ownNode.value, RecorderService.place.value, spreadFactor, palette, System.currentTimeMillis())
+            camera.route?.mesh?.area?.let(::frame)
+        }
+    }
     val coverageOnly by app.settings.coverageOnly.on.collectAsStateWithLifecycle()
     val showOwn by app.settings.showCoverage.on.collectAsStateWithLifecycle()
     val showPublic by app.settings.showPublic.on.collectAsStateWithLifecycle()
@@ -337,6 +362,7 @@ private fun MainScreen(
     val mqttLinks by app.settings.mqttLinks.value.collectAsStateWithLifecycle()
     camera.onNode = { node = it }
     camera.onMark = { mark = it }
+    camera.onMenu = { menu = it }
     LaunchedEffect(Unit) { lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { keepRadar(app.settings, camera) } }
     LaunchedEffect(Unit) { lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { context.showNetwork(app, camera) } }
     val ownNode by app.settings.ownNode.collectAsStateWithLifecycle()
@@ -355,24 +381,7 @@ private fun MainScreen(
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     MapButton(R.drawable.ic_settings, R.string.settings) { configuring = true }
-                    camera.mesh?.area?.let { area ->
-                        MapButton(R.drawable.ic_frame, R.string.frame) {
-                            with(density) {
-                                val edge = 32.dp.roundToPx()
-                                // Room for these buttons, so that they cover no node.
-                                val side = 72.dp.roundToPx()
-                                camera.frame(
-                                    area,
-                                    intArrayOf(
-                                        insets.getLeft(density, direction) + side,
-                                        insets.getTop(density) + edge,
-                                        insets.getRight(density, direction) + side,
-                                        edge,
-                                    ),
-                                )
-                            }
-                        }
-                    }
+                    (camera.route?.mesh ?: camera.mesh)?.area?.let { area -> MapButton(R.drawable.ic_frame, R.string.frame) { frame(area) } }
                     if (recorder.hasFix) MapButton(R.drawable.ic_my_location, R.string.my_location) { camera.follow() }
                 }
                 Column(Modifier.align(Alignment.TopStart).safeDrawingPadding().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -394,9 +403,19 @@ private fun MainScreen(
                         Toast.makeText(context, now, Toast.LENGTH_SHORT).show()
                     }
                 }
-                // The map is on its own, except when the radio waits for the person.
+                var leftToStop by rememberSaveable { mutableStateOf(false) }
+                LifecycleResumeEffect(Unit) {
+                    // Back from stopping the official app, there is nothing else to do but connect.
+                    if (leftToStop && RecorderService.state.value.phase != Phase.CONNECTED) RecorderService.start(context)
+                    leftToStop = false
+                    onPauseOrDispose { }
+                }
                 var hidden by rememberSaveable { mutableStateOf<Phase?>(null) }
                 LaunchedEffect(recorder.phase) { if (recorder.phase != hidden) hidden = null }
+                camera.route?.takeIf { !recorder.needsPerson || recorder.phase == hidden }?.let {
+                    RouteNote(it, routeNames, { camera.route = null }, Modifier.align(Alignment.BottomCenter).padding(12.dp))
+                }
+                // The map is on its own, except for a route and when the radio waits for the person.
                 if (recorder.needsPerson && recorder.phase != hidden) {
                     Surface(
                         Modifier.align(Alignment.BottomCenter).padding(12.dp),
@@ -405,7 +424,10 @@ private fun MainScreen(
                         tonalElevation = 6.dp,
                     ) {
                         Row(Modifier.padding(start = 16.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Text(statusText(recorder, coverageOnly), Modifier.weight(1f, fill = false), style = MaterialTheme.typography.bodySmall)
+                            Column(Modifier.weight(1f, fill = false)) {
+                                Text(statusText(recorder, coverageOnly), style = MaterialTheme.typography.bodySmall)
+                                if (recorder.phase == Phase.IN_USE || recorder.phase == Phase.FAILED) OfficialAppButton { leftToStop = true }
+                            }
                             TextButton(onClick = { hidden = recorder.phase }) { Text(stringResource(R.string.close)) }
                         }
                     }
@@ -416,7 +438,7 @@ private fun MainScreen(
                     Box(Modifier.statusBarsPadding()) {
                         when (tab) {
                             Tab.MAP -> Unit
-                            Tab.NODES -> NodesScreen(app) { node = it }
+                            Tab.NODES -> NodesScreen(app, { menu = it }) { node = it }
                             Tab.MESSAGES -> MessagesScreen(app, talk, { talk = it }) { node = it }
                             Tab.TRAFFIC -> TrafficScreen(app)
                         }
@@ -441,6 +463,27 @@ private fun MainScreen(
         }
     }
 
+    menu?.let { num ->
+        NodeMenu(
+            app,
+            num,
+            onShow = { lat, lon ->
+                menu = null
+                tab = Tab.MAP
+                camera.show(lat, lon)
+            },
+            onWrite = {
+                menu = null
+                talk = Talk.Private(num)
+                tab = Tab.MESSAGES
+            },
+            onDetails = {
+                menu = null
+                node = num
+            },
+            onDismiss = { menu = null },
+        )
+    }
     node?.let { num ->
         NodeDialog(
             app,
@@ -455,6 +498,7 @@ private fun MainScreen(
                 talk = Talk.Private(num)
                 tab = Tab.MESSAGES
             },
+            onRoute = ::showRoute,
             onDismiss = { node = null },
         )
     }

@@ -14,6 +14,29 @@ Pendente antes de publicar:
 - Google Play: a 0.1.0 está no teste interno desde 25/12/2026 (`com.pt2vhf.meshanalyzer`). Falta a ficha do app, necessária para o teste fechado.
 - Mapa em OpenGL desde a 0.1.1: conferir a fluidez em celular real.
 
+## 0.1.3
+
+Pedida pelo mantenedor em 26/12/2026 ("implemente e suba para o play"). No código, PR 10:
+
+- Toque longo em um nó, na aba Nós e no mapa: apelido local, favoritar, mensagem, ver no mapa e perguntas.
+- Trace route nó por nó, com SNR na cor da qualidade, e a rota destacada no mapa, ida contínua e volta tracejada.
+- Mais paciência ao enviar: novas tentativas também por tempo, até 8 envios ou 24 horas. Em canal, por até 2 horas e só o que o rádio não chegou a transmitir.
+- Configurar o rádio conectado, com conferência depois de gravar.
+- Aviso de rádio ocupado com atalho para "Forçar parada" do app Meshtastic. Forma aceita pelo mantenedor: "de acordo".
+- Cobertura como mapa de calor, com a cor pela qualidade do sinal.
+- Avisos da rede, análise de enlace, cópia de segurança, gráficos de cada nó, saúde dos repetidores e resposta automática a "teste", trazidos do PC.
+
+Falta testar com rádio real:
+- Configurar o rádio: ler tudo, gravar, o reinício e a conferência, por Bluetooth e por cabo.
+- As novas tentativas com o rádio ocupado ou fora de alcance, e se o destinatário recebe repetida quando só a confirmação se perde.
+- A volta automática depois de parar o app Meshtastic.
+- Resposta a "teste" e avisos da rede em uma rede de verdade.
+- O mapa de calor e a rota no mapa em celular real: aparência e fluidez.
+
+Antes de publicar: política de privacidade nova no pt2vhf-site.
+
+Fora, por escolha do mantenedor: inglês e espanhol.
+
 ## 0.1.2
 
 Pedido pelo mantenedor em 26/12/2026 ("pode fazer a nova versão"). No código, PR 7:
