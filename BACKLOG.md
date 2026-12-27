@@ -42,6 +42,9 @@ Só registro: implementar quando o mantenedor pedir a versão.
 - **Toque longo em um nó na aba Mensagens**, pedido pelo mantenedor em 27/12/2026: "mensagens, ao clicar em um nó, long press, adicionar um recurso de ver detalhes sobre este nó, permitir node info, ping, traceroute, etc."
   - O menu já existe na aba Nós e no mapa (`NodeMenu`): detalhes, apelido, favorito, ver no mapa e perguntar rota (traceroute), telemetria, posição e dados do nó (node info). Falta abri-lo pela lista de conversas (`TalkRow`, em `Messages.kt`), que só tem o toque simples, e, em um canal, pelo autor de uma mensagem.
   - O ping não existe no app. Proposta: um pedido curto ao nó que mostre se ele respondeu e em quanto tempo. A definir como fazer em cada rede.
+- **Resultado do traceroute em um popup**, pedido pelo mantenedor em 27/12/2026: "mostrar o resultado de um traceroute em um popup mostrando todo o caminho percorrido".
+  - Hoje o caminho já aparece nó por nó, na ida e na volta, com o SNR de cada trecho (`RouteResult`), mas dentro dos detalhes do nó, junto das perguntas (`Questions.kt`). Falta uma janela própria, que abra quando a resposta chega, com o botão para ver no mapa.
+  - Ao implementar: usar o mesmo popup nas abas Nós, Mensagens e no mapa. Enquanto espera, mostrar que o pedido está em andamento; sem resposta, dizer isso no popup. A volta pode não vir, e nós que não se identificam aparecem como desconhecidos.
 
 ## 0.3.0
 
