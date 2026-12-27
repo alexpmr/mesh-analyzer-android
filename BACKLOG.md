@@ -61,6 +61,19 @@ Só registro. Itens ditados pelo mantenedor em 27/12/2026:
   - A fazer, particular: o envio por ter ouvido o nó não gasta os 8, com um limite próprio; falta de chave espera em vez de encerrar.
   - A fazer, rádio desconectado: escrever sem rádio e deixar na fila, para sair ao conectar. O prazo não corre enquanto não há rádio (proposta, com um teto de 24 horas).
   - Reações e respostas automáticas continuam sem insistir. MeshCore em canal: não há confirmação do rádio, só ouvir a repetição; ver à parte se o reenvio com a mesma hora evita a duplicação.
+- **Mapeamento mais constante.** Relato do mantenedor em 27/12/2026: andou de carro com o modo ativo ligado, registrou de vez em quando e ficou muitos minutos sem registrar nada. O que o código faz hoje (lido, não reproduzido com rádio):
+  - **Causa mais provável: o app só grava em movimento quando ouve algo.** Um ponto nasce de um pacote ouvido ou da repetição de um sinal de teste. Sinal de teste sem resposta não grava nada, e o silêncio só vira ponto cinza com o celular parado por 10 minutos. De carro, uma área sem cobertura fica em branco, igual a uma por onde não se passou.
+  - **O modo ativo testa pouco de carro:** no máximo um sinal por minuto e a mais de 100 m do anterior. A 60 km/h, é um teste por quilômetro.
+  - **O modo ativo pula lugares já testados:** quadrados de cerca de 220 m onde a rede já ouviu o rádio, em qualquer gravação anterior, não são testados de novo; os sem resposta, só em outra gravação. Refazer um caminho conhecido quase não gera testes.
+  - **Outras causas possíveis:** canal com 25% ou mais de uso no último minuto; rádio que não manda o registro interno (MeshCore nunca manda), o que para os testes; GPS pior que 50 m ou parado há mais de 15 s; hora do rádio errada em mais de 30 s, que descarta o pacote como antigo; conexão caída; área privada.
+  - **Tela apagada:** há serviço em primeiro plano, de localização e dispositivo conectado, mas o app não segura o processador acordado nem pede para sair da economia de bateria. Alguns celulares podem pausá-lo. Não confirmado.
+  - A fazer: gravar também o sinal de teste sem resposta, como ponto cinza "ninguém respondeu", só no celular. Não prova falta de cobertura, porque a repetição pode se perder; qualquer recepção no mesmo lugar vale mais.
+  - A fazer: desenhar no mapa o caminho percorrido com o rádio escutando. O app já guarda os trechos de cerca de 550 m, mas só os usa nas estatísticas.
+  - A fazer: em movimento, até um sinal a cada 30 s (proposta), mantendo o descanso de 100 vezes a duração do sinal, que segura o uso em 1% do tempo, e a pausa com canal ocupado. Cada sinal também é repetido pelos vizinhos: medir antes de baixar mais.
+  - A fazer: testar de novo o lugar sem resposta depois de 10 minutos e o já ouvido depois de 7 dias (propostas).
+  - A fazer: dizer na tela por que não está gravando, e desde quando; oferecer a saída da economia de bateria.
+  - Não usar traceroute para isso: o firmware aceita um a cada 30 s, e ele ocupa mais o canal que o sinal de teste.
+  - Para confirmar a causa: a linha "Modo ativo: X sinais enviados, Y ouvidos pela rede" da mesma gravação, e se o caminho já tinha sido mapeado antes. Muitos enviados e poucos ouvidos indica falta de resposta; poucos enviados indica limite, canal ocupado ou lugar já testado.
 - **Mapa, Período: adicionar "Todo o período", que passa a ser o padrão.** Hoje há 24 horas, 7 dias (o padrão) e 30 dias, em `MapOptions.kt` e `mapHours`. Leitura: quem já escolheu um período continua com ele; quem nunca mexeu passa para "Todo o período".
   - Vale para nós, enlaces, lugares marcados e rotas, que estão no celular. "Todo" é o que o app ainda guarda.
   - O mapa público não é afetado: o app já o pede sem período, e o limite do servidor (8.000 células por resposta) não muda.
