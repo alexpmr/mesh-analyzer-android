@@ -27,6 +27,10 @@ Só registro: implementar quando o mantenedor pedir a versão.
 - **Envio para o mapa público ligado por padrão**, pedido pelo mantenedor em 27/12/2026. Hoje a opção já nasce ligada (`share`, em `Settings.kt`), mas nada é gravado nem enviado antes do aceite do aviso de localização.
   - Decidido pelo mantenedor em 27/12/2026, sobre começar a enviar só depois do aceite na primeira abertura: "Sim, de acordo com a marcação da pessoa." Leitura, para os dois itens: as opções vêm marcadas, nada transmite nem é enviado antes do aceite, e vale o que a pessoa marcar. Quem já escolheu "Agora não" ou desligou uma opção continua como escolheu. O aviso de localização segue separado, por exigência do Google Play.
   - Conferir antes de publicar: a política de privacidade no site e as declarações do Google Play precisam descrever o mesmo comportamento.
+- **Procurar rádios ao entrar em Configurações e listar todos**, pedido pelo mantenedor em 27/12/2026: "quando entrar em configurações, iniciar um scan de dispositivos disponíveis e listar todos. Hoje só mostra 3, mesmo havendo mais."
+  - Causa provável, vista no código: não há limite de 3. Configurações > Conexões (`ConnectionsPage`) lista só os rádios que já funcionaram com o app (`knownRadios`) e o escolhido; a procura só roda em "Procurar rádio" (`RadioDialog`), que também não tem limite. Falta confirmar com o mantenedor em qual das duas listas ele viu 3.
+  - Ao implementar: juntar a procura à lista de Conexões, separando os salvos dos encontrados por perto; procurar só com a tela aberta e com a permissão de Bluetooth, porque o Android recusa procuras repetidas.
+  - Continuam fora da procura: rádio conectado a outro aparelho, que deixa de se anunciar, e rádio MeshCore com nome fora dos padrões do firmware (`isMeshCoreName`).
 
 ## 0.3.0
 
