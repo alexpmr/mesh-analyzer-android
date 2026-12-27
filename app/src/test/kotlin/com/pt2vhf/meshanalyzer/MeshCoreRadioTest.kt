@@ -255,7 +255,7 @@ class MeshCoreRadioTest {
         fake.say(bytes { writeByte(0x88).writeByte(20).writeByte(-90).writeByte(0x15).writeByte(1).writeByte(0xAA).write(payload) })
         awaitDelivery(Talk.Channel(0), Delivery.REPEATED)
         // Sent again, it must look like another one, or the repeaters would drop it.
-        radio.sendAgain(store, store.messages(own, Talk.Channel(0), 1).single(), byHand = true)
+        radio.sendAgain(store, store.messages(own, Talk.Channel(0), 1).single(), Again.BY_HAND)
         assertEquals(2, fake.told(3).map { it.substring(3, 7) }.toSet().size)
     }
 

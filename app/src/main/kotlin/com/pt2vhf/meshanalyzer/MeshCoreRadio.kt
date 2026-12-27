@@ -313,12 +313,13 @@ class MeshCoreRadio private constructor(
         return Written(message) { send(store, message, id, talk, text, time) }
     }
 
-    override suspend fun sendAgain(store: MeshStore, message: Message, byHand: Boolean) {
+    override suspend fun sendAgain(store: MeshStore, message: Message, why: Again) {
         val id = newId()
-        // In private the time stays, so that whoever had already got it sees that it is the same one.
-        val time = if (message.talk is Talk.Private && !isRoom(message.talk)) message.stamp ?: (message.time / 1000) else timeFor(message.talk)
+        // In private the time stays, as in a packet that is the same again, so that whoever had already got it sees that it is the same one.
+        val isSame = message.isSamePacketAgain && message.stamp != null
+        val time = if (isSame || message.talk is Talk.Private && !isRoom(message.talk)) message.stamp ?: (message.time / 1000) else timeFor(message.talk)
         val target = withContext(Dispatchers.IO) {
-            store.setSentAgain(message.id, id, byHand, clock(), time)
+            store.setSentAgain(message.id, id, why, clock(), time)
             message.target?.let(store::message)
         }
         send(store, message.id, id, message.talk, if (target == null) message.text else reactionText(store, target, message.text), time)

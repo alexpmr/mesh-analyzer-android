@@ -71,9 +71,12 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
+import com.pt2vhf.meshanalyzer.core.CORE_TEXT_BYTES
 import com.pt2vhf.meshanalyzer.core.MAX_PIECES
+import com.pt2vhf.meshanalyzer.core.MAX_TEXT_BYTES
 import com.pt2vhf.meshanalyzer.core.NodeFacts
 import com.pt2vhf.meshanalyzer.core.hueOf
+import com.pt2vhf.meshanalyzer.core.isMeshCore
 import com.pt2vhf.meshanalyzer.core.isRoom
 import com.pt2vhf.meshanalyzer.core.mentionIn
 import com.pt2vhf.meshanalyzer.core.nodeId
@@ -201,6 +204,7 @@ fun ConversationScreen(
                         MessageActions(
                             message,
                             canSend = sender != null,
+                            canReply = sender != null || room == null,
                             canReact = sender?.canReact(message) == true && message.delivery !in unsent && (room == null || access?.canPost == true),
                             onReact = act { reacting = message },
                             onReply = act { quote = quoteOf(names.publicName(message.from), message.text) },
@@ -221,10 +225,13 @@ fun ConversationScreen(
             }
         }
         if (sender == null) {
-            Text(stringResource(R.string.cannot_send), Modifier.padding(16.dp), style = MaterialTheme.typography.bodySmall)
-        } else if (room == null || sender !is MeshCoreRadio || RoomEntrance(app, sender, room, access)) {
-            Writer(talk, sender.maxTextBytes(talk), quote, names, { quote = null }) { pieces ->
-                RecorderService.send(app, sender, talk, pieces)
+            val said = stringResource(if (room == null) R.string.will_send_later else R.string.cannot_send)
+            Text(said, Modifier.padding(horizontal = 16.dp, vertical = 8.dp), style = MaterialTheme.typography.bodySmall)
+        }
+        if (room == null || sender != null && (sender !is MeshCoreRadio || RoomEntrance(app, sender, room, access))) {
+            val maxBytes = sender?.maxTextBytes(talk) ?: maxTextBytesOf(names[radio], talk)
+            Writer(talk, maxBytes, quote, names, { quote = null }) { pieces ->
+                if (sender != null) RecorderService.send(app, sender, talk, pieces) else RecorderService.sendLater(app, radio, talk, pieces)
                 quote = null
             }
         }
@@ -266,6 +273,7 @@ fun ConversationScreen(
 private fun MessageActions(
     message: Message,
     canSend: Boolean,
+    canReply: Boolean,
     canReact: Boolean,
     onReact: () -> Unit,
     onReply: () -> Unit,
@@ -281,7 +289,7 @@ private fun MessageActions(
     fun Action(@StringRes label: Int, isOn: Boolean = true, onClick: () -> Unit) = DropdownMenuItem({ Text(stringResource(label)) }, onClick, enabled = isOn)
     if (!message.isReaction) {
         Action(R.string.react, canReact, onReact)
-        Action(R.string.reply, canSend, onReply)
+        Action(R.string.reply, canReply, onReply)
     }
     Action(R.string.copy) {
         val clip = ClipData.newPlainText(null, replyIn(message.text)?.body ?: message.text)
@@ -344,7 +352,7 @@ private fun Bubble(
                         val isToday = day == LocalDate.now() && message.time <= now + 60_000
                         val label = if (isToday) LocalContext.current.ago(message.time).toString() else fullTime(message.time)
                         Text(label, color = Color(0xFFCBD5E1), style = MaterialTheme.typography.labelSmall)
-                        message.delivery.look?.let { (tick, color, words) ->
+                        message.look?.let { (tick, color, words) ->
                             val said = stringResource(words)
                             Text(tick, Modifier.semantics { contentDescription = said }, color = color, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                         }
@@ -392,7 +400,7 @@ private fun ReactionsDialog(reactions: List<Message>, names: Map<Int, NodeFacts>
                     Text(reaction.text, fontSize = 22.sp)
                     Column(Modifier.weight(1f)) {
                         Text(names.titleOf(reaction.from))
-                        Text(listOfNotNull(fullTime(reaction.time), reaction.delivery.look?.let { stringResource(it.words) }).joinToString(" · "), style = MaterialTheme.typography.bodySmall)
+                        Text(listOfNotNull(fullTime(reaction.time), reaction.look?.let { stringResource(it.words) }).joinToString(" · "), style = MaterialTheme.typography.bodySmall)
                     }
                     if (onAgain != null && (reaction.delivery == Delivery.FAILED || reaction.delivery == Delivery.UNCONFIRMED)) {
                         TextButton(onClick = { onAgain(reaction) }) { Text(stringResource(R.string.send_again)) }
@@ -417,6 +425,14 @@ private fun Quote(author: String, excerpt: String, names: Map<Int, NodeFacts>) {
     }
 }
 
+/** The longest text that the radio [own], which is not here to tell, takes for [talk]. */
+private fun maxTextBytesOf(own: NodeFacts?, talk: Talk) = when {
+    own?.isMeshCore != true -> MAX_TEXT_BYTES
+    talk is Talk.Private -> CORE_TEXT_BYTES
+    // The name goes along with the text.
+    else -> CORE_TEXT_BYTES - own.longName.orEmpty().encodeToByteArray().size - 2
+}
+
 /** Nobody else has these yet, so there is nothing to react to. */
 private val unsent = setOf(Delivery.SENDING, Delivery.FAILED, Delivery.WAITING)
 
@@ -431,8 +447,8 @@ private val bad = Color(0xFFF8AFAF)
 private val busy = Color(0xFFEFD1A2)
 
 /** The signs of the version for computers. None of them says that a message was read. */
-private val Delivery.look: Look?
-    get() = when (this) {
+private val Message.look: Look?
+    get() = when (delivery) {
         Delivery.RECEIVED -> null
         Delivery.SENDING -> Look("◷", busy, R.string.delivery_sending)
         Delivery.SENT -> Look("✓", fine, R.string.delivery_sent)
@@ -440,7 +456,7 @@ private val Delivery.look: Look?
         Delivery.DELIVERED -> Look("✓✓", fine, R.string.delivery_delivered)
         Delivery.UNCONFIRMED -> Look("!", bad, R.string.delivery_unconfirmed)
         Delivery.FAILED -> Look("!", bad, R.string.delivery_failed)
-        Delivery.WAITING -> Look("⏸\uFE0E", busy, R.string.delivery_waiting)
+        Delivery.WAITING -> Look("⏸\uFE0E", busy, if (tries == 0) R.string.delivery_no_radio else R.string.delivery_waiting)
     }
 
 /** Everything known of how [message] travelled. */
@@ -456,10 +472,10 @@ private fun DeliveryDialog(app: AnalyzerApp, message: Message, names: Map<Int, N
                 Fact(R.string.fact_time, fullTime(message.time))
                 Fact(R.string.fact_from, names.titleOf(message.from))
                 (message.talk as? Talk.Private)?.takeIf { message.delivery != Delivery.RECEIVED }?.let { Fact(R.string.fact_to, names.titleOf(it.node)) }
-                Fact(R.string.fact_state, message.delivery.look?.let { stringResource(it.words) })
-                if (message.delivery == Delivery.WAITING) Fact(R.string.fact_due, message.dueAt?.let { due ->
+                Fact(R.string.fact_state, message.look?.let { stringResource(it.words) })
+                if (message.delivery == Delivery.WAITING && message.tries > 0) Fact(R.string.fact_due, message.dueAt?.let { due ->
                     val time = fullTime(maxOf(due, System.currentTimeMillis()))
-                    if (message.talk is Talk.Private) stringResource(R.string.due_or_heard, time) else time
+                    stringResource(if (message.talk is Talk.Private) R.string.due_or_heard else R.string.due_or_near, time)
                 })
                 if (message.delivery != Delivery.RECEIVED && message.tries > 1) Fact(R.string.fact_tries, message.tries.toString())
                 Fact(R.string.fact_packet, message.packetId.takeIf { it != 0 }?.let { "%08x".format(it) })

@@ -28,6 +28,7 @@ import com.pt2vhf.meshanalyzer.core.Check
 import com.pt2vhf.meshanalyzer.core.Contents
 import com.pt2vhf.meshanalyzer.core.Fix
 import com.pt2vhf.meshanalyzer.core.LoraSettings
+import com.pt2vhf.meshanalyzer.core.NEW_NEIGHBOUR_MS
 import com.pt2vhf.meshanalyzer.core.NodeFacts
 import com.pt2vhf.meshanalyzer.core.Outcome
 import com.pt2vhf.meshanalyzer.core.Reading
@@ -36,6 +37,7 @@ import com.pt2vhf.meshanalyzer.core.SilenceWatch
 import com.pt2vhf.meshanalyzer.core.Translated
 import com.pt2vhf.meshanalyzer.core.airIn
 import com.pt2vhf.meshanalyzer.core.batteryIn
+import com.pt2vhf.meshanalyzer.core.chanceRest
 import com.pt2vhf.meshanalyzer.core.contentsOf
 import com.pt2vhf.meshanalyzer.core.factsOf
 import com.pt2vhf.meshanalyzer.core.heardAt
@@ -57,6 +59,7 @@ import com.pt2vhf.meshanalyzer.core.testSignal
 import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicLong
 import kotlin.random.Random
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -584,11 +587,7 @@ class RecorderService : Service() {
             }
         }
         launch { tend(app) }
-        client.fromRadio.collect { message ->
-            val packet = message.packet ?: return@collect
-            val own = client.configBundle.value?.myInfo?.my_node_num ?: return@collect
-            take(app, packet, contentsOf(packet, own, System.currentTimeMillis()), own)
-        }
+        client.packetsWithOwner().collect { (packet, own) -> take(app, packet, contentsOf(packet, own, System.currentTimeMillis()), own) }
     }
 
     /** Stores what the radio [own] received, tells the person of it, and answers what is to be answered. */
@@ -606,7 +605,14 @@ class RecorderService : Service() {
             reply(app, radio, new, packet)
         }
         // Someone heard over the internet may be far from any radio.
-        if (!packet.via_mqtt) sendWaiting(app, radio, Talk.Private(packet.from), dueBy = null)
+        if (packet.via_mqtt) return
+        sendWaiting(app, radio, Talk.Private(packet.from), dueBy = null)
+        if (packet.hop_start == 0 || packet.hop_start != packet.hop_limit) return
+        // With others around all the time, what waits goes when it is due. One who comes near after a while makes a chance.
+        val last = neighbourAt.getAndSet(SystemClock.elapsedRealtime())
+        if (SystemClock.elapsedRealtime() - last > NEW_NEIGHBOUR_MS) {
+            for (talk in withContext(Dispatchers.IO) { app.mesh.waitingChannels(own) }) sendWaiting(app, radio, talk, dueBy = null)
+        }
     }
 
     /** Sends the messages that wait, gives up on old ones and forgets what is no longer kept. Runs until cancelled. */
@@ -614,12 +620,19 @@ class RecorderService : Service() {
         launch {
             while (true) {
                 val now = System.currentTimeMillis()
-                withContext(Dispatchers.IO) { app.mesh.expire(now - ANSWER_WAIT_MS, now) }
                 val radio = _mesh.value
+                withContext(Dispatchers.IO) {
+                    if (radio != null) {
+                        val away = now - app.settings.lastWith(radio.ownNode, now)
+                        if (away > AWAY_MS) app.mesh.waitLonger(radio.ownNode, away, now)
+                    }
+                    app.mesh.expire(now - ANSWER_WAIT_MS, now, radio?.ownNode)
+                }
                 if (radio != null && resending.isEmpty() && !isAirBusy()) {
                     withContext(Dispatchers.IO) { app.mesh.nextDue(radio.ownNode, now) }?.let { sendWaiting(app, radio, it, dueBy = now) }
                 }
-                delay(60_000)
+                // What was written with no radio goes as soon as there is one.
+                withTimeoutOrNull(60_000) { _mesh.first { it != null && it !== radio } }
             }
         }
         launch {
@@ -764,7 +777,7 @@ class RecorderService : Service() {
         private const val CHECKS_START_MS = 60_000L
         private const val CHECKS_EVERY_MS = 15_000L
         private const val HEARD_REST_MS = 5_000L
-        private const val TRY_AGAIN_MS = 5 * 60_000L
+        private const val AWAY_MS = 2 * 60_000L
         private const val ACTION_STOP = "stop"
 
         private val _state = MutableStateFlow(RecorderState())
@@ -791,8 +804,13 @@ class RecorderService : Service() {
             sending.launch { radio.sendPieces(app.mesh, talk, pieces, HEARD_REST_MS) }
         }
 
+        /** Leaves the [pieces] of what was written to go once the radio [own] connects. */
+        fun sendLater(app: AnalyzerApp, own: Int, talk: Talk, pieces: List<String>) {
+            sending.launch(Dispatchers.IO) { for (piece in pieces) app.mesh.addUnsent(own, talk, piece, System.currentTimeMillis()) }
+        }
+
         fun sendAgain(app: AnalyzerApp, radio: MeshRadio, message: Message) {
-            sending.launch { radio.sendAgain(app.mesh, message, byHand = true) }
+            sending.launch { radio.sendAgain(app.mesh, message, Again.BY_HAND) }
         }
 
         fun react(app: AnalyzerApp, radio: MeshRadio, to: Message, emoji: String) {
@@ -822,34 +840,43 @@ class RecorderService : Service() {
             }
         }
 
-        /** The conversations whose waiting messages are going, and when the last one that failed did. */
+        /** The conversations whose waiting messages are going. */
         private val resending: MutableSet<Talk> = ConcurrentHashMap.newKeySet()
-        private val failedAt = ConcurrentHashMap<Talk, Long>()
+
+        /** When each last had a chance because someone was heard, and how many in a row have come to nothing. */
+        private val chances = ConcurrentHashMap<Talk, Pair<Long, Int>>()
+
+        /** When a node was last heard directly. */
+        private val neighbourAt = AtomicLong(Long.MIN_VALUE / 2)
 
         /**
-         * Sends what waits in [talk]: one message after the other, until one does not arrive. Either the node of a private
-         * conversation was just heard, or it is time to try what is due by [dueBy].
+         * Sends what waits in [talk]: one message after the other, until one does not arrive. Either someone who may
+         * take it was just heard, or it is time to try what is due by [dueBy].
          */
         private fun sendWaiting(app: AnalyzerApp, radio: MeshRadio, talk: Talk, dueBy: Long?) {
-            val rests = dueBy == null && failedAt[talk]?.let { SystemClock.elapsedRealtime() - it < TRY_AGAIN_MS } == true
+            val rests = dueBy == null && chances[talk]?.let { (at, failures) -> SystemClock.elapsedRealtime() - at < chanceRest(failures) } == true
             if (rests || !resending.add(talk)) return
             sending.launch {
                 try {
                     val waiting = withContext(Dispatchers.IO) { app.mesh.waiting(radio.ownNode, talk, dueBy) }
+                    if (dueBy == null) {
+                        if (waiting.isEmpty()) chances.remove(talk)
+                        else chances[talk] = SystemClock.elapsedRealtime() to (chances[talk]?.second ?: 0) + 1
+                    }
                     for (message in waiting) {
                         // Others may be repeating what was just heard, and the radio takes one text every two seconds.
                         delay(HEARD_REST_MS)
                         if (_mesh.value !== radio) break
                         // The person may have given up on it meanwhile.
                         if (withContext(Dispatchers.IO) { app.mesh.delivery(message.id) } != Delivery.WAITING) continue
-                        radio.sendAgain(app.mesh, message, byHand = false)
-                        // In a channel, all there is to know is whether it was transmitted.
+                        radio.sendAgain(app.mesh, message, if (dueBy == null) Again.CHANCE else Again.DUE)
+                        // In a channel nobody confirms, so the next one does not wait for that.
                         val pending = if (talk is Talk.Channel) listOf(Delivery.SENDING) else onTheWay
                         val end = withTimeoutOrNull(ANSWER_WAIT_MS + 60_000) {
                             app.mesh.version.map { withContext(Dispatchers.IO) { app.mesh.delivery(message.id) } }.first { it !in pending }
                         }
+                        if (end == Delivery.DELIVERED) chances.remove(talk)
                         if (end == Delivery.DELIVERED || talk is Talk.Channel && end != null && end !in listOf(Delivery.WAITING, Delivery.FAILED)) continue
-                        failedAt[talk] = SystemClock.elapsedRealtime()
                         break
                     }
                 } finally {

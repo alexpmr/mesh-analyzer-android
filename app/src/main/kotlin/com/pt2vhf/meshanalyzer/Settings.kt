@@ -169,6 +169,9 @@ class Settings(context: Context, name: String = "settings") {
         _ownNode.value = num
     }
 
+    /** When this app last had the radio [own], which from now on is [now]; the same now when it never had. */
+    fun lastWith(own: Int, now: Long): Long = prefs.getLong("last_with_$own", now).also { prefs.edit { putLong("last_with_$own", now) } }
+
     private val _privateAreas = MutableStateFlow(
         // One per line: the latitude, the longitude and the radius in metres.
         prefs.getString("private_areas", null).orEmpty().lines().filter { it.isNotEmpty() }.map { line ->

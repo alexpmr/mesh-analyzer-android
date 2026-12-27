@@ -23,7 +23,7 @@ class NetworkCareTest {
     fun `sending again waits longer each time and fits in the day`() {
         val waits = (1..<MAX_TRIES).map(::resendAfter)
         assertEquals(waits.sorted().distinct(), waits)
-        assertTrue(waits.sum() < KEEP_PRIVATE_MS)
+        assertTrue(waits.sum() < KEEP_MS)
         assertEquals(waits.last(), resendAfter(99))
     }
 

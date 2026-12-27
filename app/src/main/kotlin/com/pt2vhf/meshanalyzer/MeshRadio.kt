@@ -11,9 +11,18 @@ import com.pt2vhf.meshanalyzer.core.RadioSetup
 import com.pt2vhf.meshanalyzer.core.SettingGroup
 import com.pt2vhf.meshanalyzer.core.settings
 import java.io.IOException
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.channels.Channel.Factory.UNLIMITED
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.buffer
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import okio.ByteString.Companion.encodeUtf8
@@ -32,6 +41,9 @@ import org.meshtastic.sdk.SendState
 
 private const val HANDING_TIMEOUT_MS = 30_000L
 private const val CANCEL_TIMEOUT_MS = 2_000L
+
+/** How many numbers of packets from the app the firmware keeps. */
+private const val REMEMBERED_BY_RADIO = 20
 
 /** The connected radio, while this app has it to itself: it can send messages and ask nodes things. */
 interface MeshRadio {
@@ -57,8 +69,11 @@ interface MeshRadio {
             if (withContext(Dispatchers.IO) { store.delivery(piece.message) } == Delivery.SENDING) piece.send()
         }
 
-    /** Sends [message] again. */
-    suspend fun sendAgain(store: MeshStore, message: Message, byHand: Boolean)
+    /**
+     * Sends [message] again. One that waits in a channel goes as the same packet, so that whoever had already got it does not
+     * show it twice. Nobody was heard repeating that one, so nobody is known to be keeping it from going on.
+     */
+    suspend fun sendAgain(store: MeshStore, message: Message, why: Again)
 
     /** Whether [message] can be named in a reaction to it. */
     fun canReact(message: Message): Boolean
@@ -75,6 +90,9 @@ interface MeshRadio {
     /** The longest text that can go to [talk]. */
     fun maxTextBytes(talk: Talk): Int
 }
+
+/** It waits in a channel and has been sent, so it goes again as it went. */
+internal val Message.isSamePacketAgain get() = talk is Talk.Channel && delivery == Delivery.WAITING && packetId != 0
 
 /** The stored [message] and how to hand it to the radio. */
 class Written(val message: Long, val send: suspend () -> Unit)
@@ -106,12 +124,36 @@ class MeshtasticRadio(private val client: RadioClient, override val ownNode: Int
         return Written(message) { send(store, message, id, talk, text) }
     }
 
-    /** As another packet, because the radio drops one whose number it has just seen. */
-    override suspend fun sendAgain(store: MeshStore, message: Message, byHand: Boolean) {
-        val id = client.nextPacketId().raw
-        withContext(Dispatchers.IO) { store.setSentAgain(message.id, id, byHand, System.currentTimeMillis()) }
+    override suspend fun sendAgain(store: MeshStore, message: Message, why: Again) {
         val target = message.target?.let { withContext(Dispatchers.IO) { store.message(it) } }
-        send(store, message.id, id, message.talk, message.text, target?.packetId ?: 0)
+        suspend fun sendAs(id: Int, why: Again) {
+            withContext(Dispatchers.IO) { store.setSentAgain(message.id, id, why, System.currentTimeMillis()) }
+            send(store, message.id, id, message.talk, message.text, target?.packetId ?: 0)
+        }
+        if (message.isSamePacketAgain) {
+            makeForget()
+            val isTaken = coroutineScope {
+                // It drops in silence a packet whose number it still knows, and tells the place in its queue of any other.
+                val told = async(start = CoroutineStart.UNDISPATCHED) {
+                    withTimeoutOrNull(HANDING_TIMEOUT_MS) { client.fromRadio.first { it.queueStatus?.mesh_packet_id == message.packetId } } != null
+                }
+                sendAs(message.packetId, why)
+                told.await()
+            }
+            // Seen twice by some is better than never leaving.
+            if (!isTaken) sendAs(client.nextPacketId().raw, Again.CHANCE)
+        } else {
+            sendAs(client.nextPacketId().raw, why)
+        }
+    }
+
+    /** The radio drops a packet from the app whose number is among the last ones it got. What is asked of itself counts, and is not transmitted. */
+    private suspend fun makeForget() = withTimeoutOrNull(HANDING_TIMEOUT_MS) {
+        try {
+            repeat(REMEMBERED_BY_RADIO) { client.admin.getOwner() }
+        } catch (e: MeshtasticException) {
+            Log.i("MeshRadio", "The radio did not answer for itself", e)
+        }
     }
 
     override fun canReact(message: Message) = message.packetId != 0
@@ -122,7 +164,7 @@ class MeshtasticRadio(private val client: RadioClient, override val ownNode: Int
         send(store, message, id, to.talk, emoji, to.packetId)
     }
 
-    /** As a reaction to the packet [reactsTo], when it is not 0. */
+    /** As a reaction to the packet [reactsTo], when it is not 0. Returns whether the radio told what it did with it. */
     private suspend fun send(store: MeshStore, message: Long, id: Int, talk: Talk, text: String, reactsTo: Int = 0) {
         val failure = try {
             (hand(textPacket(id, talk, text, reactsTo)) as? SendState.Failed)?.reason
@@ -167,6 +209,13 @@ class MeshtasticRadio(private val client: RadioClient, override val ownNode: Int
         return withTimeoutOrNull(CANCEL_TIMEOUT_MS) { handle.state.first { it != SendState.Queued } } ?: SendState.Failed(SendFailure.Cancelled)
     }
 }
+
+/**
+ * Every packet the radio gives, with the number of that radio. The ones it kept while no app was there come before it has
+ * told who it is, and are held until it does: it gives them only once.
+ */
+internal fun RadioClient.packetsWithOwner(): Flow<Pair<MeshPacket, Int>> =
+    fromRadio.mapNotNull { it.packet }.buffer(UNLIMITED).map { it to configBundle.filterNotNull().first().myInfo.my_node_num }
 
 /** In private the radio picks the channel and the key by itself, from what it knows of the node. */
 internal fun textPacket(id: Int, talk: Talk, text: String, reactsTo: Int = 0): MeshPacket = MeshPacket.Builder().apply {

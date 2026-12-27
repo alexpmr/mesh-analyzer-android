@@ -283,6 +283,7 @@
     <string name="channel_title">Canal %1$s</string>
     <string name="sender_in_channel">%1$s em %2$s</string>
     <string name="cannot_send">Conecte o rádio desta conversa para enviar mensagens.</string>
+    <string name="will_send_later">O rádio desta conversa não está conectado. A mensagem fica na fila e sai quando ele conectar, em até 24 horas.</string>
     <string name="write_here">Mensagem</string>
     <string name="pieces_of">Texto longo: vai em %1$d mensagens (%2$d bytes)</string>
     <string name="pieces_too_many">Não cabe em %1$d mensagens. Encurte o texto.</string>
@@ -528,8 +529,10 @@
     <string name="stop_waiting">Cancelar a espera</string>
     <string name="emoji">Emojis</string>
     <string name="delivery_waiting">tentando de novo</string>
+    <string name="delivery_no_radio">esperando o rádio conectar</string>
     <string name="fact_due">Próximo envio</string>
     <string name="due_or_heard">%1$s, ou antes, se o nó for ouvido</string>
+    <string name="due_or_near">%1$s, ou antes, se outro nó se aproximar</string>
     <string name="delivery_details">Detalhes da entrega</string>
     <string name="details_gone">O pacote desta mensagem já não está guardado.</string>
     <string name="details_none">Nenhuma confirmação recebida ainda.</string>
@@ -538,7 +541,7 @@
     <string name="fact_tries">Envios</string>
     <string name="see_route">Ver o nó e a rota</string>
     <string name="keep_undelivered">Insistir quando a mensagem não chega</string>
-    <string name="keep_undelivered_text">Uma mensagem particular sem confirmação vai de novo sozinha: em 2 minutos, depois em intervalos cada vez maiores, e assim que o nó é ouvido. São até 8 envios em 24 horas. Se só a confirmação se perdeu, quem recebe pode ver a mensagem repetida.\n\nEm canais, o app só repete o que o rádio não chegou a transmitir, por até 2 horas. Com o canal ocupado, ele espera.</string>
+    <string name="keep_undelivered_text">Uma mensagem particular sem confirmação vai de novo sozinha: em 2 minutos, depois em intervalos cada vez maiores, e também quando o nó é ouvido. O app insiste por até 24 horas. Se só a confirmação se perdeu, quem recebe pode ver a mensagem repetida.\n\nEm canais, vai de novo quando nenhum nó foi ouvido repetindo a mensagem, por até 6 horas. Quem já recebeu quase sempre não a vê outra vez.\n\nCom o canal ocupado, ele espera. O tempo com o rádio desconectado não conta, até o limite de 24 horas.</string>
     <string name="sound_private">Som nas mensagens particulares</string>
     <string name="sound_channel">Som nas mensagens de canais</string>
     <string name="sound_messages_text">Desligado, o aviso aparece sem tocar. Se você mudou o som nas configurações do Android, vale o que está lá.</string>
