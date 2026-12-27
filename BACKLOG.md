@@ -95,6 +95,23 @@ Só registro. Itens ditados pelo mantenedor em 27/12/2026:
   - **Intervalo mínimo (proposta):** 30 s entre descobertas e 10 minutos entre anúncios, com contagem no botão. Bloqueado com o canal ocupado e sem rádio.
   - **Não fazer:** no Meshtastic, pedir os dados de todos os nós da rede de uma vez. Todos responderiam juntos, e cada um só responde ao mesmo pedido de novo depois de 12 horas. Para ir além dos vizinhos, perguntar aos poucos, nó a nó, como a "Presença" já faz.
   - Ao fazer: o botão transmite só com o toque da pessoa. Conferir se a política de privacidade cobre a pergunta a todos, com as respostas guardadas no celular.
+- **Apagar nós, um a um e em bloco.** Pedido em 27/12/2026. Hoje o app não apaga nós na mão, só pelo prazo de guarda. Conferido no código do app e dos firmwares, não testado com rádio.
+  - **Precisa apagar também do rádio**, senão o nó volta na próxima conexão. Meshtastic: `removeNode` do SDK, um por vez. MeshCore: remover o contato, pela chave; falta o comando no app. Sem rádio conectado, apaga no app e deixa a remoção na fila para esse rádio.
+  - Não usar a limpeza geral do Meshtastic (`nodeDbReset`): ela apaga tudo e reinicia o rádio.
+  - **Um a um:** "Apagar nó" no menu do toque longo. **Em bloco:** "Selecionar" no mesmo menu e na aba Nós, com atalhos: sem ser ouvidos há mais de 30 dias, só pela internet (MQTT), sem nome, todos os que estão na lista filtrada.
+  - **Confirmação** com a quantidade e os nomes, e a opção "Apagar também do rádio", marcada. Em bloco, mostrar o andamento, com intervalo entre um e outro, e o que falhou.
+  - **Favoritos** ficam fora do bloco, a não ser que a pessoa marque "Incluir favoritos". O próprio nó nunca é apagado.
+  - **Mensagens ficam**, com o nome que o nó tinha; "Apagar também as conversas" é outra opção, desmarcada. Mensagem que espera reenvio para o nó é cancelada, com aviso. Saem os enlaces, as rotas e a posição do nó; o apelido sai junto.
+  - Avisar na tela: um nó que voltar a transmitir reaparece, e até lá pode não dar para escrever a ele em particular, porque a chave também foi apagada. Para não ver mais um nó, o Meshtastic tem "ignorar": avaliar como opção à parte.
+- **Beacon automático a cada X minutos.** Pedido em 27/12/2026.
+  - **Vem desligado.** Ao ligar, o mesmo aviso do modo ativo: o rádio vai transmitir sozinho.
+  - **Intervalos (proposta):** 5, 10, 15, 30 e 60 minutos, com 15 como sugestão. Mínimo de 5.
+  - **Sinal, Meshtastic:** o mesmo sinal de teste do modo ativo, curto e repetido uma vez pelos vizinhos, que mostra se a rede ouve o rádio. O anúncio de nome fica com o firmware, que já o faz a cada 3 horas e não deixa configurar menos de 1 hora. Descoberta automática não: cada vizinho responderia a cada vez.
+  - **Sinal, MeshCore:** "Anunciar por perto", sem repetição pelos repetidores. O celular MeshCore nunca se anuncia sozinho, então aqui ele faz mais falta. Anúncio a toda a rede continua só na mão.
+  - **Junto com o modo ativo:** um sinal só. Se o modo ativo, o botão de descoberta ou o próprio beacon transmitiu dentro do intervalo, o relógio recomeça. Em movimento vale o ritmo do modo ativo; parado, o do beacon.
+  - Pausa com o canal ocupado e pula a vez, sem acumular. Só funciona com o rádio conectado e o app gravando; mostrar o último e o próximo na tela da conexão.
+  - Parado no mesmo lugar, as respostas não aumentam a cor do mapa de calor (regra da passagem). O beacon de teste só existe se o rádio manda o registro interno, como no modo ativo.
+  - A política de privacidade fala em sinais "enquanto você se move": incluir o beacon parado.
 - **Mapa, Período: adicionar "Todo o período", que passa a ser o padrão.** Hoje há 24 horas, 7 dias (o padrão) e 30 dias, em `MapOptions.kt` e `mapHours`. Leitura: quem já escolheu um período continua com ele; quem nunca mexeu passa para "Todo o período".
   - Vale para nós, enlaces, lugares marcados e rotas, que estão no celular. "Todo" é o que o app ainda guarda.
   - O mapa público não é afetado: o app já o pede sem período, e o limite do servidor (8.000 células por resposta) não muda.
