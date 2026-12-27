@@ -57,13 +57,6 @@ jobs:
     if: inputs.fotos
     runs-on: ubuntu-latest
     timeout-minutes: 40
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { name: swangle, api: 35, gpu: swangle_indirect }
-          - { name: api34, api: 34, gpu: swiftshader_indirect }
-          - { name: api30, api: 30, gpu: swiftshader_indirect }
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-java@v5
@@ -84,8 +77,9 @@ jobs:
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
       - uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: ${{ matrix.api }}
-          emulator-options: -no-window -gpu ${{ matrix.gpu }} -noaudio -no-boot-anim -camera-back none
+          api-level: 35
+          # The usual renderer leaves out the place names and the links.
+          emulator-options: -no-window -gpu swangle_indirect -noaudio -no-boot-anim -camera-back none
           target: google_apis
           arch: x86_64
           profile: pixel_7
@@ -95,7 +89,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "fotos-$GITHUB_RUN_NUMBER-${{ matrix.name }}" fotos/*.png --draft \
+          gh release create "fotos-$GITHUB_RUN_NUMBER" fotos/*.png --draft \
             --title "Fotos para a ficha do Google Play" --notes "Rede inventada. Gerado pela execução $GITHUB_RUN_ID."
 
   bundle:

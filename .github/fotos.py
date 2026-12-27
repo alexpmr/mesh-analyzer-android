@@ -198,7 +198,7 @@ def main():
     tap("Fechar")
     tap("Mensagens")
     photo("conversas")
-    tap("LongFast")
+    tap("Canal LongFast")
     photo("mensagens")
     open_app("DARK")
     tap("Enquadrar os nós", 15)
