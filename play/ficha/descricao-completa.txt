@@ -22,11 +22,12 @@ NÓS
 • Análise de enlace com o relevo do caminho e a zona de Fresnel.
 
 MENSAGENS
-• Conversas por canal e particulares, com busca e notificações.
+• Conversas por canal e particulares, com reações, busca e notificações.
 • Estado da entrega de cada mensagem, e novo envio das particulares que não chegaram.
 
 RÁDIO
-• Leitura e gravação das configurações do rádio Meshtastic pelo celular.
+• Leitura e gravação das configurações do rádio pelo celular.
+• No MeshCore, administração de repetidores e room servers pelo rádio.
 • Modo "Só cobertura", para usar junto com o app oficial do Meshtastic.
 • Avisos de favorito calado, bateria baixa e canal congestionado.
 

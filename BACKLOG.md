@@ -14,9 +14,9 @@ Pendente antes de publicar:
 - Google Play: a 0.1.0 está no teste interno desde 25/12/2026 (`com.pt2vhf.meshanalyzer`). Falta a ficha do app, necessária para o teste fechado.
 - Mapa em OpenGL desde a 0.1.1: conferir a fluidez em celular real.
 
-## Próxima versão
+## 0.3.0
 
-Pedido pelo mantenedor em 27/12/2026 ("de acordo. implemente em android e pc"). No código, sem versão gerada:
+Pedido pelo mantenedor em 27/12/2026 ("de acordo. implemente em android e pc"). No código; versão pedida em 27/12/2026 ("suba android"):
 
 - **Mudar os ajustes do rádio MeshCore** pelo app, na mesma tela dos rádios Meshtastic.
 - **Entrar em room servers** do MeshCore, ler e escrever. As senhas não são guardadas.
@@ -47,7 +47,7 @@ Falta testar com rádio MeshCore real:
 - Mensagens nos dois sentidos, com as confirmações, e a repetição ouvida em canal.
 - Rota até repetidores próximos e distantes, e telemetria.
 
-Fora daquela etapa, e feito depois: ver "Próxima versão".
+Fora daquela etapa, e feito depois: ver "0.3.0".
 
 ## 0.1.3
 

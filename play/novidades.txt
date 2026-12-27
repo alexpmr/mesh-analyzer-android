@@ -1,3 +1,3 @@
-Rádios MeshCore: conecte por Bluetooth ou cabo e veja nós, enlaces, mensagens, rotas e cobertura. As medições deles ficam só no celular.
-O mapa público mostra onde a rede também ouviu o seu rádio, se você permitir.
-O MeshCore é novidade e ainda não foi testado com muitos rádios: conte o que encontrar.
+Reaja às mensagens com um emoji, no Meshtastic e no MeshCore.
+MeshCore: mude os ajustes do rádio pelo app, entre em room servers e administre repetidores e salas pelo rádio. As senhas não são guardadas.
+O que mudou no MeshCore ainda não foi testado com rádios de verdade: anote seus ajustes antes de mudar e conte o que encontrar.
