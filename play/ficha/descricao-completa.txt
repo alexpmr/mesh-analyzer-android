@@ -1,0 +1,40 @@
+O Mesh Analyzer mostra a rede que o seu rádio Meshtastic® ouve: os nós e os enlaces no mapa, o tráfego ao vivo, as mensagens e a cobertura de sinal por onde você passa.
+
+É preciso ter um rádio Meshtastic, ligado por Bluetooth ou por cabo USB (com adaptador OTG). Sem o rádio, o app não recebe a rede.
+
+MAPA
+• Nós com posição, desenhados conforme a função, e os enlaces entre eles.
+• Rotas, gargalos, pontos marcados e tráfego animado. Você escolhe o que aparece.
+• Mapa claro ou escuro, com download de uma região para usar sem internet.
+• Radar de chuva opcional.
+
+COBERTURA
+• Cada pacote ouvido por LoRa vira um ponto no mapa de calor, no lugar onde o celular estava.
+• As cores mostram a folga do sinal sobre o mínimo que o rádio decodifica, com opção para daltônicos.
+• O modo ativo, opcional, transmite sinais curtos de teste e marca onde outro nó repetiu o seu sinal.
+• Histórico, estatísticas e exportação em CSV.
+
+NÓS
+• Tabela com busca, favoritos, apelidos e as colunas que você escolher.
+• Bateria, tensão, SNR e uso do canal em gráficos de 24 horas, 7 ou 30 dias.
+• Pedidos de rota, telemetria, posição e dados do nó.
+• Atividade dos repetidores, hora a hora.
+• Análise de enlace com o relevo do caminho e a zona de Fresnel.
+
+MENSAGENS
+• Conversas por canal e particulares, com busca e notificações.
+• Estado da entrega de cada mensagem, e novo envio das particulares que não chegaram.
+
+RÁDIO
+• Leitura e gravação das configurações do rádio pelo celular.
+• Modo "Só cobertura", para usar junto com o app oficial.
+• Avisos de favorito calado, bateria baixa e canal congestionado.
+
+PRIVACIDADE
+Nós, posições, enlaces, tráfego e mensagens ficam só no celular. O app não tem anúncios e não pede conta.
+
+Com o seu aceite, as medições de cobertura (local, hora, força do sinal e um código aleatório da instalação) vão para o mapa público em pt2vhf.com, que mostra só médias por área. O app usa a localização enquanto o rádio está conectado, inclusive com a tela apagada, sempre com uma notificação visível. Você pode desligar o envio e criar áreas privadas onde nada é gravado.
+
+O código é aberto, com licença GPL-3.0.
+
+Meshtastic® é marca registrada da Meshtastic LLC. Este app não é afiliado nem endossado pelo projeto Meshtastic.

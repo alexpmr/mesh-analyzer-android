@@ -48,6 +48,9 @@ jobs:
       - name: Build the app for the emulator
         run: |
           ./gradlew :app:assembleRelease -PsplitApks
+          mkdir -p ~/.android
+          [ -f ~/.android/debug.keystore ] || keytool -genkeypair -keystore ~/.android/debug.keystore -storepass android \
+            -keypass android -alias androiddebugkey -dname "CN=Android Debug,O=Android,C=US" -keyalg RSA -validity 10000
           "$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner" sign --ks ~/.android/debug.keystore \
             --ks-pass pass:android --out app.apk app/build/outputs/apk/release/app-x86_64-release-unsigned.apk
       - name: Allow KVM
