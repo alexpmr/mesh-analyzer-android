@@ -17,12 +17,13 @@ COBERTURA
 NÓS
 • Tabela com busca, favoritos, apelidos e as colunas que você escolher.
 • Bateria, tensão, SNR e uso do canal em gráficos de 24 horas, 7 ou 30 dias.
-• Pedidos de rota, telemetria, posição e dados do nó.
+• Ping e pedidos de rota, telemetria, posição e dados do nó.
 • Atividade dos repetidores, hora a hora.
 • Análise de enlace com o relevo do caminho e a zona de Fresnel.
 
 MENSAGENS
 • Conversas por canal e particulares, com reações, busca e notificações.
+• Mensagens longas, enviadas em partes numeradas.
 • Estado da entrega de cada mensagem, e novo envio das particulares que não chegaram.
 
 RÁDIO
