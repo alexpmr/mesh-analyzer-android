@@ -89,7 +89,6 @@ import androidx.lifecycle.withResumed
 import com.pt2vhf.meshanalyzer.core.Area
 import com.pt2vhf.meshanalyzer.core.CoverageGrid
 import com.pt2vhf.meshanalyzer.core.NodeFacts
-import com.pt2vhf.meshanalyzer.core.settings
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -182,8 +181,8 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-/** What the person accepts before the first use, in this order. Google Play wants the location one on its own. */
-private enum class Notice { RADIO, ACTIVE, LOCATION }
+/** What the person accepts before the first use, in this order. Google Play wants the location one on its own. HEARD is only for who accepted an older one. */
+private enum class Notice { RADIO, ACTIVE, LOCATION, HEARD }
 
 private enum class Tab(@param:StringRes val label: Int, @param:DrawableRes val icon: Int) {
     MAP(R.string.map, R.drawable.ic_map),
@@ -225,6 +224,7 @@ private fun MainScreen(
                 !app.settings.accepted.value -> Notice.RADIO
                 // Who used the app before the test signals were usual has not been asked about them.
                 !app.settings.activeAnswered -> Notice.ACTIVE
+                app.settings.asksShareHeard -> Notice.HEARD
                 else -> null
             },
         )
@@ -350,7 +350,7 @@ private fun MainScreen(
         tab = Tab.MAP
         scope.launch {
             routeNames = withContext(Dispatchers.IO) { app.mesh.nodes().associateBy { it.num } }
-            val spreadFactor = RecorderService.mesh.value?.lora.settings().spreadFactor
+            val spreadFactor = RecorderService.mesh.value.spreadFactor
             camera.route = context.routePicture(found, routeNames, app.settings.ownNode.value, RecorderService.place.value, spreadFactor, palette, System.currentTimeMillis())
             camera.route?.mesh?.area?.let(::frame)
         }
@@ -551,7 +551,11 @@ private fun MainScreen(
         Notice.ACTIVE -> {
             val answer = { on: Boolean ->
                 app.settings.active.set(on)
-                notice = if (accepted) null else Notice.LOCATION
+                notice = when {
+                    !accepted -> Notice.LOCATION
+                    app.settings.asksShareHeard -> Notice.HEARD
+                    else -> null
+                }
             }
             NoticeDialog(
                 R.string.active_notice_title,
@@ -575,6 +579,21 @@ private fun MainScreen(
             },
             onDismiss = { notice = null },
         )
+
+        Notice.HEARD -> {
+            val answer = { on: Boolean ->
+                app.settings.shareHeard.set(on)
+                notice = null
+            }
+            NoticeDialog(
+                R.string.heard_notice_title,
+                R.string.heard_notice_text,
+                R.string.accept,
+                onAccept = { answer(true) },
+                onDismiss = { notice = null },
+                onRefuse = { answer(false) },
+            )
+        }
 
         null -> Unit
     }

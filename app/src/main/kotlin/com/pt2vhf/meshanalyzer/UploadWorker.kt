@@ -26,7 +26,7 @@ class UploadWorker(context: Context, params: WorkerParameters) : Worker(context,
         while (!isStopped && app.settings.accepted.value && app.settings.share.value) {
             val batch = app.store.queued(UPLOAD_BATCH)
             if (batch.isEmpty()) return Result.success()
-            val body = uploadBody(app.settings.installId, BuildConfig.VERSION_NAME, batch.values.toList())
+            val body = uploadBody(app.settings.installId, BuildConfig.VERSION_NAME, batch.values.toList(), app.settings.shareHeard.on.value)
             val result = try {
                 post(app.uploadUrl, body)
             } catch (_: IOException) {

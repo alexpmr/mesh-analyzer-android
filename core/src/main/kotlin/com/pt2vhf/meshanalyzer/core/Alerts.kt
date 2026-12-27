@@ -39,7 +39,8 @@ fun problemsIn(nodes: List<NodeFacts>, channelUse: Float?, own: Int, told: Set<P
     for (node in nodes) {
         val age = now - (node.heardAt ?: continue)
         if (node.num == own) continue
-        if (node.isFavorite && age in SILENT_MS..FORGOTTEN_MS) add(Problem(Trouble.SILENT, node.num))
+        // A MeshCore node may tell of itself only twice a day.
+        if (node.isFavorite && !node.isMeshCore && age in SILENT_MS..FORGOTTEN_MS) add(Problem(Trouble.SILENT, node.num))
         val low = Problem(Trouble.BATTERY, node.num)
         val limit = if (low in told) LOW_BATTERY + BATTERY_SLACK else LOW_BATTERY
         // A radio without a battery says 0.

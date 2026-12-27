@@ -37,17 +37,18 @@ fun publicCoverageQuery(view: Area, mapZoom: Double): String {
     )
 }
 
-/** The areas in the site's [reply] as GeoJSON points with a `quality`, the clearest last; null when it is not an answer. */
+/** The areas in the site's [reply] as GeoJSON points with a `quality` and whether a radio was `heard` there too, the clearest last; null when it is not an answer. */
 fun publicCoverageGeoJson(reply: String): String? = runCatching {
     val data = Json.parseToJsonElement(reply).jsonObject
+    val heardBack = data["back"]?.jsonArray?.mapTo(HashSet(), ::numbers).orEmpty()
     val silent = data.getValue("silent").jsonArray.map { numbers(it) to Quality.SILENT }
     val heard = data.getValue("cells").jsonArray.map(::numbers).sortedBy { it[3] }
         .map { it to qualityOf(it[3].toFloat() - snrLimit(PUBLIC_SPREAD_FACTOR)) }
     (silent + heard).joinToString(",", """{"type":"FeatureCollection","features":[""", "]}") { (cell, quality) ->
         String.format(
             Locale.ROOT,
-            """{"type":"Feature","properties":{"quality":"%s"},"geometry":{"type":"Point","coordinates":[%.6f,%.6f]}}""",
-            quality, cell[1], cell[0],
+            """{"type":"Feature","properties":{"quality":"%s","heard":%b},"geometry":{"type":"Point","coordinates":[%.6f,%.6f]}}""",
+            quality, cell.take(2) in heardBack, cell[1], cell[0],
         )
     }
 }.getOrNull()

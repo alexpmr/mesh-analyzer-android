@@ -33,10 +33,12 @@ private class Item(
     val snr: Double? = null,
     val preset: String? = null,
     val hops: Int? = null,
+    @SerialName("heard_back") val heardBack: Boolean? = null,
     val silent: Boolean? = null,
 )
 
-fun uploadBody(installId: String, appVersion: String, samples: List<Sample>): String = Json.encodeToString(
+/** [tellHeardBack] also says where the network heard this radio. */
+fun uploadBody(installId: String, appVersion: String, samples: List<Sample>, tellHeardBack: Boolean): String = Json.encodeToString(
     Batch(
         schema = 1,
         installId = installId,
@@ -52,6 +54,7 @@ fun uploadBody(installId: String, appVersion: String, samples: List<Sample>): St
                 snr = it.signal?.snr?.toDouble()?.rounded(100.0),
                 preset = it.preset,
                 hops = it.signal?.hops,
+                heardBack = if (tellHeardBack && it.signal?.heardBack == true) true else null,
                 silent = if (it.signal == null) true else null,
             )
         },

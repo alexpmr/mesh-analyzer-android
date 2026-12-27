@@ -1,6 +1,7 @@
 package com.pt2vhf.meshanalyzer.core
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -179,8 +180,16 @@ class CoreTest {
                 """{$place,"rssi":-97,"snr":5.25,"preset":"LONG_FAST","hops":2},""" +
                 """{$place,"rssi":-97,"snr":5.25},""" +
                 """{$place,"preset":"LONG_FAST","silent":true}]}""",
-            uploadBody("id", "0.1.0", listOf(heard, unknown, heard.copy(signal = null))),
+            uploadBody("id", "0.1.0", listOf(heard, unknown, heard.copy(signal = null)), tellHeardBack = true),
         )
+    }
+
+    @Test
+    fun `the site is told where the radio was heard only when wanted`() {
+        val back = Sample(NOW, -15.79, -47.88, 8f, "LONG_FAST", Signal(-97, 5.25f, 0f, 1, heardBack = true))
+        val told = """"hops":1,"heard_back":true}"""
+        assertTrue(uploadBody("id", "0.1.4", listOf(back), tellHeardBack = true).contains(told))
+        assertFalse(uploadBody("id", "0.1.4", listOf(back), tellHeardBack = false).contains("heard_back"))
     }
 
     @Test
@@ -246,6 +255,8 @@ class CoreTest {
             ),
             drawn,
         )
+        val heard = publicCoverageGeoJson("""{"cells":[[-15.8,-47.9,-73.8,5.8],[-15.7,-47.8,-120,-16]],"silent":[],"back":[[-15.7,-47.8]]}""")!!
+        assertEquals(listOf("true", "false"), Regex("\"heard\":(\\w+)").findAll(heard).map { it.groupValues[1] }.toList())
         assertNull(publicCoverageGeoJson("""{"error":"bbox"}"""))
         assertNull(publicCoverageGeoJson("<html>"))
     }

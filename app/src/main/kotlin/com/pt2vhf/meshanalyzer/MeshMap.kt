@@ -10,6 +10,7 @@ import com.pt2vhf.meshanalyzer.core.Area
 import com.pt2vhf.meshanalyzer.core.LinkKind
 import com.pt2vhf.meshanalyzer.core.Mark
 import com.pt2vhf.meshanalyzer.core.NodeFacts
+import com.pt2vhf.meshanalyzer.core.isMeshCore
 import com.pt2vhf.meshanalyzer.core.isNode
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -80,8 +81,13 @@ class MeshFeatures(
     val counts: MapCounts,
 )
 
+/** MeshCore has no short names, so its long ones are cut. */
+private const val MAX_LABEL = 12
+
+private fun String.takeWhole(count: Int) = substring(0, offsetByCodePoints(0, minOf(count, codePointCount(0, length)))).trim()
+
 /** What to call a node where there is little room. */
-val NodeFacts.label: String get() = nickname ?: shortName ?: "%04x".format(num and 0xffff)
+val NodeFacts.label: String get() = nickname ?: shortName ?: longName?.takeIf { isMeshCore }?.takeWhole(MAX_LABEL) ?: "%04x".format(num and 0xffff)
 
 /** What the person wants to see on the map. */
 data class MapWishes(
@@ -93,6 +99,7 @@ data class MapWishes(
     val marks: Boolean = true,
     val routes: Boolean = false,
     val hours: Int = 7 * 24,
+    val network: MapNetwork = MapNetwork.ALL,
 )
 
 /** What the network told lately, the latest first. */
@@ -102,6 +109,17 @@ class Network(val nodes: List<NodeFacts>, val links: List<SeenLink>, val marks: 
 fun MeshStore.shown(own: Int?, since: Long, links: Boolean, mqtt: Boolean): Pair<List<NodeFacts>, List<SeenLink>> {
     val nodes = nodes().filter { it.num.isNode() && (it.num == own || (it.heardAt ?: 0) >= since) }
     return nodes to links(since).filter { if (it.link.kind == LinkKind.MQTT) mqtt else links }
+}
+
+/** Only what is of the kind of network that the person wants to see. */
+internal fun Network.only(wanted: MapNetwork): Network {
+    if (wanted == MapNetwork.ALL) return this
+    val (core, others) = nodes.partition { it.isMeshCore }
+    val shown = if (wanted == MapNetwork.MESHCORE) core else others
+    val nums = shown.mapTo(mutableSetOf()) { it.num }
+    // MeshCore has no marked places.
+    val places = if (wanted == MapNetwork.MESHCORE) emptyList() else marks
+    return Network(shown, links.filter { it.link.a in nums && it.link.b in nums }, places, routes.filter { it.from in nums && it.to in nums })
 }
 
 /** The nodes that told where they are, the links between them and the rest, as the map draws them. [drawn] has the pictures made before. */
@@ -162,15 +180,15 @@ suspend fun Context.showNetwork(app: AnalyzerApp, camera: MapCamera): Unit = cor
     val shown = settings.run {
         combine(listOf(showNodes, showLinks, showMqtt, showNames, showMarks, showRoutes).map { it.on }) { it.toList() }
     }
-    combine(settings.ownNode, shown, settings.mapHours.value) { own, on, hours ->
-        MapWishes(own, on[0], on[1], on[2], on[3], on[4], on[5], hours)
+    combine(settings.ownNode, shown, settings.mapHours.value, settings.mapNetwork.value) { own, on, hours, network ->
+        MapWishes(own, on[0], on[1], on[2], on[3], on[4], on[5], hours, network)
     }.flatMapLatest { wishes ->
         app.mesh.watch {
             val now = System.currentTimeMillis()
             val since = now - wishes.hours * HOUR_MS
             // Everything is counted, so that the list of what to see can tell how many there are.
             val (nodes, links) = shown(wishes.own, since, links = true, mqtt = true)
-            wishes to Network(nodes, links, marks(since, now), routes(since))
+            wishes to Network(nodes, links, marks(since, now), routes(since)).only(wishes.network)
         }
     }.collect { (wishes, network) ->
         camera.mesh = withContext(Dispatchers.Default) { meshFeatures(network, wishes, camera.mesh?.images.orEmpty(), System.currentTimeMillis()) }

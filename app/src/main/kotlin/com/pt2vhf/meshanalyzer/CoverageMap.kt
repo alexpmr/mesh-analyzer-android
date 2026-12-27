@@ -290,6 +290,16 @@ fun CoverageMap(
     AndroidView(factory = { view }, modifier = modifier)
 }
 
+private fun CircleLayer.asHeard(opacity: Float) =
+    withFilter(Expression.eq(Expression.get("heard"), Expression.literal(true))).withProperties(
+        PropertyFactory.circleColor(Color.WHITE),
+        PropertyFactory.circleRadius(HEARD_RADIUS_PX),
+        PropertyFactory.circleOpacity(opacity),
+        PropertyFactory.circleStrokeColor(Color.BLACK),
+        PropertyFactory.circleStrokeWidth(1.5f),
+        PropertyFactory.circleStrokeOpacity(opacity),
+    )
+
 private fun addCoverage(style: Style, palette: Palette) {
     val color = Expression.match(
         Expression.get("quality"),
@@ -339,15 +349,9 @@ private fun addCoverage(style: Style, palette: Palette) {
     // Where nothing was heard comes after, so that the heat of its neighbours does not hide it.
     style.addLayer(CircleLayer("public-silence", PUBLIC).asSilence(publicRadius(SILENCE_SPREAD)))
     style.addLayer(CircleLayer("silence", COVERAGE).asSilence(ownRadius(SILENCE_SPREAD)))
-    // Where this phone's radio was heard too.
-    style.addLayer(
-        CircleLayer("heard-spots", COVERAGE).withFilter(Expression.eq(Expression.get("heard"), Expression.literal(true))).withProperties(
-            PropertyFactory.circleColor(Color.WHITE),
-            PropertyFactory.circleRadius(HEARD_RADIUS_PX),
-            PropertyFactory.circleStrokeColor(Color.BLACK),
-            PropertyFactory.circleStrokeWidth(1.5f),
-        ),
-    )
+    // Where the network heard someone's radio too, and this phone's.
+    style.addLayer(CircleLayer("public-heard-spots", PUBLIC).asHeard(0.6f))
+    style.addLayer(CircleLayer("heard-spots", COVERAGE).asHeard(1f))
     style.addSource(GeoJsonSource(PRIVATE))
     style.addLayer(
         FillLayer("private-areas", PRIVATE).withProperties(

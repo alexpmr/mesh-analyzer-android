@@ -209,9 +209,10 @@ class MeshStore(private val context: Context, @Volatile var keptPackets: Int = 1
             if (id == -1L) return@change null
             execSQL("DELETE FROM packet WHERE id <= ?", arrayOf(id - keptPackets))
             contents.node?.let { put(it) }
+            for (node in contents.others) put(node)
             for (link in contents.links) put(link, time)
-            // Who is in a route or is someone's neighbour was heard by another node.
-            val seen = contents.links.filter { it.kind == LinkKind.ROUTE || it.kind == LinkKind.NEIGHBOR }.flatMap { listOf(it.a, it.b) }
+            // Who is in a route or is someone's neighbour was heard by another node, and whoever repeated it by this radio.
+            val seen = contents.links.filter { it.kind != LinkKind.MQTT }.flatMap { listOf(it.a, it.b) } - own
             for (num in (seen + packet.from).toSet() + 0) {
                 if (num != EVERYONE) execSQL("INSERT OR IGNORE INTO sign VALUES ($num, ${time / HOUR_MS})")
             }

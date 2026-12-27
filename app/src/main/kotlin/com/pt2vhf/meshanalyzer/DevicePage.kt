@@ -62,6 +62,7 @@ fun DevicePage(app: AnalyzerApp, editor: DeviceEditor) {
     val radio by RecorderService.mesh.collectAsStateWithLifecycle()
     val coverageOnly by app.settings.coverageOnly.on.collectAsStateWithLifecycle()
     val state by editor.state.collectAsStateWithLifecycle()
+    (radio as? MeshCoreRadio)?.let { return CoreDevice(it.self, it.device, it::advertise) }
     LaunchedEffect(radio?.ownNode) { if (radio != null && (state.setup == null || state.node != radio?.ownNode)) editor.read() }
     if (radio == null && state.work == null) Text(stringResource(if (coverageOnly) R.string.device_coverage_only else R.string.device_offline))
     DeviceContents(state, radio != null, editor)

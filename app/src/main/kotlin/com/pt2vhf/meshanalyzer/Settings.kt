@@ -47,6 +47,9 @@ private fun SharedPreferences.number(key: String, usual: Int) = Choice(this, key
 
 enum class MapTheme { AUTO, LIGHT, DARK }
 
+/** Which of the two kinds of network the map shows. */
+enum class MapNetwork { ALL, MESHTASTIC, MESHCORE }
+
 enum class LineKind { SOLID, DASHED, DOTTED }
 
 /** How links are drawn on the map. */
@@ -100,6 +103,12 @@ class Settings(context: Context, name: String = "settings") {
     /** Whether the person has already said yes or no to the test signals. */
     val activeAnswered get() = prefs.contains("active_mode")
 
+    /** Whether the public map is told where the network heard this radio. Up to 0.1.3 that stayed on the phone, so whoever used the app then is asked. */
+    val shareHeard = Option(prefs, "share_heard")
+
+    /** Whether to ask about [shareHeard]: only when there would be something to tell. */
+    val asksShareHeard get() = accepted.value && share.value && active.on.value && !prefs.contains("share_heard")
+
     /** What the app may ask the nodes by itself. Each makes the radio transmit, so they are off until accepted. */
     val checkPresence = Option(prefs, "check_presence")
     val fillIn = Option(prefs, "fill_in")
@@ -140,6 +149,7 @@ class Settings(context: Context, name: String = "settings") {
     val showTraffic = Option(prefs, "show_traffic", usual = true)
     val showRoutes = Option(prefs, "show_routes")
     val showRadar = Option(prefs, "show_radar")
+    val mapNetwork = prefs.oneOf("map_network", MapNetwork.ALL)
 
     /** In percent. */
     val radarOpacity = prefs.number("radar_opacity", 65)
@@ -187,7 +197,9 @@ class Settings(context: Context, name: String = "settings") {
         _radio.value = radio
     }
 
+    /** The notice accepted also tells about [shareHeard]. */
     fun accept() {
+        if (!prefs.contains("share_heard")) shareHeard.set(true)
         prefs.edit { putBoolean("accepted", true) }
         _accepted.value = true
     }
@@ -213,10 +225,25 @@ class Settings(context: Context, name: String = "settings") {
         }
     }
 
+    /**
+     * Whether the radio on the cable at [address] is a MeshCore one, as its maker's numbers do not tell; null when that is not
+     * known. Those used before the app knew MeshCore were all Meshtastic.
+     */
+    fun isCableMeshCore(address: String): Boolean? = when (prefs.getString("cable_$address", null)) {
+        "meshcore" -> true
+        "meshtastic" -> false
+        null -> if (knownRadios.value.any { it.address == address }) false else null
+        else -> null
+    }
+
+    fun setCableMeshCore(address: String, isCore: Boolean?) =
+        prefs.edit { putString("cable_$address", if (isCore == null) "unknown" else if (isCore) "meshcore" else "meshtastic") }
+
     /** Drops the radio at [address], and what was read from it. */
     fun forgetRadio(address: String) {
         saveKnown(_knownRadios.value.filter { it.address != address })
         setLogSetup(address, null)
+        prefs.edit { remove("cable_$address") }
         if (radio.value?.address == address) setRadio(_knownRadios.value.firstOrNull())
     }
 

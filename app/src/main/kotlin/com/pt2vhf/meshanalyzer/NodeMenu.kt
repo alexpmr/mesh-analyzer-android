@@ -22,7 +22,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.pt2vhf.meshanalyzer.core.Ask
+import com.pt2vhf.meshanalyzer.core.asksFor
+import com.pt2vhf.meshanalyzer.core.canWrite
 
 /** What can be done with a node, for a long press on it in the list or on the map. */
 @Composable
@@ -47,15 +48,16 @@ fun NodeMenu(app: AnalyzerApp, num: Int, onShow: (lat: Double, lon: Double) -> U
                         RecorderService.setFavorite(app, num, node?.isFavorite != true)
                         onDismiss()
                     }
-                    Item(stringResource(R.string.write), onClick = onWrite)
+                    if (canWrite(names.orEmpty()[own], node)) Item(stringResource(R.string.write), onClick = onWrite)
                 }
                 if (lat != null && lon != null) Item(stringResource(R.string.see_on_map)) { onShow(lat, lon) }
                 Item(stringResource(R.string.menu_details), onClick = onDetails)
-                if (num == own) return@Column
+                val asks = asksFor(names.orEmpty()[own], node)
+                if (num == own || asks.isEmpty()) return@Column
                 HorizontalDivider()
                 val connected = radio
                 val isFree = connected != null && asked.values.none { it.isPending && !it.isAuto }
-                for (ask in Ask.entries) Item(stringResource(R.string.menu_ask, stringResource(ask.label)), isFree) {
+                for (ask in asks) Item(stringResource(R.string.menu_ask, stringResource(ask.label)), isFree) {
                     if (connected != null) RecorderService.ask(connected, num, ask)
                     // The answer shows up there.
                     onDetails()

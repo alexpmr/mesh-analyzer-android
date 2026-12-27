@@ -105,6 +105,8 @@ data class Contents(
     val told: Ask? = null,
     /** The hops of a traceroute. */
     val route: List<Link> = emptyList(),
+    /** What it tells of nodes other than its sender. */
+    val others: List<NodeFacts> = emptyList(),
 )
 
 fun Int.isNode() = this != 0 && this != EVERYONE

@@ -5,10 +5,13 @@ ela fica no Play Console à espera de alguém lançar. Nunca mexe em outra faixa
 
 play-upload.py --verificar confere a chave e o acesso: regrava a faixa como ela já está, pede ao Play que valide e
 descarta tudo, sem publicar nada.
+
+play-upload.py --ficha troca os textos e as imagens da página da loja em português pelos de play/ficha, sem mexer em versões.
 """
 import base64
 import json
 import os
+import pathlib
 import subprocess
 import sys
 import tempfile
@@ -96,6 +99,27 @@ def check():
     print("Chave e acesso ao teste interno conferidos; nada foi publicado")
 
 
+def store_page():
+    folder = pathlib.Path("play/ficha")
+    texts = {key: (folder / f"{name}.txt").read_text(encoding="utf-8").strip()
+             for key, name in (("title", "nome"), ("shortDescription", "descricao-curta"), ("fullDescription", "descricao-completa"))}
+    pictures = {"icon": [folder / "imagens/icone.png"], "featureGraphic": [folder / "imagens/destaque.png"],
+                "phoneScreenshots": sorted((folder / "imagens").glob("foto-*.png"))}
+    try:
+        edit = call("POST", API, {})["id"]
+        page = f"{API}/{edit}/listings/pt-BR"
+        call("PUT", page, {"language": "pt-BR", **texts})
+        for kind, files in pictures.items():
+            call("DELETE", f"{page}/{kind}")
+            for file in files:
+                call("POST", f"/upload{page}/{kind}?uploadType=media", file.read_bytes(), "image/png")
+                print("Enviada:", file.name)
+        call("POST", f"{API}/{edit}:commit")
+    except PlayError as error:
+        sys.exit(f"::error::O Google Play recusou a página da loja. {error}")
+    print("Página da loja atualizada")
+
+
 def main(path, version):
     with open(path, "rb") as file:
         bundle = file.read()
@@ -121,4 +145,9 @@ def main(path, version):
 
 if __name__ == "__main__":
     TOKEN = sign_in()
-    check() if sys.argv[1:] == ["--verificar"] else main(*sys.argv[1:])
+    if sys.argv[1:] == ["--verificar"]:
+        check()
+    elif sys.argv[1:] == ["--ficha"]:
+        store_page()
+    else:
+        main(*sys.argv[1:])

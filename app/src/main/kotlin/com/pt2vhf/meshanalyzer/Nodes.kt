@@ -32,6 +32,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pt2vhf.meshanalyzer.core.LinkKind
 import com.pt2vhf.meshanalyzer.core.NodeFacts
+import com.pt2vhf.meshanalyzer.core.canWrite
 import com.pt2vhf.meshanalyzer.core.nodeId
 import java.util.Locale
 import kotlinx.coroutines.Dispatchers
@@ -149,7 +150,7 @@ fun NodeDialog(app: AnalyzerApp, num: Int, onShow: (lat: Double, lon: Double) ->
                 }
                 HorizontalDivider()
                 if (num != own) {
-                    AskNode(num, shown.names, onRoute)
+                    AskNode(own, num, shown.names, onRoute)
                     HorizontalDivider()
                 }
                 Section(R.string.links)
@@ -170,7 +171,7 @@ fun NodeDialog(app: AnalyzerApp, num: Int, onShow: (lat: Double, lon: Double) ->
         confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.close)) } },
         dismissButton = {
             Row {
-                if (num != own) TextButton(onClick = onWrite) { Text(stringResource(R.string.write)) }
+                if (num != own && canWrite(shown.names[own], node)) TextButton(onClick = onWrite) { Text(stringResource(R.string.write)) }
                 if (lat != null && lon != null) TextButton(onClick = { onShow(lat, lon) }) { Text(stringResource(R.string.see_on_map)) }
             }
         },

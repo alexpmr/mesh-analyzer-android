@@ -14,6 +14,26 @@ Pendente antes de publicar:
 - Google Play: a 0.1.0 está no teste interno desde 25/12/2026 (`com.pt2vhf.meshanalyzer`). Falta a ficha do app, necessária para o teste fechado.
 - Mapa em OpenGL desde a 0.1.1: conferir a fluidez em celular real.
 
+## 0.2.0
+
+Pedida pelo mantenedor em 27/12/2026 ("Prossiga com as novas partes"). No código:
+
+- Contar ao mapa público onde a rede ouviu o rádio, pelos sinais do modo ativo. Quem já usava o app é perguntado uma vez; há uma opção em Configurações, em Mapeamento. O mapa mostra um ponto branco, no app e em `/meshmapper`.
+
+Antes de publicar: o recebimento e a política de privacidade no pt2vhf-site.
+
+Falta testar com rádio real: o ponto branco no mapa público depois de um sinal repetido.
+
+- **Suporte a rádios MeshCore**, pedido pelo mantenedor em 27/12/2026: conexão por Bluetooth e cabo com o firmware Companion, nós, enlaces, tráfego, mensagens, rota, telemetria e cobertura, com o filtro de rede no mapa. As medições do MeshCore ficam só no celular.
+
+Falta testar com rádio MeshCore real:
+- O pareamento com o PIN e a volta da conexão, em placas ESP32 e nRF52.
+- O cabo: reconhecer o firmware sem reiniciar a placa, e trocar entre um Meshtastic e um MeshCore com o mesmo chip USB.
+- Mensagens nos dois sentidos, com as confirmações, e a repetição ouvida em canal.
+- Rota até repetidores próximos e distantes, e telemetria.
+
+Fora desta etapa: mudar os ajustes de um rádio MeshCore, entrar em room servers e administrar repetidores.
+
 ## 0.1.3
 
 Pedida pelo mantenedor em 26/12/2026 ("implemente e suba para o play"). No código, PR 10:
@@ -58,8 +78,3 @@ Falta testar com rádio real:
 - Fluidez do mapa com muitos nós e enlaces.
 
 Antes de publicar: política de privacidade nova no pt2vhf-site.
-
-## A decidir
-
-- **Suporte a rádios MeshCore** (a decidir pelo mantenedor). O app só fala Meshtastic: sem isso, um rádio MeshCore na lista não conecta. O PC usa o protocolo Companion (`meshcore_driver.py`, `meshcore_data.py`), que teria de ser feito em Kotlin para o Bluetooth e o cabo; é um trabalho grande, à parte. Até lá, o app mostra o rádio MeshCore marcado, sem deixar escolher. Se for feito, valem também as opções de MeshCore do menu Ver.
-- **Contar ao mapa público que o rádio foi ouvido.** Hoje isso fica só no celular. Exige mudar o `meshmapper_upload.php` e a política.

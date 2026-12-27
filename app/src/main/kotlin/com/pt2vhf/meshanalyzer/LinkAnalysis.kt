@@ -129,8 +129,8 @@ fun LinkAnalysisDialog(app: AnalyzerApp, node: NodeFacts, own: NodeFacts?, onDis
             ) { Text(stringResource(if (asking) R.string.link_asking else R.string.link_ask)) }
             if (failed) Text(stringResource(R.string.link_failed), color = MaterialTheme.colorScheme.error)
         } else if (heights != null) {
-            val settings = remember(radio) { radio?.lora.pathRadio(radio?.mainChannel.orEmpty()) }
-            LinkReport(analyzePath(known.first, known.second, heights.first, heights.second, settings), settings, isAssumed = radio?.lora == null)
+            val settings = remember(radio) { radio?.path ?: PathRadio() }
+            LinkReport(analyzePath(known.first, known.second, heights.first, heights.second, settings), settings, isAssumed = radio?.path == null)
         }
     }
 }

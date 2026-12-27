@@ -66,12 +66,12 @@ private fun room(recent: List<Pair<Long, Check>>, now: Long): (Check) -> Boolean
 
 /**
  * What to ask next, null being nothing: first what is missing, then who has been silent the longest, then what is old. The
- * same rules as in the version for computers.
+ * same rules as in the version for computers. A MeshCore node is never asked by the app itself.
  */
 fun nextCheck(nodes: List<NodeFacts>, asked: List<Asked>, wanted: Set<Check>, recent: List<Pair<Long, Check>>, own: Int, now: Long): Pair<Int, Check>? {
     val hasRoom = room(recent, now)
     val before = asked.associateBy { it.node to it.check }
-    val open = nodes.filter { it.num != own && it.num.isNode() && !it.viaMqtt && it.heardAt != null }
+    val open = nodes.filter { it.num != own && it.num.isNode() && !it.viaMqtt && !it.isMeshCore && it.heardAt != null }
     val candidates = open.flatMap { node ->
         val age = now - node.heardAt!!
         wanted.filter(hasRoom).mapNotNull { check ->

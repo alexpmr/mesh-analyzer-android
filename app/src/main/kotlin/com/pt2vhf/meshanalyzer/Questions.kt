@@ -21,8 +21,8 @@ import com.pt2vhf.meshanalyzer.core.Ask
 import com.pt2vhf.meshanalyzer.core.NodeFacts
 import com.pt2vhf.meshanalyzer.core.Outcome
 import com.pt2vhf.meshanalyzer.core.Question
+import com.pt2vhf.meshanalyzer.core.asksFor
 import com.pt2vhf.meshanalyzer.core.routeIn
-import com.pt2vhf.meshanalyzer.core.settings
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.delay
@@ -90,14 +90,15 @@ internal val Ask.label
 
 /** The buttons that ask [node] something, and what came of it. */
 @Composable
-fun AskNode(node: Int, names: Map<Int, NodeFacts>, onRoute: (FoundRoute) -> Unit) = Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+fun AskNode(own: Int?, node: Int, names: Map<Int, NodeFacts>, onRoute: (FoundRoute) -> Unit) = Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
     val radio by RecorderService.mesh.collectAsStateWithLifecycle()
     val asked by RecorderService.questions.asked.collectAsStateWithLifecycle()
     val connected = radio
     val pending = asked.values.find { it.isPending && !it.isAuto }
+    val asks = asksFor(names[own], names[node]).ifEmpty { return@Column }
     Section(R.string.ask)
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        for (ask in Ask.entries) {
+        for (ask in asks) {
             OutlinedButton(
                 onClick = { if (connected != null) RecorderService.ask(connected, node, ask) },
                 enabled = connected != null && pending == null,
@@ -110,11 +111,11 @@ fun AskNode(node: Int, names: Map<Int, NodeFacts>, onRoute: (FoundRoute) -> Unit
         else -> stringResource(R.string.ask_text)
     }
     Text(note, style = MaterialTheme.typography.bodySmall)
-    for (ask in Ask.entries) {
+    for (ask in asks) {
         val question = asked[node to ask] ?: continue
         Text(stringResource(ask.label), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodySmall)
         val found = question.route
-        if (found != null) RouteResult(found, names, connected?.lora.settings().spreadFactor) { onRoute(found) }
+        if (found != null) RouteResult(found, names, connected.spreadFactor) { onRoute(found) }
         else for (line in LocalContext.current.tell(question, names)) Text(line, style = MaterialTheme.typography.bodyMedium)
     }
 }
