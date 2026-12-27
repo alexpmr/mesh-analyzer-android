@@ -32,6 +32,14 @@ Falta testar com rádio real:
 - Mensagem longa em conversa direta e em canal: ordem, ritmo e o que acontece se o rádio cai no meio.
 - A lista de Conexões: rádio que liga, desliga ou está em uso por outro app, e a procura com o app já conectado.
 
+## Depois da 0.4.0
+
+Só registro. Item ditado pelo mantenedor em 27/12/2026:
+
+- **Precisão da posição dos canais em forma amigável**, como no app do Meshtastic, no lugar dos números 0, 15 e 32. Leitura: três opções, "Não enviar", "Aproximada" e "Exata", e na aproximada a distância em metros ou quilômetros (15 = cerca de 729 m, 13 = cerca de 2,9 km). A lista de confirmação antes de gravar também mostra o texto, não o número.
+  - Avisar na tela que, com firmware 2.8 ou mais novo, um canal público (sem chave, com a chave padrão ou com chave de um byte) vai no máximo até 15, cerca de 729 m, mesmo com 32 gravado. O app do Meshtastic desliga a opção exata nesses canais e para o controle em 15.
+  - O rádio anuncia a posição só no primeiro canal com precisão diferente de "Não enviar". Para a posição exata em um canal próprio, o Principal precisa ficar em "Não enviar"; vale dizer isso na tela.
+
 ## 0.3.0
 
 Pedido pelo mantenedor em 27/12/2026 ("de acordo. implemente em android e pc"). No código; versão pedida em 27/12/2026 ("suba android"):
