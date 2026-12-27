@@ -34,7 +34,7 @@ private const val PROBE = "settings_probe"
 private val ownKeys = setOf("install_id", "accepted")
 
 /** What makes the phone or the radio send something. A copy may turn these off, but only the person turns them on. */
-private val consents = setOf("share", "active_mode", "check_presence", "fill_in", "auto_reply")
+private val consents = setOf("share", "share_heard", "active_mode", "check_presence", "fill_in", "auto_reply")
 
 private fun isCopied(key: String) = key !in ownKeys && !key.startsWith("log_")
 

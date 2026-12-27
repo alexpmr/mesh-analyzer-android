@@ -14,6 +14,16 @@ Pendente antes de publicar:
 - Google Play: a 0.1.0 está no teste interno desde 25/12/2026 (`com.pt2vhf.meshanalyzer`). Falta a ficha do app, necessária para o teste fechado.
 - Mapa em OpenGL desde a 0.1.1: conferir a fluidez em celular real.
 
+## Próxima versão
+
+Pedida pelo mantenedor em 27/12/2026 ("Prossiga com as novas partes"). No código:
+
+- Contar ao mapa público onde a rede ouviu o rádio, pelos sinais do modo ativo. Quem já usava o app é perguntado uma vez; há uma opção em Configurações, em Mapeamento. O mapa mostra um ponto branco, no app e em `/meshmapper`.
+
+Antes de publicar: o recebimento e a política de privacidade no pt2vhf-site.
+
+Falta testar com rádio real: o ponto branco no mapa público depois de um sinal repetido.
+
 ## 0.1.3
 
 Pedida pelo mantenedor em 26/12/2026 ("implemente e suba para o play"). No código, PR 10:
@@ -62,4 +72,3 @@ Antes de publicar: política de privacidade nova no pt2vhf-site.
 ## A decidir
 
 - **Suporte a rádios MeshCore** (a decidir pelo mantenedor). O app só fala Meshtastic: sem isso, um rádio MeshCore na lista não conecta. O PC usa o protocolo Companion (`meshcore_driver.py`, `meshcore_data.py`), que teria de ser feito em Kotlin para o Bluetooth e o cabo; é um trabalho grande, à parte. Até lá, o app mostra o rádio MeshCore marcado, sem deixar escolher. Se for feito, valem também as opções de MeshCore do menu Ver.
-- **Contar ao mapa público que o rádio foi ouvido.** Hoje isso fica só no celular. Exige mudar o `meshmapper_upload.php` e a política.

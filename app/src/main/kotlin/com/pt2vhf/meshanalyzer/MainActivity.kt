@@ -182,8 +182,8 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-/** What the person accepts before the first use, in this order. Google Play wants the location one on its own. */
-private enum class Notice { RADIO, ACTIVE, LOCATION }
+/** What the person accepts before the first use, in this order. Google Play wants the location one on its own. HEARD is only for who accepted an older one. */
+private enum class Notice { RADIO, ACTIVE, LOCATION, HEARD }
 
 private enum class Tab(@param:StringRes val label: Int, @param:DrawableRes val icon: Int) {
     MAP(R.string.map, R.drawable.ic_map),
@@ -225,6 +225,7 @@ private fun MainScreen(
                 !app.settings.accepted.value -> Notice.RADIO
                 // Who used the app before the test signals were usual has not been asked about them.
                 !app.settings.activeAnswered -> Notice.ACTIVE
+                app.settings.asksShareHeard -> Notice.HEARD
                 else -> null
             },
         )
@@ -551,7 +552,11 @@ private fun MainScreen(
         Notice.ACTIVE -> {
             val answer = { on: Boolean ->
                 app.settings.active.set(on)
-                notice = if (accepted) null else Notice.LOCATION
+                notice = when {
+                    !accepted -> Notice.LOCATION
+                    app.settings.asksShareHeard -> Notice.HEARD
+                    else -> null
+                }
             }
             NoticeDialog(
                 R.string.active_notice_title,
@@ -575,6 +580,21 @@ private fun MainScreen(
             },
             onDismiss = { notice = null },
         )
+
+        Notice.HEARD -> {
+            val answer = { on: Boolean ->
+                app.settings.shareHeard.set(on)
+                notice = null
+            }
+            NoticeDialog(
+                R.string.heard_notice_title,
+                R.string.heard_notice_text,
+                R.string.accept,
+                onAccept = { answer(true) },
+                onDismiss = { notice = null },
+                onRefuse = { answer(false) },
+            )
+        }
 
         null -> Unit
     }

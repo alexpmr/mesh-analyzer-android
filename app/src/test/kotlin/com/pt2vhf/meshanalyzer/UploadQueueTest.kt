@@ -89,6 +89,17 @@ class UploadQueueTest {
     }
 
     @Test
+    fun `where the radio was heard goes only with permission`() {
+        fun echo() = app.store.add(Sample(1_800_000_000_000, -15.79, -47.88, 8f, "LONG_FAST", Signal(-97, 5.25f, 22.75f, 1, heardBack = true)), queue = true)
+        echo()
+        upload()
+        app.settings.shareHeard.set(false)
+        echo()
+        upload()
+        assertEquals(listOf(true, false), bodies.map { "heard_back" in it })
+    }
+
+    @Test
     fun `readings recorded with sharing off are never sent`() {
         add(2, queue = false)
         add(1)
