@@ -57,7 +57,14 @@ Só registro. Itens ditados pelo mantenedor em 27/12/2026:
   - Duração escolhida de 1 a 5 s (padrão 2 s) e velocidade de 0,5x a 4x.
   - Linha "Tráfego observado", com o tipo do pacote, de quem e para quem, também quando o nó não tem posição, com a conta desses. Aqui, nó sem posição não mostra nada.
   - No PC a animação pede a camada Nós ligada, e segue os filtros do mapa.
-  - Se o pedido for o pacote andando pelas linhas, é recurso novo nos dois: só em trechos conhecidos, como os de um traceroute.
+  - **Pacote andando pelas linhas do mapa**, confirmado pelo mantenedor em 27/12/2026 ("Sim, mostrar pacotes animados no mapa"). Recurso novo, que o PC também não tem. Um ponto corre de um nó ao outro, só nos trechos conhecidos, na cor da origem (rádio ou internet):
+    - Ouvido direto: do nó que enviou até o rádio conectado.
+    - Meshtastic repetido: o pacote traz só o último byte do número de quem o repetiu por último. Com um único nó possível, anima desse nó até o rádio conectado, como provável; com mais de um, não anima. O caminho antes dele não é conhecido: só o pulso na origem.
+    - Resposta de traceroute: todos os saltos, em ordem, ida e volta.
+    - MeshCore: os pacotes em inundação trazem os repetidores por onde passaram; anima os trechos em que cada um é reconhecido.
+    - Internet/MQTT: não tem caminho de rádio, então só o pulso roxo na origem.
+    - Trecho com um dos nós sem posição não é desenhado. Nunca ligar com uma linha reta o que não se sabe.
+    - Segue "Animar o tráfego", os filtros do mapa e a opção do Android de remover animações. Limitar quantos correm ao mesmo tempo e parar com o app fora da tela, por causa da bateria.
 - **Configurar o rádio: configurações prontas**, para não ajustar tudo do zero. Leitura: a pessoa escolhe uma, o app preenche os ajustes, mostra a lista "de X para Y" que já existe, e só grava depois do toque em "Gravar". Proposta, a confirmar com o mantenedor:
   - **Em todas as do Meshtastic:** região ANZ (915 a 928 MHz), confirmada pelo mantenedor em 27/12/2026 ("o padrão que usamos no brasil é o ANZ"), predefinição LongFast, slot de frequência automático, 3 saltos, transmissão ligada, potência máxima permitida (0), fuso horário do celular e repetir "Tudo". Os intervalos de envio voltam aos do firmware (posição 1 h, identificação 3 h). Se o rádio tiver GPS, GPS ligado e "Enviar conforme o movimento" ligado, nas três ("Se tiver gps, deixe o gps ligado, com auto position"). Em rádio que diz "Não tem", o GPS fica como está. Se a posição fixa estiver ligada, mantê-la e avisar.
   - **1. Comigo** (portátil, carro, trilha): função Client.
