@@ -35,6 +35,10 @@ Só registro: implementar quando o mantenedor pedir a versão.
   - Ao implementar: o Esquecer só faz sentido nos já usados. O rádio conectado deixa de se anunciar, então precisa entrar na lista mesmo sem aparecer na procura.
   - Ao implementar: juntar a procura à lista de Conexões, com o escolhido marcado; procurar só com a tela aberta e com a permissão de Bluetooth, porque o Android recusa procuras repetidas.
   - Continuam fora da procura: rádio conectado a outro aparelho, que deixa de se anunciar, e rádio MeshCore com nome fora dos padrões do firmware (`isMeshCoreName`).
+- **Mensagem longa, dividida em blocos**, pedido pelo mantenedor em 27/12/2026: "mensagem, permitir escrever um texto longo. Ao enviar, irá partir em blocos de 220 bytes e enviá-los separadamente." Hoje o botão de enviar trava acima do limite (`Writer`, em `Conversation.kt`).
+  - Limites no código (`maxTextBytes`): Meshtastic, 220 bytes. MeshCore, 160 em conversa direta; em canal, 160 menos o nome do rádio e mais 2; em room server, `CORE_POST_BYTES` (151). Então 220 vale para o Meshtastic, e no MeshCore o bloco usa o limite da conversa.
+  - Ao implementar: partir entre palavras e nunca no meio de um caractere, pois letra acentuada e emoji ocupam mais de um byte; enviar em ordem, um bloco por vez, com a pausa de dois segundos que o rádio pede entre textos; mostrar antes de enviar em quantas mensagens o texto vai sair.
+  - A definir: numerar os blocos, como "1/3", o que gasta alguns bytes de cada um; um número máximo de blocos, porque cada um ocupa o canal; e o que fazer com os seguintes quando um não é entregue.
 
 ## 0.3.0
 
