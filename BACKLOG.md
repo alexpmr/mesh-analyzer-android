@@ -104,8 +104,10 @@ Só registro. Itens ditados pelo mantenedor em 27/12/2026:
   - **Mensagens ficam**, com o nome que o nó tinha; "Apagar também as conversas" é outra opção, desmarcada. Mensagem que espera reenvio para o nó é cancelada, com aviso. Saem os enlaces, as rotas e a posição do nó; o apelido sai junto.
   - Avisar na tela: um nó que voltar a transmitir reaparece, e até lá pode não dar para escrever a ele em particular, porque a chave também foi apagada. Para não ver mais um nó, o Meshtastic tem "ignorar": avaliar como opção à parte.
 - **Beacon automático a cada X minutos.** Pedido em 27/12/2026.
-  - **Vem desligado.** Ao ligar, o mesmo aviso do modo ativo: o rádio vai transmitir sozinho.
-  - **Intervalos (proposta):** 5, 10, 15, 30 e 60 minutos, com 15 como sugestão. Mínimo de 5.
+  - **Ligado por padrão, a cada 15 minutos** (decisão do mantenedor em 27/12/2026). Leitura, igual à do modo ativo: só transmite depois do aceite "O rádio vai transmitir"; quem recusou ou recusar fica com ele desligado e pode ligar em Configurações.
+  - O texto desse aviso passa a citar o beacon: transmite a cada 15 minutos, também parado, e como desligar ou mudar o intervalo.
+  - **Quem aceitou antes de o beacon existir** vê o aviso novo uma vez, porque aceitou só os sinais em movimento. Até responder, o beacon fica desligado e o modo ativo segue como estava. Recusar o beacon não desliga o modo ativo.
+  - **Intervalos (proposta):** 5, 10, 15, 30 e 60 minutos. Mínimo de 5. Com muitos rádios ligados por padrão, espalhar o primeiro envio ao acaso dentro do intervalo, para não transmitirem juntos.
   - **Sinal, Meshtastic:** o mesmo sinal de teste do modo ativo, curto e repetido uma vez pelos vizinhos, que mostra se a rede ouve o rádio. O anúncio de nome fica com o firmware, que já o faz a cada 3 horas e não deixa configurar menos de 1 hora. Descoberta automática não: cada vizinho responderia a cada vez.
   - **Sinal, MeshCore:** "Anunciar por perto", sem repetição pelos repetidores. O celular MeshCore nunca se anuncia sozinho, então aqui ele faz mais falta. Anúncio a toda a rede continua só na mão.
   - **Junto com o modo ativo:** um sinal só. Se o modo ativo, o botão de descoberta ou o próprio beacon transmitiu dentro do intervalo, o relógio recomeça. Em movimento vale o ritmo do modo ativo; parado, o do beacon.
