@@ -24,6 +24,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pt2vhf.meshanalyzer.core.asksFor
 import com.pt2vhf.meshanalyzer.core.canWrite
+import com.pt2vhf.meshanalyzer.core.isRoom
+import com.pt2vhf.meshanalyzer.core.takesOrders
 
 /** What can be done with a node, for a long press on it in the list or on the map. */
 @Composable
@@ -34,6 +36,9 @@ fun NodeMenu(app: AnalyzerApp, num: Int, onShow: (lat: Double, lon: Double) -> U
     val asked by RecorderService.questions.asked.collectAsStateWithLifecycle()
     val node = (names ?: return)[num]
     var naming by rememberSaveable(num) { mutableStateOf(false) }
+    var managing by rememberSaveable(num) { mutableStateOf(false) }
+    val core = radio as? MeshCoreRadio
+    if (managing && core != null) return RemoteDialog(core, num, names.orEmpty(), onDismiss)
     if (naming) return NicknameDialog(app, num, node?.nickname, onDismiss)
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -48,7 +53,8 @@ fun NodeMenu(app: AnalyzerApp, num: Int, onShow: (lat: Double, lon: Double) -> U
                         RecorderService.setFavorite(app, num, node?.isFavorite != true)
                         onDismiss()
                     }
-                    if (canWrite(names.orEmpty()[own], node)) Item(stringResource(R.string.write), onClick = onWrite)
+                    if (canWrite(names.orEmpty()[own], node)) Item(stringResource(if (node?.isRoom == true) R.string.room_open else R.string.write), onClick = onWrite)
+                    if (core != null && node?.takesOrders == true) Item(stringResource(R.string.remote)) { managing = true }
                 }
                 if (lat != null && lon != null) Item(stringResource(R.string.see_on_map)) { onShow(lat, lon) }
                 Item(stringResource(R.string.menu_details), onClick = onDetails)

@@ -33,6 +33,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pt2vhf.meshanalyzer.core.LinkKind
 import com.pt2vhf.meshanalyzer.core.NodeFacts
 import com.pt2vhf.meshanalyzer.core.canWrite
+import com.pt2vhf.meshanalyzer.core.isRoom
+import com.pt2vhf.meshanalyzer.core.takesOrders
 import com.pt2vhf.meshanalyzer.core.nodeId
 import java.util.Locale
 import kotlinx.coroutines.Dispatchers
@@ -110,6 +112,10 @@ fun NodeDialog(app: AnalyzerApp, num: Int, onShow: (lat: Double, lon: Double) ->
     var naming by rememberSaveable(num) { mutableStateOf(false) }
     var charts by rememberSaveable(num) { mutableStateOf(false) }
     var analyzing by rememberSaveable(num) { mutableStateOf(false) }
+    var managing by rememberSaveable(num) { mutableStateOf(false) }
+    val radio by RecorderService.mesh.collectAsStateWithLifecycle()
+    val core = radio as? MeshCoreRadio
+    if (managing && core != null) return RemoteDialog(core, num, shown.names) { managing = false }
     if (naming) return NicknameDialog(app, num, node?.nickname) { naming = false }
     if (charts) return ChartsDialog(app, num, node?.title ?: nodeId(num)) { charts = false }
     if (analyzing && node != null) return LinkAnalysisDialog(app, node, shown.names[own]) { analyzing = false }
@@ -128,6 +134,7 @@ fun NodeDialog(app: AnalyzerApp, num: Int, onShow: (lat: Double, lon: Double) ->
                     TextButton(onClick = { naming = true }) { Text(stringResource(if (node?.nickname == null) R.string.nickname_give else R.string.nickname_change)) }
                     TextButton(onClick = { charts = true }) { Text(stringResource(R.string.charts)) }
                     if (num != own && lat != null) TextButton(onClick = { analyzing = true }) { Text(stringResource(R.string.link_analysis)) }
+                    if (num != own && core != null && node?.takesOrders == true) TextButton(onClick = { managing = true }) { Text(stringResource(R.string.remote)) }
                 }
                 Fact(R.string.column_long_name, node?.longName?.takeIf { node.nickname != null })
                 Fact(R.string.fact_id, nodeId(num))
@@ -171,7 +178,7 @@ fun NodeDialog(app: AnalyzerApp, num: Int, onShow: (lat: Double, lon: Double) ->
         confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.close)) } },
         dismissButton = {
             Row {
-                if (num != own && canWrite(shown.names[own], node)) TextButton(onClick = onWrite) { Text(stringResource(R.string.write)) }
+                if (num != own && canWrite(shown.names[own], node)) TextButton(onClick = onWrite) { Text(stringResource(if (node?.isRoom == true) R.string.room_open else R.string.write)) }
                 if (lat != null && lon != null) TextButton(onClick = { onShow(lat, lon) }) { Text(stringResource(R.string.see_on_map)) }
             }
         },

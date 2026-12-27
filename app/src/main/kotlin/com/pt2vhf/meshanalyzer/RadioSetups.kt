@@ -151,7 +151,7 @@ internal suspend fun RadioClient.writeSetup(setup: RadioSetup, groups: Set<Setti
     if (SettingGroup.SECURITY in groups && setup.config.security?.private_key?.size != KEY_BYTES) throw IOException("The radio did not tell its key")
     admin.editSettings {
         for (group in modules.keys) if (group in groups) setup.modules.section(group)?.let { setModuleConfig(it) }
-        if (SettingGroup.OWNER in groups) setOwner(setup.owner)
+        if (SettingGroup.OWNER in groups) setup.owner?.let { setOwner(it) }
         if (SettingGroup.CHANNELS in groups) for (channel in setup.channels) if (before?.getOrNull(channel.index) != channel) setChannel(channel)
         for (group in configs.keys) if (group in groups) setup.config.section(group)?.let { setConfig(it) }
     } is AdminResult.Success

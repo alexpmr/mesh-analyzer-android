@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
@@ -72,6 +73,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import com.pt2vhf.meshanalyzer.core.NodeFacts
 import com.pt2vhf.meshanalyzer.core.hueOf
+import com.pt2vhf.meshanalyzer.core.isRoom
 import com.pt2vhf.meshanalyzer.core.mentionIn
 import com.pt2vhf.meshanalyzer.core.nodeId
 import com.pt2vhf.meshanalyzer.core.plain
@@ -128,7 +130,10 @@ fun ConversationScreen(
     onNode: (Int) -> Unit,
 ) {
     val messages by remember(radio, talk, target) { app.mesh.watch { messages(radio, talk, SHOWN, target) } }.collectAsStateWithLifecycle(emptyList())
+    val reactions by remember(radio, talk) { app.mesh.watch { reactions(radio, talk) } }.collectAsStateWithLifecycle(emptyMap())
     val connected by RecorderService.mesh.collectAsStateWithLifecycle()
+    val room = (talk as? Talk.Private)?.node?.takeIf { names[it]?.isRoom == true }
+    val access by remember(radio, room) { app.mesh.watch { room?.let { rooms(radio)[it] } } }.collectAsStateWithLifecycle(null)
     val context = LocalContext.current
     LifecycleResumeEffect(talk) {
         openTalk.value = talk
@@ -137,7 +142,8 @@ fun ConversationScreen(
     }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val latest = messages.lastOrNull()?.id
-    LaunchedEffect(talk, latest) {
+    val latestReaction = reactions.values.maxOfOrNull { it.last().id }
+    LaunchedEffect(talk, latest, latestReaction) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) { withContext(Dispatchers.IO) { app.mesh.setSeen(radio, talk) } }
     }
     val now by produceState(System.currentTimeMillis()) {
@@ -149,12 +155,16 @@ fun ConversationScreen(
     var quote by rememberSaveable(talk.toString()) { mutableStateOf<String?>(null) }
     var detailed by remember { mutableStateOf<Message?>(null) }
     var repeating by remember { mutableStateOf<Message?>(null) }
+    var reacting by remember { mutableStateOf<Message?>(null) }
+    var reacted by remember { mutableStateOf<Long?>(null) }
     val sender = connected?.takeIf { it.ownNode == radio }
     Column(Modifier.fillMaxSize().navigationBarsPadding().imePadding()) {
         Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             if (onBack != null) IconButton(onClick = onBack) { Icon(painterResource(R.drawable.ic_back), stringResource(R.string.back)) }
             val seen = if (talk is Talk.Private) Modifier.clickable { onNode(talk.node) } else Modifier
-            Text(title, seen.padding(8.dp), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleLarge)
+            Text(title, seen.weight(1f).padding(8.dp), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleLarge)
+            val core = sender as? MeshCoreRadio
+            if (room != null && access != null && core != null) TextButton(onClick = { RecorderService.leaveRoom(app, core, room) }) { Text(stringResource(R.string.room_leave)) }
         }
         // The list starts at the bottom, where the latest message is, and stays there as others come.
         val list = rememberLazyListState()
@@ -173,7 +183,7 @@ fun ConversationScreen(
                 itemsIndexed(newest, key = { _, message -> message.id }) { i, message ->
                     val before = newest.getOrNull(i + 1)
                     val isGrouped = before != null && before.from == message.from && message.time - before.time in 0..GROUP_MS
-                    Bubble(message, names, talk is Talk.Channel, isGrouped, message.id == target, now) { dismiss ->
+                    Bubble(message, reactions[message.id].orEmpty(), names, talk is Talk.Channel || room != null, isGrouped, message.id == target, now, { reacted = message.id }) { dismiss ->
                         val act = { what: () -> Unit ->
                             {
                                 dismiss()
@@ -183,6 +193,8 @@ fun ConversationScreen(
                         MessageActions(
                             message,
                             canSend = sender != null,
+                            canReact = sender?.canReact(message) == true && message.delivery !in unsent && (room == null || access?.canPost == true),
+                            onReact = act { reacting = message },
                             onReply = act { quote = quoteOf(names.publicName(message.from), message.text) },
                             onAgain = act { repeating = message },
                             onNow = act { sender?.let { RecorderService.sendAgain(app, it, message) } },
@@ -201,12 +213,22 @@ fun ConversationScreen(
         }
         if (sender == null) {
             Text(stringResource(R.string.cannot_send), Modifier.padding(16.dp), style = MaterialTheme.typography.bodySmall)
-        } else {
+        } else if (room == null || sender !is MeshCoreRadio || RoomEntrance(app, sender, room, access)) {
             Writer(talk, sender.maxTextBytes(talk), quote, names, { quote = null }) { text ->
                 RecorderService.send(app, sender, talk, text)
                 quote = null
             }
         }
+    }
+    reacting?.let { message ->
+        EmojiDialog({ reacting = null }) { emoji ->
+            reacting = null
+            sender?.let { RecorderService.react(app, it, message, emoji) }
+        }
+    }
+    reacted?.let { id ->
+        val again = sender?.let { radio -> { reaction: Message -> RecorderService.sendAgain(app, radio, reaction) } }
+        ReactionsDialog(reactions[id].orEmpty(), names, again) { reacted = null }
     }
     detailed?.let { message ->
         val fresh = messages.find { it.id == message.id } ?: message
@@ -235,6 +257,8 @@ fun ConversationScreen(
 private fun MessageActions(
     message: Message,
     canSend: Boolean,
+    canReact: Boolean,
+    onReact: () -> Unit,
     onReply: () -> Unit,
     onAgain: () -> Unit,
     onNow: () -> Unit,
@@ -245,7 +269,10 @@ private fun MessageActions(
     val context = LocalContext.current
     @Composable
     fun Action(@StringRes label: Int, isOn: Boolean = true, onClick: () -> Unit) = DropdownMenuItem({ Text(stringResource(label)) }, onClick, enabled = isOn)
-    if (!message.isReaction) Action(R.string.reply, canSend, onReply)
+    if (!message.isReaction) {
+        Action(R.string.react, canReact, onReact)
+        Action(R.string.reply, canSend, onReply)
+    }
     Action(R.string.copy) {
         val clip = ClipData.newPlainText(null, replyIn(message.text)?.body ?: message.text)
         context.getSystemService(ClipboardManager::class.java).setPrimaryClip(clip)
@@ -262,11 +289,13 @@ private fun MessageActions(
 @Composable
 private fun Bubble(
     message: Message,
+    reactions: List<Message>,
     names: Map<Int, NodeFacts>,
     inChannel: Boolean,
     isGrouped: Boolean,
     isTarget: Boolean,
     now: Long,
+    onReactions: () -> Unit,
     actions: @Composable (dismiss: () -> Unit) -> Unit,
 ) {
     val isMine = message.delivery != Delivery.RECEIVED
@@ -280,39 +309,89 @@ private fun Bubble(
         if (inChannel && !isMine) {
             if (isGrouped) Spacer(Modifier.width(36.dp)) else Avatar(node.initials(message.from), hueOf(message.from))
         }
-        Box {
-            Column(
-                Modifier.widthIn(max = 300.dp).clip(RoundedCornerShape(12.dp))
-                    .background(if (isTarget) Color(0xFF854D0E) else if (isMine) Color(0xFF14532D) else Color(0xFF1E293B))
-                    .combinedClickable(onLongClickLabel = stringResource(R.string.message_actions), onLongClick = { menu = true }, onClick = {})
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
-            ) {
-                if (inChannel && !isMine && !isGrouped) {
-                    Text(names.titleOf(message.from), color = hueColor(hueOf(message.from)), style = MaterialTheme.typography.labelLarge)
-                    Text(
-                        listOfNotNull(node?.shortName, nodeId(message.from)).joinToString(" · "),
-                        color = Color(0xFF94A3B8),
-                        style = MaterialTheme.typography.labelSmall,
-                    )
-                }
-                val reply = if (message.isReaction) null else replyIn(message.text)
-                reply?.let { Quote(it.author, it.excerpt, names) }
-                Text(if (message.isReaction) stringResource(R.string.reacted, message.text) else reply?.body ?: message.text, color = Color.White)
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    val day = Instant.ofEpochMilli(message.time).atZone(ZoneId.systemDefault()).toLocalDate()
-                    val isToday = day == LocalDate.now() && message.time <= now + 60_000
-                    val label = if (isToday) LocalContext.current.ago(message.time).toString() else fullTime(message.time)
-                    Text(label, color = Color(0xFFCBD5E1), style = MaterialTheme.typography.labelSmall)
-                    message.delivery.look?.let { (tick, color, words) ->
-                        val said = stringResource(words)
-                        Text(tick, Modifier.semantics { contentDescription = said }, color = color, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+        Column(horizontalAlignment = if (isMine) Alignment.End else Alignment.Start) {
+            Box {
+                Column(
+                    Modifier.widthIn(max = 300.dp).clip(RoundedCornerShape(12.dp))
+                        .background(if (isTarget) Color(0xFF854D0E) else if (isMine) Color(0xFF14532D) else Color(0xFF1E293B))
+                        .combinedClickable(onLongClickLabel = stringResource(R.string.message_actions), onLongClick = { menu = true }, onClick = {})
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                ) {
+                    if (inChannel && !isMine && !isGrouped) {
+                        Text(names.titleOf(message.from), color = hueColor(hueOf(message.from)), style = MaterialTheme.typography.labelLarge)
+                        Text(
+                            listOfNotNull(node?.shortName, nodeId(message.from)).joinToString(" · "),
+                            color = Color(0xFF94A3B8),
+                            style = MaterialTheme.typography.labelSmall,
+                        )
+                    }
+                    val reply = if (message.isReaction) null else replyIn(message.text)
+                    reply?.let { Quote(it.author, it.excerpt, names) }
+                    Text(if (message.isReaction) stringResource(R.string.reacted, message.text) else reply?.body ?: message.text, color = Color.White)
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        val day = Instant.ofEpochMilli(message.time).atZone(ZoneId.systemDefault()).toLocalDate()
+                        val isToday = day == LocalDate.now() && message.time <= now + 60_000
+                        val label = if (isToday) LocalContext.current.ago(message.time).toString() else fullTime(message.time)
+                        Text(label, color = Color(0xFFCBD5E1), style = MaterialTheme.typography.labelSmall)
+                        message.delivery.look?.let { (tick, color, words) ->
+                            val said = stringResource(words)
+                            Text(tick, Modifier.semantics { contentDescription = said }, color = color, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                        }
                     }
                 }
+                DropdownMenu(menu, { menu = false }) { actions { menu = false } }
             }
-            DropdownMenu(menu, { menu = false }) { actions { menu = false } }
+            if (reactions.isNotEmpty()) Reactions(reactions, onReactions)
         }
     }
 }
+
+/** Each emoji with how many reacted with it. */
+@Composable
+private fun Reactions(reactions: List<Message>, onClick: () -> Unit) {
+    val counts = reactions.groupingBy { it.text }.eachCount().entries.joinToString("  ") { (emoji, count) -> if (count == 1) emoji else "$emoji $count" }
+    val said = stringResource(R.string.reactions_of, counts)
+    Text(
+        counts,
+        Modifier.padding(top = 2.dp).widthIn(max = 300.dp).clip(RoundedCornerShape(12.dp)).background(Color(0xFF334155))
+            .clickable(onClickLabel = stringResource(R.string.reactions), onClick = onClick).padding(horizontal = 10.dp, vertical = 4.dp)
+            .semantics { contentDescription = said },
+        color = Color.White,
+        fontSize = 15.sp,
+    )
+}
+
+@Composable
+private fun EmojiDialog(onDismiss: () -> Unit, onPick: (String) -> Unit) = AlertDialog(
+    onDismissRequest = onDismiss,
+    title = { Text(stringResource(R.string.react)) },
+    text = { FlowRow { for (emoji in emojis) TextButton(onClick = { onPick(emoji) }) { Text(emoji, fontSize = 22.sp) } } },
+    confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
+)
+
+/** Who reacted, and what became of the reactions sent from here. */
+@Composable
+private fun ReactionsDialog(reactions: List<Message>, names: Map<Int, NodeFacts>, onAgain: ((Message) -> Unit)?, onDismiss: () -> Unit) = AlertDialog(
+    onDismissRequest = onDismiss,
+    title = { Text(stringResource(R.string.reactions)) },
+    text = {
+        LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            items(reactions, key = { it.id }) { reaction ->
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(reaction.text, fontSize = 22.sp)
+                    Column(Modifier.weight(1f)) {
+                        Text(names.titleOf(reaction.from))
+                        Text(listOfNotNull(fullTime(reaction.time), reaction.delivery.look?.let { stringResource(it.words) }).joinToString(" · "), style = MaterialTheme.typography.bodySmall)
+                    }
+                    if (onAgain != null && (reaction.delivery == Delivery.FAILED || reaction.delivery == Delivery.UNCONFIRMED)) {
+                        TextButton(onClick = { onAgain(reaction) }) { Text(stringResource(R.string.send_again)) }
+                    }
+                }
+            }
+        }
+    },
+    confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.close)) } },
+)
 
 @Composable
 private fun Quote(author: String, excerpt: String, names: Map<Int, NodeFacts>) {
@@ -326,6 +405,9 @@ private fun Quote(author: String, excerpt: String, names: Map<Int, NodeFacts>) {
         }
     }
 }
+
+/** Nobody else has these yet, so there is nothing to react to. */
+private val unsent = setOf(Delivery.SENDING, Delivery.FAILED, Delivery.WAITING)
 
 private class Look(val tick: String, val color: Color, @param:StringRes val words: Int) {
     operator fun component1() = tick

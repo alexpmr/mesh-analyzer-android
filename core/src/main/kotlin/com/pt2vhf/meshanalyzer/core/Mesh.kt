@@ -92,7 +92,18 @@ data class Receipt(val messageId: Int, val from: Int, val error: Routing.Error)
 /** A place someone marked for the others. [expiresAt] is null when it stays. */
 data class Mark(val id: Int, val from: Int, val name: String, val description: String, val lat: Double, val lon: Double, val expiresAt: Long?)
 
-data class Text(val text: String, val isReaction: Boolean)
+data class Text(
+    val text: String,
+    val isReaction: Boolean,
+    /** The packet with the message it is a reaction to. */
+    val target: Int? = null,
+    /** What it is when the message that it names is known here. Otherwise it is only a text that looks like one. */
+    val coreReaction: CoreReaction? = null,
+    /** Who wrote it, when the sender is a room server that passes it on. */
+    val author: Int? = null,
+    /** By the clock of the sender, in seconds, for MeshCore, where it is part of what names a message. */
+    val stamp: Long? = null,
+)
 
 /** What a packet tells about the network. */
 data class Contents(
@@ -139,7 +150,7 @@ fun contentsOf(packet: MeshPacket, ownNode: Int, nowMillis: Long): Contents {
     return Contents(
         node = data?.let { heard.with(it) } ?: heard,
         links = listOfNotNull(reception) + data?.let { linksIn(it, packet, viaMqtt) }.orEmpty(),
-        text = data?.takeIf { it.portnum == PortNum.TEXT_MESSAGE_APP && it.payload.size > 0 }?.let { Text(it.payload.utf8(), it.emoji != 0) },
+        text = data?.takeIf { it.portnum == PortNum.TEXT_MESSAGE_APP && it.payload.size > 0 }?.let { Text(it.payload.utf8(), it.emoji != 0, it.reply_id.takeIf { id -> id != 0 && it.emoji != 0 }) },
         receipt = data?.takeIf { it.portnum == PortNum.ROUTING_APP && it.request_id != 0 }?.let { answer ->
             answer.payload.read(Routing.ADAPTER::decode)?.takeIf { it.route_request == null && it.route_reply == null }
                 ?.let { Receipt(answer.request_id, packet.from, it.error_reason ?: Routing.Error.NONE) }
