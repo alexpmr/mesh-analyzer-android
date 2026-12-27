@@ -8,7 +8,8 @@
     <string name="stop">Desconectar</string>
     <string name="choose_radio">Escolher rádio (Bluetooth ou USB)</string>
     <string name="radios">Rádios</string>
-    <string name="no_radios">Nenhum rádio salvo ainda.</string>
+    <string name="no_radios">Nenhum rádio ligado por perto ainda.</string>
+    <string name="search_not_allowed">Para procurar os rádios, o app precisa das permissões de Bluetooth e localização.</string>
     <string name="forget">Esquecer</string>
     <string name="search_radio">Procurar outro rádio</string>
     <string name="cancel">Cancelar</string>
@@ -17,6 +18,7 @@
     <string name="scan_missing">Seu rádio não aparece? Ele some da lista enquanto está conectado a outro celular, tablet ou computador. Desconecte-o lá e confira se o Bluetooth do rádio está ligado. Um rádio usado pelo cabo USB desliga o próprio Bluetooth por até 15 minutos; reiniciá-lo religa.</string>
     <string name="change_radio">Trocar rádio (Bluetooth ou USB)</string>
     <string name="scroll_more">▼ Role para ver mais</string>
+    <string name="radio_ours">Conectado a este app</string>
     <string name="radio_nearby">Encontrado agora por perto</string>
     <string name="radio_in_use">Em uso por outro app deste celular</string>
     <string name="radio_paired">Já pareado com este celular</string>
@@ -60,6 +62,7 @@
 
     <string name="go_on">Continuar</string>
     <string name="accept">Aceitar</string>
+    <string name="accept_best">Aceitar (recomendado)</string>
     <string name="not_now">Agora não</string>
     <string name="close">Fechar</string>
     <string name="radio_notice_title">Como o app usa o rádio</string>
@@ -176,6 +179,7 @@
     <string name="active_notice_title">O rádio vai transmitir</string>
     <string name="active_notice_text">No modo ativo, o app faz seu rádio transmitir um sinal curto de teste, uma telemetria vazia, no canal principal. O sinal não leva sua localização nem mensagens, mas leva o número do seu rádio, como toda transmissão do Meshtastic, e outros podem ouvi-lo.\n\nQuem ouve o sinal o repete uma vez. Quando seu rádio escuta essa repetição, o app sabe que você foi ouvido ali. Sem repetição não dá para concluir nada: o lugar fica sem marca.\n\nHá no máximo um sinal por minuto, depois de você andar pelo menos 100 m e só em lugares ainda não testados. O app espera quando o canal está ocupado e não transmite em áreas privadas.\n\nCom o envio ao mapa público ligado, ele mostra os lugares onde a rede ouviu um rádio, sem dizer qual. Dá para desligar só isso em Configurações. Use o modo ativo com a antena conectada.</string>
     <string name="active_accept">Ligar</string>
+    <string name="active_accept_best">Ligar (recomendado)</string>
     <string name="tests">Modo ativo: %1$d sinais enviados, %2$d ouvidos pela rede</string>
     <string name="tests_busy">. Canal ocupado, aguardando.</string>
     <string name="tests_unavailable">. Parado: o teste precisa do registro interno, que este rádio não envia. Rádios MeshCore não têm esse registro.</string>
@@ -254,6 +258,7 @@
     <string name="link_route">rota de traceroute</string>
     <string name="link_mqtt">internet (MQTT)</string>
     <string name="ask">Perguntar ao nó</string>
+    <string name="ask_ping">Ping</string>
     <string name="ask_route">Rota</string>
     <string name="ask_telemetry">Telemetria</string>
     <string name="ask_position">Posição</string>
@@ -279,6 +284,8 @@
     <string name="sender_in_channel">%1$s em %2$s</string>
     <string name="cannot_send">Conecte o rádio desta conversa para enviar mensagens.</string>
     <string name="write_here">Mensagem</string>
+    <string name="pieces_of">Texto longo: vai em %1$d mensagens (%2$d bytes)</string>
+    <string name="pieces_too_many">Não cabe em %1$d mensagens. Encurte o texto.</string>
     <string name="bytes_of">%1$d de %2$d bytes</string>
     <string name="send">Enviar</string>
     <string name="reacted">reagiu com %1$s</string>
@@ -453,7 +460,7 @@
     <string name="looks_usual">Restaurar o padrão dos enlaces</string>
 
     <string name="page_connections">Conexões</string>
-    <string name="page_connections_about">Rádios salvos, procurar rádio, uso junto com o app oficial</string>
+    <string name="page_connections_about">Rádios ligados por perto, uso junto com o app oficial</string>
     <string name="page_map_about">O que aparece, enlaces, cores, mapas sem internet</string>
     <string name="page_mapping">Mapeamento</string>
     <string name="page_mapping_about">Modo ativo, envio ao mapa público, áreas privadas, sons</string>
@@ -504,6 +511,8 @@
     <string name="nickname_text">Só você vê, neste celular. Deixe vazio para tirar.</string>
 
     <string name="messages_quiet">Mensagens sem som</string>
+    <string name="talk_new">Nova conversa</string>
+    <string name="talks_none">Nenhuma mensagem ainda. As conversas aparecem aqui quando houver a primeira.</string>
     <string name="talk_pick">Escolha uma conversa ao lado.</string>
     <string name="talk_search">Buscar canal ou nó</string>
     <string name="history_search">Buscar nas mensagens</string>
@@ -582,6 +591,10 @@
     <string name="level_weak">fraco</string>
     <string name="snr_quality">SNR %1$.1f dB, %2$s</string>
     <string name="route_unknown_node">nó não identificado</string>
+    <string name="ping_to">Ping em %1$s</string>
+    <string name="ping_answered_in">Respondeu em %1$.1f s.</string>
+    <string name="ping_answered">Respondeu.</string>
+    <string name="ping_direct">A resposta veio direto.</string>
     <string name="route_to">Rota até %1$s</string>
     <string name="route_legend_there">Ida: linha contínua azul</string>
     <string name="route_legend_back">Volta: linha tracejada laranja</string>

@@ -14,6 +14,24 @@ Pendente antes de publicar:
 - Google Play: a 0.1.0 está no teste interno desde 25/12/2026 (`com.pt2vhf.meshanalyzer`). Falta a ficha do app, necessária para o teste fechado.
 - Mapa em OpenGL desde a 0.1.1: conferir a fluidez em celular real.
 
+## 0.4.0
+
+Itens ditados pelo mantenedor em 27/12/2026 e versão pedida no mesmo dia ("gere nova versão android"). No código, PR 17:
+
+- **Aba Mensagens só com quem tem mensagens.** "Nova conversa" lista todos os canais e nós, para começar uma.
+- **Engrenagem em todas as telas**: Nós, Mensagens, conversa aberta e Tráfego, além do mapa.
+- **Modo ativo e envio ao mapa público ligados por padrão, conforme a escolha da pessoa.** Já era assim: nada é gravado, enviado ou transmitido antes do aceite na primeira abertura, e quem recusou ou desligou continua como escolheu. Mudaram só os botões, que agora dizem **"Ligar (recomendado)"** e **"Aceitar (recomendado)"**. A política de dados do usuário do Google Play pede um toque claro de aceite antes da coleta, o que continua.
+- **Rádios ativos em Configurações > Conexões.** A procura começa ao abrir as Configurações e a lista mostra só os rádios ligados: por perto, no cabo ou conectados, já usados ou não. "Procurar outro rádio" recomeça a procura. O Esquecer fica nos já usados, e a conexão automática não mudou.
+- **Mensagem longa em blocos**, cortada entre palavras e numerada ("1/3 "), até 9 blocos. Cada bloco tem até 220 bytes no Meshtastic; no MeshCore, o limite da conversa (até 160). Vão em ordem, com 5 segundos entre eles, e cada um segue as novas tentativas de sempre.
+- **Toque longo em um nó na aba Mensagens**, na lista e no título da conversa, abre o mesmo menu da aba Nós. Em um canal, está em "Opções do nó", no menu da mensagem.
+- **Ping**, nas duas redes: diz se o nó respondeu e em quanto tempo. No Meshtastic, é um pacote curto que pede só a confirmação do nó; no MeshCore, a procura do caminho até ele.
+- **Resultado do traceroute em um popup**, com todo o caminho, a espera e a falta de resposta. O ping usa o mesmo popup.
+
+Falta testar com rádio real:
+- Ping nas duas redes, a nós diretos e a alguns saltos.
+- Mensagem longa em conversa direta e em canal: ordem, ritmo e o que acontece se o rádio cai no meio.
+- A lista de Conexões: rádio que liga, desliga ou está em uso por outro app, e a procura com o app já conectado.
+
 ## 0.3.0
 
 Pedido pelo mantenedor em 27/12/2026 ("de acordo. implemente em android e pc"). No código; versão pedida em 27/12/2026 ("suba android"):

@@ -2,6 +2,7 @@ package com.pt2vhf.meshanalyzer.core
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ChatTest {
@@ -31,5 +32,35 @@ class ChatTest {
         assertEquals("", mentionIn("@"))
         assertNull(mentionIn("eu@pt2vhf"))
         assertEquals("Oi @Ana ", withMention("Oi @an", "Ana"))
+    }
+
+    @Test
+    fun `a long text goes in numbered pieces cut between words`() {
+        assertEquals(listOf("Bom dia"), piecesOf("Bom dia", 220))
+        val text = (1..80).joinToString(" ") { "ação$it" }
+        val pieces = piecesOf(text, 220)!!
+        assertTrue(pieces.size > 1 && pieces.all { it.encodeToByteArray().size <= 220 })
+        assertEquals(pieces.indices.map { "${it + 1}/${pieces.size}" }, pieces.map { it.substringBefore(' ') })
+        assertEquals(text, pieces.joinToString(" ") { it.substringAfter(' ') })
+    }
+
+    @Test
+    fun `a piece never breaks a character, and only the first has the quote`() {
+        val family = "👨‍👩‍👧"
+        val pieces = piecesOf(family.repeat(20), 100)!!
+        assertEquals(family.repeat(20), pieces.joinToString("") { it.substringAfter(' ') })
+        assertTrue(pieces.all { it.encodeToByteArray().size <= 100 && it.substringAfter(' ').length % family.length == 0 })
+        val answer = piecesOf(quoteOf("Ana", "Tudo bem?") + "sim ".repeat(100).trim(), 160)!!
+        assertEquals("Ana", replyIn(answer.first())!!.author)
+        assertTrue(answer.drop(1).all { replyIn(it) == null } && answer.all { it.encodeToByteArray().size <= 160 })
+    }
+
+    @Test
+    fun `there is a limit to how many pieces a text goes in`() {
+        assertEquals(MAX_PIECES, piecesOf("a".repeat(MAX_PIECES * 216), 220)!!.size)
+        assertNull(piecesOf("a".repeat(MAX_PIECES * 216 + 1), 220))
+        // The quote leaves no room.
+        assertNull(piecesOf(quoteOf("Ana", "b".repeat(60)) + "c".repeat(100), 90))
+        assertTrue(piecesOf("e" + "\u0301".repeat(200), 100)!!.all { it.encodeToByteArray().size <= 100 })
     }
 }

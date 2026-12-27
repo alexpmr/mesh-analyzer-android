@@ -13,6 +13,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -26,6 +28,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -67,13 +70,17 @@ val NodeFacts.title: String get() = nickname ?: longName ?: nodeId(num)
 fun Map<Int, NodeFacts>.titleOf(num: Int) = this[num]?.title ?: nodeId(num)
 
 @Composable
-fun Heading(title: String, detail: String?) = Row(
-    Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 4.dp),
-    horizontalArrangement = Arrangement.SpaceBetween,
+fun Heading(title: String, detail: String?, onSettings: () -> Unit) = Row(
+    Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 4.dp),
+    verticalAlignment = Alignment.CenterVertically,
 ) {
-    Text(title, Modifier.alignByBaseline(), style = MaterialTheme.typography.headlineSmall)
-    if (detail != null) Text(detail, Modifier.alignByBaseline(), style = MaterialTheme.typography.bodyMedium)
+    Text(title, Modifier.weight(1f), style = MaterialTheme.typography.headlineSmall)
+    if (detail != null) Text(detail, style = MaterialTheme.typography.bodyMedium)
+    SettingsButton(onSettings)
 }
+
+@Composable
+fun SettingsButton(onClick: () -> Unit) = IconButton(onClick) { Icon(painterResource(R.drawable.ic_settings), stringResource(R.string.settings)) }
 
 /** What a screen of the network says while it has nothing to show. */
 @Composable

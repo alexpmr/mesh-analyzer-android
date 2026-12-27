@@ -61,6 +61,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -247,6 +248,15 @@ private fun MainScreen(
     var layers by rememberSaveable { mutableStateOf(false) }
     var connecting by rememberSaveable { mutableStateOf(false) }
     var mark by rememberSaveable { mutableStateOf<Int?>(null) }
+    // The question whose window is open.
+    var answer by rememberSaveable { mutableStateOf<Int?>(null) }
+    LaunchedEffect(Unit) {
+        var before = RecorderService.questions.asked.value
+        RecorderService.questions.asked.collect { now ->
+            now.entries.find { (key, question) -> question.opens(before[key]) }?.let { answer = it.value.id }
+            before = now
+        }
+    }
     LaunchedEffect(asked) {
         if (asked == null) return@LaunchedEffect
         tab = Tab.MESSAGES
@@ -438,9 +448,9 @@ private fun MainScreen(
                     Box(Modifier.statusBarsPadding()) {
                         when (tab) {
                             Tab.MAP -> Unit
-                            Tab.NODES -> NodesScreen(app, { menu = it }) { node = it }
-                            Tab.MESSAGES -> MessagesScreen(app, talk, { talk = it }) { node = it }
-                            Tab.TRAFFIC -> TrafficScreen(app)
+                            Tab.NODES -> NodesScreen(app, { configuring = true }, { menu = it }) { node = it }
+                            Tab.MESSAGES -> MessagesScreen(app, talk, { talk = it }, { configuring = true }, { menu = it }) { node = it }
+                            Tab.TRAFFIC -> TrafficScreen(app) { configuring = true }
                         }
                     }
                 }
@@ -502,6 +512,19 @@ private fun MainScreen(
             onDismiss = { node = null },
         )
     }
+    val asks by RecorderService.questions.asked.collectAsStateWithLifecycle()
+    asks.values.find { it.id == answer }?.let { question ->
+        val names by produceState(emptyMap<Int, NodeFacts>(), question.outcome) { value = withContext(Dispatchers.IO) { app.mesh.nodes().associateBy { it.num } } }
+        AnswerDialog(
+            question,
+            names,
+            onRoute = {
+                answer = null
+                showRoute(it)
+            },
+            onDismiss = { answer = null },
+        )
+    }
     if (layers) LayersDialog(app.settings, camera.mesh?.counts ?: MapCounts()) { layers = false }
     mark?.let { MarkDialog(app, it) { mark = null } }
     if (connecting) {
@@ -560,7 +583,7 @@ private fun MainScreen(
             NoticeDialog(
                 R.string.active_notice_title,
                 R.string.active_notice_text,
-                R.string.active_accept,
+                R.string.active_accept_best,
                 onAccept = { answer(true) },
                 onDismiss = { notice = null },
                 onRefuse = { answer(false) },
@@ -571,7 +594,7 @@ private fun MainScreen(
         Notice.LOCATION -> NoticeDialog(
             R.string.location_notice_title,
             R.string.location_notice_text,
-            R.string.accept,
+            R.string.accept_best,
             onAccept = {
                 notice = null
                 app.settings.accept()
@@ -615,22 +638,23 @@ private fun MainScreen(
             app,
             camera,
             RadioChoices(
-                // One chosen for the first time is not among the known ones until it connects.
-                radios = (knownRadios + listOfNotNull(radio)).distinctBy { it.address }.sortedBy { it.name ?: it.address },
+                known = knownRadios,
                 chosen = radio,
+                connected = radio?.takeIf { recorder.phase == Phase.CONNECTED },
+                canSearch = accepted && required.all(context::has),
                 canForget = {
                     // Until one connects, the recording may still try any of them.
-                    !recorder.running || recorder.phase == Phase.CONNECTED && it != radio
+                    !recorder.running || recorder.phase == Phase.CONNECTED && it.address != radio?.address
                 },
                 onUse = {
                     configuring = false
-                    if (!recorder.running || it != radio) {
+                    if (!recorder.running || it.address != radio?.address) {
                         app.settings.setRadio(it)
                         request(Next.RECORD)
                     }
                 },
                 onForget = { app.settings.forgetRadio(it.address) },
-                onSearch = {
+                onAllow = {
                     configuring = false
                     request(Next.RADIOS)
                 },

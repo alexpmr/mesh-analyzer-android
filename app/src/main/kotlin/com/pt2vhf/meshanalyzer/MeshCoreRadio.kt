@@ -152,6 +152,9 @@ class MeshCoreRadio private constructor(
 
     /** What was asked, by what the answer has: the node and the packet that the app calls it. */
     private val traces = remembering<Int, Int>()
+
+    /** The traces that only ask whether the node is there. */
+    private val pings = remembering<Int, Unit>()
     private val asked = remembering<Pair<Ask, ByteString>, Pair<Int, Int>>()
 
     /** Who waits to be let in, for the counts of a node and for what it says to an order, by the start of its key. */
@@ -259,8 +262,14 @@ class MeshCoreRadio private constructor(
                 it.arrived.complete(Unit)
                 tellArrival(it.node, it.packet, Routing.Error.NONE)
             }
-            is CoreFrame.Traced -> traces.remove(push.tag)?.let { node -> listener.onTold(coreRoute(push, node, ownNode, push.tag, book, now)) }
-            is CoreFrame.PathFound -> asked.remove(Ask.ROUTE to push.sender)?.let { (node, packet) -> listener.onTold(coreRoute(push, node, ownNode, packet, book, now)) }
+            is CoreFrame.Traced -> traces.remove(push.tag)?.let { node ->
+                if (pings.remove(push.tag) != null) tellArrival(node, push.tag, Routing.Error.NONE)
+                else listener.onTold(coreRoute(push, node, ownNode, push.tag, book, now))
+            }
+            is CoreFrame.PathFound -> {
+                asked.remove(Ask.ROUTE to push.sender)?.let { (node, packet) -> listener.onTold(coreRoute(push, node, ownNode, packet, book, now)) }
+                asked.remove(Ask.PING to push.sender)?.let { (node, packet) -> tellArrival(node, packet, Routing.Error.NONE) }
+            }
             is CoreFrame.Told -> asked.remove(Ask.TELEMETRY to push.sender)?.let { (node, packet) ->
                 for (told in coreTelemetry(readingsIn(push.readings), node, ownNode, packet, now)) listener.onTold(told)
             }
@@ -297,10 +306,11 @@ class MeshCoreRadio private constructor(
         }
     }
 
-    override suspend fun sendText(store: MeshStore, talk: Talk, text: String, once: Boolean) {
+    override suspend fun write(store: MeshStore, talk: Talk, text: String, once: Boolean): Written {
         val id = newId()
         val time = timeFor(talk)
-        send(store, withContext(Dispatchers.IO) { store.addOutgoing(ownNode, talk, id, text, clock(), once, time) }, id, talk, text, time)
+        val message = withContext(Dispatchers.IO) { store.addOutgoing(ownNode, talk, id, text, clock(), once, time) }
+        return Written(message) { send(store, message, id, talk, text, time) }
     }
 
     override suspend fun sendAgain(store: MeshStore, message: Message, byHand: Boolean) {
@@ -375,10 +385,13 @@ class MeshCoreRadio private constructor(
         return questions.ask(id, node, ask, isAuto) {
             val contact = reach(node)
             val start = contact.key.substring(0, 6)
-            val trace = if (ask == Ask.ROUTE) tracePath(contact) else null
+            // In this network, whether a node is there is found by looking for the way to it.
+            val isWay = ask == Ask.ROUTE || ask == Ask.PING
+            val trace = if (isWay) tracePath(contact) else null
+            if (trace != null && ask == Ask.PING) pings[id] = Unit
             val command = when {
                 trace != null -> CoreCommand.trace(id, trace).also { traces[id] = node }
-                ask == Ask.ROUTE -> CoreCommand.findPath(contact.key).also { asked[ask to start] = node to id }
+                isWay -> CoreCommand.findPath(contact.key).also { asked[ask to start] = node to id }
                 ask == Ask.TELEMETRY -> CoreCommand.telemetry(contact.key).also { asked[ask to start] = node to id }
                 else -> throw IOException("A MeshCore node is not asked for this")
             }

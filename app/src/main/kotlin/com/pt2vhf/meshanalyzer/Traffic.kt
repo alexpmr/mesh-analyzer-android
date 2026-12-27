@@ -78,14 +78,14 @@ private class Traffic(val packets: List<HeardPacket>, val names: Map<Int, NodeFa
 
 /** What the radio hears, as it comes. */
 @Composable
-fun TrafficScreen(app: AnalyzerApp) {
+fun TrafficScreen(app: AnalyzerApp, onSettings: () -> Unit) {
     val traffic by remember { app.mesh.watch { Traffic(packets(SHOWN), nodes().associateBy { it.num }) } }.collectAsStateWithLifecycle(null)
     var only by rememberSaveable { mutableStateOf<Kind?>(null) }
     var picked by remember { mutableStateOf<HeardPacket?>(null) }
     val time = remember { DateTimeFormatter.ofPattern("dd/MM HH:mm:ss").withZone(ZoneId.systemDefault()) }
     val shown = traffic ?: return
     Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
-        Heading(stringResource(R.string.traffic), null)
+        Heading(stringResource(R.string.traffic), null, onSettings)
         if (shown.packets.isEmpty()) return@Column EmptyMesh(app, R.string.traffic_none)
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilterChip(only == null, { only = null }, { Text(stringResource(R.string.kind_all)) })

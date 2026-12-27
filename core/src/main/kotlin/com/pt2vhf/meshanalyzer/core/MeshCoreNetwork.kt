@@ -47,7 +47,7 @@ val NodeFacts.takesOrders get() = isRoom || hardware == CoreKind.REPEATER.hardwa
 fun asksFor(own: NodeFacts?, node: NodeFacts?): List<Ask> = when {
     own?.isMeshCore != true -> if (node?.isMeshCore == true) emptyList() else Ask.entries
     // The rest a MeshCore node only tells when it wants to.
-    node?.isMeshCore == true && node.hardware != NAME_ONLY -> listOf(Ask.ROUTE, Ask.TELEMETRY)
+    node?.isMeshCore == true && node.hardware != NAME_ONLY -> listOf(Ask.PING, Ask.ROUTE, Ask.TELEMETRY)
     else -> emptyList()
 }
 
