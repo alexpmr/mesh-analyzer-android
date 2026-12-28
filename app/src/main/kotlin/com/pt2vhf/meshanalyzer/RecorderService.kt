@@ -988,6 +988,14 @@ class RecorderService : Service() {
             }
         }
 
+        /** Hides what [node] writes, or shows it again. */
+        fun setBlocked(app: AnalyzerApp, node: Int, blocked: Boolean) {
+            sending.launch {
+                withContext(Dispatchers.IO) { app.mesh.setBlocked(node, blocked) }
+                if (blocked) app.dismissNotice(Talk.Private(node))
+            }
+        }
+
         /** Erases [nodes] here and, when [fromRadio], on the radio last used. One that is not connected forgets them when it is. */
         fun eraseNodes(app: AnalyzerApp, nodes: List<Int>, fromRadio: Boolean, withTalks: Boolean) {
             sending.launch {

@@ -25,6 +25,7 @@ NÓS
 MENSAGENS
 • Conversas por canal e particulares, com reações, busca e notificações.
 • Mensagens longas, enviadas em partes numeradas.
+• Bloqueio e denúncia de nós e de mensagens, com regras de uso.
 • Estado da entrega de cada mensagem, e novo envio das particulares que não chegaram.
 
 RÁDIO

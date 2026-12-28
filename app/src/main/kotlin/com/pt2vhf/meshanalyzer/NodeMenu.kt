@@ -31,6 +31,7 @@ import com.pt2vhf.meshanalyzer.core.takesOrders
 @Composable
 fun NodeMenu(app: AnalyzerApp, num: Int, onShow: (lat: Double, lon: Double) -> Unit, onWrite: () -> Unit, onDetails: () -> Unit, onPick: () -> Unit, onDismiss: () -> Unit) {
     val names by remember { app.mesh.watch { nodes().associateBy { it.num } } }.collectAsStateWithLifecycle(null)
+    val hidden by remember { app.mesh.watch { hidden() } }.collectAsStateWithLifecycle(emptySet())
     val own by app.settings.ownNode.collectAsStateWithLifecycle()
     val radio by RecorderService.mesh.collectAsStateWithLifecycle()
     val asked by RecorderService.questions.asked.collectAsStateWithLifecycle()
@@ -38,9 +39,14 @@ fun NodeMenu(app: AnalyzerApp, num: Int, onShow: (lat: Double, lon: Double) -> U
     var naming by rememberSaveable(num) { mutableStateOf(false) }
     var managing by rememberSaveable(num) { mutableStateOf(false) }
     var erasing by rememberSaveable(num) { mutableStateOf(false) }
+    var blocking by rememberSaveable(num) { mutableStateOf(false) }
+    var reporting by rememberSaveable(num) { mutableStateOf(false) }
+    val isBlocked = num in hidden
     val core = radio as? MeshCoreRadio
     if (managing && core != null) return RemoteDialog(core, num, names.orEmpty(), onDismiss)
     if (erasing && node != null) return EraseDialog(app, listOf(node)) { onDismiss() }
+    if (blocking) return BlockDialog(app, num, names.orEmpty().titleOf(num), onDismiss)
+    if (reporting) return ReportDialog(app, num, names.orEmpty().titleOf(num), message = null, onDismiss)
     if (naming) return NicknameDialog(app, num, node?.nickname, onDismiss)
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -55,7 +61,7 @@ fun NodeMenu(app: AnalyzerApp, num: Int, onShow: (lat: Double, lon: Double) -> U
                         RecorderService.setFavorite(app, num, node?.isFavorite != true)
                         onDismiss()
                     }
-                    if (canWrite(names.orEmpty()[own], node)) Item(stringResource(if (node?.isRoom == true) R.string.room_open else R.string.write), onClick = onWrite)
+                    if (!isBlocked && canWrite(names.orEmpty()[own], node)) Item(stringResource(if (node?.isRoom == true) R.string.room_open else R.string.write), onClick = onWrite)
                     if (core != null && node?.takesOrders == true) Item(stringResource(R.string.remote)) { managing = true }
                 }
                 if (lat != null && lon != null) Item(stringResource(R.string.see_on_map)) { onShow(lat, lon) }
@@ -63,6 +69,15 @@ fun NodeMenu(app: AnalyzerApp, num: Int, onShow: (lat: Double, lon: Double) -> U
                 if (num != own && node != null) {
                     Item(stringResource(R.string.pick), onClick = onPick)
                     Item(stringResource(R.string.erase_node)) { erasing = true }
+                }
+                if (num != own) {
+                    Item(stringResource(if (isBlocked) R.string.unblock else R.string.block)) {
+                        if (isBlocked) {
+                            RecorderService.setBlocked(app, num, false)
+                            onDismiss()
+                        } else blocking = true
+                    }
+                    Item(stringResource(R.string.report)) { reporting = true }
                 }
                 val asks = asksFor(names.orEmpty()[own], node)
                 if (num == own || asks.isEmpty()) return@Column
