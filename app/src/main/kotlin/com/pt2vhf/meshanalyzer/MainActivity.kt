@@ -805,8 +805,7 @@ private fun MapNote(app: AnalyzerApp, camera: MapCamera, hasLegend: Boolean, mod
             val isPlaced = camera.mesh?.places?.containsKey(passing.packet.from) == true
             if (!isPlaced) unplaced++
             val names = withContext(Dispatchers.IO) { app.mesh.nodes().associateBy { it.num } }
-            val text = context.seenText(passing.packet, names)
-            seen = if (isPlaced) text else context.getString(R.string.traffic_unplaced, text, unplaced)
+            seen = context.seenText(passing.packet, names, unplaced.takeIf { !isPlaced })
             delay(SEEN_MS)
             seen = null
         }
