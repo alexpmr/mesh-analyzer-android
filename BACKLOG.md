@@ -62,6 +62,16 @@ Só registro. Itens ditados pelo mantenedor:
   - **MeshCore:** `readChannels` para no primeiro canal que o rádio não responde, e os seguintes somem. Pedir de novo antes de desistir e seguir para o próximo.
   - **Limite:** quem abre a mensagem é o rádio. Canal cuja chave não está gravada nele não pode ser lido pelo app; dizer isso na tela, com atalho para os canais em Configurar o rádio.
   - **A confirmar com quem relatou:** rede (Meshtastic ou MeshCore), versão do app e se o canal já está gravado no rádio.
+- **Mensagem pendente continua depois de fechar e reabrir o app** (28/12/2026: "ao enviar uma mensagem ficar como pendente para sair, se fechar o app e voltar, ele não guarda msg pendente para continuar a insistir..", "e precisa.", dito do PC; "android também."). O mesmo item está sendo tratado no PC.
+  - **Como está na 0.5.1, visto no código, sem teste em aparelho:** a mensagem pendente fica gravada no celular (tabela `message`, estado `WAITING`, com tentativas e hora da próxima). Ao reabrir, o app conecta e `tend` (`RecorderService.kt`) volta a enviar. Fechar a tela não para o serviço; só "Desconectar" na notificação, forçar parada ou reiniciar o celular param.
+  - **Onde ainda se perde:**
+    - Com mais de 24 horas desde que foi escrita, o app desiste ao reabrir, sem tentar de novo, mesmo que tenha ficado fechado o tempo todo (`tooLate`, em `MeshStore.kt`).
+    - Em canal, `waitLonger` desconta o tempo fechado só do que está em `WAITING`. A que estava saindo na hora de fechar (`SENDING` ou `SENT`) e fica mais de 6 horas assim é dada como perdida ao reabrir.
+    - Depois de parado, o serviço não volta sozinho (`START_NOT_STICKY`), nem ao ligar o celular. Nada avisa que ficou mensagem para trás.
+    - Em "Só cobertura", ou com outro rádio conectado, a mensagem espera sem dizer por quê. Reações não são reenviadas.
+  - **Proposta:** contar o prazo só com o rádio conectado, também nas particulares, e sempre tentar ao menos uma vez ao reabrir, com um limite total de 3 dias para não sair mensagem velha demais. Descontar o tempo fechado também do que estava saindo. Ao desconectar com mensagem pendente, avisar quantas ficaram e que saem na próxima conexão. Mostrar na conversa o motivo da espera.
+  - **Testes a incluir:** fechar e reabrir o banco com mensagem em cada estado, em canal e particular, depois de 1, 7 e 30 horas; e fechar o app no meio do envio, no emulador.
+  - **O que o Android não permite:** iniciar sozinho, em segundo plano, um serviço que usa a localização. Depois de reiniciar o celular é preciso abrir o app.
 
 ## 0.5.0
 
