@@ -656,6 +656,42 @@
     <string name="route_missing">Sem posição conhecida, fora do mapa: %1$s</string>
     <string name="route_has_unknown">Um dos nós do caminho não se identificou.</string>
     <string name="route_clear">Limpar</string>
+    <string name="pick">Selecionar vários</string>
+    <string name="pick_text">Toque nos nós ou escolha um grupo da lista. Os botões somam ao que já está selecionado.</string>
+    <string name="pick_silent">Há 30 dias sem ser ouvidos</string>
+    <string name="pick_mqtt">Só pela internet</string>
+    <string name="pick_nameless">Sem nome</string>
+    <string name="pick_listed">Todos da lista</string>
+    <string name="erase_node">Apagar nó</string>
+    <string name="erase_nodes">Apagar</string>
+    <string name="erase_nodes_more">%1$s e mais %2$d</string>
+    <string name="erase_from_radio">Apagar também do rádio</string>
+    <string name="erase_from_radio_text">Sem o rádio conectado, ele esquece os nós na próxima conexão.</string>
+    <string name="erase_talks">Apagar também as conversas</string>
+    <string name="erase_nodes_text">Saem o apelido, a estrela, a posição, os enlaces e as rotas. Mensagens que esperavam para ir a esses nós deixam de ser enviadas. Um nó que voltar a transmitir reaparece. Até lá, pode não dar para escrever a ele em particular, porque a chave também sai do rádio.</string>
+    <string name="known_nodes">O rádio conhece %1$d nós; %2$d não informaram a posição e não aparecem no mapa.</string>
+    <string name="known_partial">O rádio está ajustado para não guardar sozinho os nós que se anunciam. Os que ele ouviu com o app fechado não aparecem. Isso se muda em Configurar o rádio.</string>
+    <string name="known_see">Ver os nós</string>
+    <plurals name="picked">
+        <item quantity="one">%1$d nó selecionado</item>
+        <item quantity="many">%1$d nós selecionados</item>
+        <item quantity="other">%1$d nós selecionados</item>
+    </plurals>
+    <plurals name="erase_nodes_title">
+        <item quantity="one">Apagar %1$d nó?</item>
+        <item quantity="many">Apagar %1$d nós?</item>
+        <item quantity="other">Apagar %1$d nós?</item>
+    </plurals>
+    <plurals name="erase_favorites">
+        <item quantity="one">Incluir %1$d favorito</item>
+        <item quantity="many">Incluir %1$d favoritos</item>
+        <item quantity="other">Incluir %1$d favoritos</item>
+    </plurals>
+    <plurals name="nodes_to_forget">
+        <item quantity="one">Falta o rádio esquecer %1$d nó.</item>
+        <item quantity="many">Falta o rádio esquecer %1$d nós.</item>
+        <item quantity="other">Falta o rádio esquecer %1$d nós.</item>
+    </plurals>
     <string name="node_actions">Opções do nó</string>
     <string name="menu_favorite">Favoritar</string>
     <string name="menu_unfavorite">Tirar dos favoritos</string>

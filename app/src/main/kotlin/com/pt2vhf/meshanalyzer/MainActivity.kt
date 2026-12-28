@@ -251,6 +251,8 @@ private fun MainScreen(
     var node by rememberSaveable { mutableStateOf<Int?>(null) }
     var menu by rememberSaveable { mutableStateOf<Int?>(null) }
     val scope = rememberCoroutineScope()
+    // The nodes picked in the table, while they are being picked.
+    var picked by rememberSaveable { mutableStateOf<List<Int>?>(null) }
     var layers by rememberSaveable { mutableStateOf(false) }
     var connecting by rememberSaveable { mutableStateOf(false) }
     var mark by rememberSaveable { mutableStateOf<Int?>(null) }
@@ -348,6 +350,7 @@ private fun MainScreen(
     BackHandler {
         when {
             tab == Tab.MESSAGES && talk != null -> talk = null
+            tab == Tab.NODES && picked != null -> picked = null
             tab != Tab.MAP -> tab = Tab.MAP
             else -> quitting = true
         }
@@ -463,7 +466,7 @@ private fun MainScreen(
                     Box(Modifier.statusBarsPadding()) {
                         when (tab) {
                             Tab.MAP -> Unit
-                            Tab.NODES -> NodesScreen(app, { configuring = true }, { menu = it }) { node = it }
+                            Tab.NODES -> NodesScreen(app, picked?.toSet(), { picked = it?.toList() }, { configuring = true }, { menu = it }) { node = it }
                             Tab.MESSAGES -> MessagesScreen(app, talk, { talk = it }, { configuring = true }, { menu = it }) { node = it }
                             Tab.TRAFFIC -> TrafficScreen(app) { configuring = true }
                         }
@@ -505,6 +508,11 @@ private fun MainScreen(
             onDetails = {
                 menu = null
                 node = num
+            },
+            onPick = {
+                menu = null
+                picked = picked.orEmpty() + num
+                tab = Tab.NODES
             },
             onDismiss = { menu = null },
         )
@@ -553,6 +561,10 @@ private fun MainScreen(
             onChoose = {
                 connecting = false
                 request(Next.RADIOS)
+            },
+            onNodes = {
+                connecting = false
+                tab = Tab.NODES
             },
             onInsight = {
                 connecting = false

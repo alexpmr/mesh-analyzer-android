@@ -17,6 +17,7 @@ import okio.ByteString
 import okio.ByteString.Companion.encodeUtf8
 import okio.ByteString.Companion.toByteString
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -331,6 +332,35 @@ class MeshStoreTest {
         store.clear()
         store.addNodes(listOf(NodeFacts(ANA, NOW)))
         assertEquals("Vizinha" to true, store.nodes().single().run { nickname to isFavorite })
+    }
+
+    @Test
+    fun `an erased node leaves only its name, until it is heard again`() {
+        val bob = NodeFacts(BOB, NOW - 1_000, longName = "Bob", lat = -15.0, lon = -47.0, hasKey = true)
+        store.addNodes(listOf(NodeFacts(OWN, NOW), NodeFacts(ANA, NOW, longName = "Ana"), bob))
+        hear(1, from = BOB, to = OWN)
+        hear(2)
+        store.setFavorite(BOB, true)
+        val waiting = store.addUnsent(OWN, Talk.Private(BOB), "Oi", NOW)
+        store.erase(listOf(BOB), OWN, withTalks = false, NOW + 1)
+        assertEquals(setOf(OWN, ANA), store.nodes().map { it.num }.toSet())
+        assertEquals("Bob", store.nodes(withErased = true).single { it.num == BOB }.longName)
+        assertEquals(listOf(ANA), store.links(0).map { if (it.link.a == OWN) it.link.b else it.link.a })
+        assertEquals(Delivery.FAILED, store.delivery(waiting))
+        assertEquals(2, store.messages(OWN, Talk.Private(BOB), 9).size)
+        assertEquals("Bob", store.inbox(OWN).names[BOB]?.longName)
+        assertEquals(listOf(BOB), store.toForget(OWN))
+        // The radio still gives it, and with a star.
+        store.addNodes(listOf(bob))
+        assertEquals(emptyMap<Int, Boolean>(), store.joinFavorites(OWN, setOf(ANA, BOB), setOf(BOB)))
+        assertFalse(BOB in store.nodes().map { it.num })
+        store.addNodes(listOf(NodeFacts(BOB, NOW + 5_000)))
+        val back = store.nodes().single { it.num == BOB }
+        assertEquals(listOf("Bob", null, false), listOf(back.longName, back.lat, back.isFavorite))
+        assertEquals(emptyList<Int>(), store.toForget(OWN))
+        store.erase(listOf(BOB), radio = null, withTalks = true, NOW + 6_000)
+        assertEquals(emptyList<Message>(), store.messages(OWN, Talk.Private(BOB), 9))
+        assertEquals(emptyList<Int>(), store.toForget(OWN))
     }
 
     @Test

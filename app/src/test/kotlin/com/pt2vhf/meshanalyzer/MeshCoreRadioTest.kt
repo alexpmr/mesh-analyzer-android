@@ -95,6 +95,7 @@ private class FakeRadio {
                 say(0)
             }
             13 -> say(0)
+            15 -> if (contacts.remove(body.readByteString()) != null) say(0) else say(1) { writeByte(2) }
             31 -> when (val index = body.readByte().toInt()) {
                 in 0..3 -> say(18) { writeByte(index).write(channels[index] ?: ByteArray(48).toByteString()) }
                 else -> say(1) { writeByte(2) }
@@ -202,6 +203,18 @@ class MeshCoreRadioTest {
         assertTrue(radio.search(77))
         withTimeout(5_000) { while (found.isEmpty()) delay(10) }
         assertEquals(listOf(77 to Neighbour(repeater.num, 2f, 5f)), found)
+    }
+
+    @Test
+    fun `an erased node leaves the radio`() = with(friend, repeater) { radio ->
+        radio.readNodes()
+        assertTrue(radio.forget(friend.num))
+        assertEquals(setOf(repeater.key), fake.contacts.keys)
+        // Not kept any more, so there is nothing to do.
+        assertTrue(radio.forget(friend.num))
+        fake.contacts.clear()
+        assertTrue(radio.forget(repeater.num))
+        assertEquals(2, fake.told(15).size)
     }
 
     @Test

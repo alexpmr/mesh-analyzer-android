@@ -91,6 +91,9 @@ interface MeshRadio {
     /** Whether the radio took the change to its own list. Nothing is transmitted. */
     suspend fun setFavorite(node: Int, favorite: Boolean): Boolean
 
+    /** Makes the radio forget [node]. Whether it no longer has it. Nothing is transmitted. */
+    suspend fun forget(node: Int): Boolean
+
     /** Calls whoever hears this radio directly, by the number [id] that the answers have. Whether the radio took it. */
     suspend fun search(id: Int): Boolean
 
@@ -207,6 +210,13 @@ class MeshtasticRadio(private val client: RadioClient, override val ownNode: Int
         client.admin.setFavorite(NodeId(node), favorite) is AdminResult.Success
     } catch (e: MeshtasticException) {
         Log.i("MeshRadio", "The favorite did not reach the radio", e)
+        false
+    }
+
+    override suspend fun forget(node: Int): Boolean = try {
+        client.admin.removeNode(NodeId(node)) is AdminResult.Success
+    } catch (e: MeshtasticException) {
+        Log.i("MeshRadio", "The radio did not forget the node", e)
         false
     }
 

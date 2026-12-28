@@ -389,6 +389,7 @@ object CoreCommand {
     /** Tells the radio that an app is there, which makes it tell who it is. */
     fun start(app: String) = of(1) { write(ByteArray(7)).writeUtf8(app) }
     fun setTime(seconds: Long) = of(6) { writeIntLe(seconds.toInt()) }
+    fun forget(key: ByteString) = of(15) { write(key) }
     fun contact(key: ByteString) = of(30) { write(key) }
     fun resetPath(key: ByteString) = of(13) { write(key) }
     fun channel(index: Int) = of(31) { writeByte(index) }

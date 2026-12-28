@@ -29,7 +29,7 @@ import com.pt2vhf.meshanalyzer.core.takesOrders
 
 /** What can be done with a node, for a long press on it in the list or on the map. */
 @Composable
-fun NodeMenu(app: AnalyzerApp, num: Int, onShow: (lat: Double, lon: Double) -> Unit, onWrite: () -> Unit, onDetails: () -> Unit, onDismiss: () -> Unit) {
+fun NodeMenu(app: AnalyzerApp, num: Int, onShow: (lat: Double, lon: Double) -> Unit, onWrite: () -> Unit, onDetails: () -> Unit, onPick: () -> Unit, onDismiss: () -> Unit) {
     val names by remember { app.mesh.watch { nodes().associateBy { it.num } } }.collectAsStateWithLifecycle(null)
     val own by app.settings.ownNode.collectAsStateWithLifecycle()
     val radio by RecorderService.mesh.collectAsStateWithLifecycle()
@@ -37,8 +37,10 @@ fun NodeMenu(app: AnalyzerApp, num: Int, onShow: (lat: Double, lon: Double) -> U
     val node = (names ?: return)[num]
     var naming by rememberSaveable(num) { mutableStateOf(false) }
     var managing by rememberSaveable(num) { mutableStateOf(false) }
+    var erasing by rememberSaveable(num) { mutableStateOf(false) }
     val core = radio as? MeshCoreRadio
     if (managing && core != null) return RemoteDialog(core, num, names.orEmpty(), onDismiss)
+    if (erasing && node != null) return EraseDialog(app, listOf(node)) { onDismiss() }
     if (naming) return NicknameDialog(app, num, node?.nickname, onDismiss)
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -58,6 +60,10 @@ fun NodeMenu(app: AnalyzerApp, num: Int, onShow: (lat: Double, lon: Double) -> U
                 }
                 if (lat != null && lon != null) Item(stringResource(R.string.see_on_map)) { onShow(lat, lon) }
                 Item(stringResource(R.string.menu_details), onClick = onDetails)
+                if (num != own && node != null) {
+                    Item(stringResource(R.string.pick), onClick = onPick)
+                    Item(stringResource(R.string.erase_node)) { erasing = true }
+                }
                 val asks = asksFor(names.orEmpty()[own], node)
                 if (num == own || asks.isEmpty()) return@Column
                 HorizontalDivider()

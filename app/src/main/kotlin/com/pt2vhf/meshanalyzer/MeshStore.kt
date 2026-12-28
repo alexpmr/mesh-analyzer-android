@@ -191,7 +191,7 @@ class MeshStore(private val context: Context, @Volatile var keptPackets: Int = 1
         db.execSQL("UPDATE message SET first = time")
         db.execSQL("ALTER TABLE message ADD COLUMN aired INTEGER NOT NULL DEFAULT 0")
         db.execSQL("ALTER TABLE message ADD COLUMN chances INTEGER NOT NULL DEFAULT 0")
-        // A node that the person erased leaves its name for the conversations, until it is heard again.
+        // When the person erased the node, or 0. It leaves its name for the conversations, and comes back when it is heard after that.
         db.execSQL("ALTER TABLE node ADD COLUMN gone INTEGER NOT NULL DEFAULT 0")
         // The erased nodes that each radio still has to forget.
         db.execSQL("CREATE TABLE removal (radio INTEGER NOT NULL, num INTEGER NOT NULL, PRIMARY KEY (radio, num)) WITHOUT ROWID")
@@ -497,6 +497,11 @@ class MeshStore(private val context: Context, @Volatile var keptPackets: Int = 1
      * Returns what is left to change on the radio.
      */
     fun joinFavorites(radio: Int, known: Set<Int>, favorites: Set<Int>): Map<Int, Boolean> = change {
+        val erased = query("SELECT num FROM node WHERE gone > 0") { getInt(0) }.toSet()
+        joinFavoritesOf(radio, known - erased, favorites - erased)
+    }
+
+    private fun SQLiteDatabase.joinFavoritesOf(radio: Int, known: Set<Int>, favorites: Set<Int>): Map<Int, Boolean> {
         val local = query("SELECT num FROM note WHERE favorite = 1") { getInt(0) }.toSet()
         val base = query("SELECT num FROM radio_favorite WHERE radio = $radio") { getInt(0) }.toSet()
         // A node the radio has forgotten was not taken off by anyone.
@@ -505,7 +510,7 @@ class MeshStore(private val context: Context, @Volatile var keptPackets: Int = 1
         for (node in local - merged) putFavorite(node, false)
         execSQL("DELETE FROM radio_favorite WHERE radio = $radio")
         for (node in favorites) execSQL("INSERT INTO radio_favorite VALUES ($radio, $node)")
-        known.filter { it != radio && (it in merged) != (it in favorites) }.associateWith { it in merged }
+        return known.filter { it != radio && (it in merged) != (it in favorites) }.associateWith { it in merged }
     }
 
     /** The radio took the change. */
@@ -516,7 +521,14 @@ class MeshStore(private val context: Context, @Volatile var keptPackets: Int = 1
 
     /** Keeps what [node] leaves out, and what is newer than it. */
     private fun SQLiteDatabase.put(node: NodeFacts) {
-        val known = rawQuery("SELECT heard FROM node WHERE num = ${node.num}", null).use { if (it.moveToFirst()) it.longOrNull(0) ?: 0L else null }
+        val (known, gone) = rawQuery("SELECT heard, gone FROM node WHERE num = ${node.num}", null)
+            .use { if (it.moveToFirst()) (it.longOrNull(0) ?: 0L) to it.getLong(1) else null to 0L }
+        if (gone > 0) {
+            // The radio may still have it from before.
+            if ((node.heardAt ?: 0) <= gone) return
+            execSQL("UPDATE node SET gone = 0 WHERE num = ${node.num}")
+            execSQL("DELETE FROM removal WHERE num = ${node.num}")
+        }
         val isOld = known != null && (node.heardAt ?: 0) < known
         val row = ContentValues().apply {
             fun note(column: String, value: Any?) {
@@ -600,11 +612,39 @@ class MeshStore(private val context: Context, @Volatile var keptPackets: Int = 1
     /** What the node [num] calls itself. */
     fun nameOf(num: Int): String? = query("SELECT long_name FROM node WHERE num = $num") { getString(0) }.firstOrNull()
 
-    /** Every node, the latest heard first and those never heard last. */
-    fun nodes(): List<NodeFacts> = query(
+    /**
+     * Forgets [nodes], with their links, routes, nicknames and stars, until each is heard again. What waited to be sent to them
+     * stops waiting. Their conversations stay unless [withTalks], and [radio], when given, still has to forget them.
+     */
+    fun erase(nodes: Collection<Int>, radio: Int?, withTalks: Boolean, nowMillis: Long) = change {
+        for (num in nodes) {
+            execSQL(
+                """UPDATE node SET gone = $nowMillis, heard = NULL, lat = NULL, lon = NULL, altitude = NULL, battery = NULL, voltage = NULL,
+                    snr = NULL, hops = NULL, placed = NULL, has_key = NULL, mqtt = 0 WHERE num = $num""",
+            )
+            execSQL("DELETE FROM link WHERE a = $num OR b = $num")
+            // Each hop is "a:b", with a comma between them.
+            execSQL("DELETE FROM trace WHERE a = $num OR b = $num OR ',' || REPLACE(hops, ':', ',') || ',' LIKE '%,$num,%'")
+            execSQL("DELETE FROM asked WHERE node = $num")
+            for (table in listOf("sign", "note", "radio_favorite", "room")) execSQL("DELETE FROM $table WHERE num = $num")
+            stopWaiting("peer = $num")
+            if (withTalks) execSQL("DELETE FROM message WHERE peer = $num")
+            if (radio != null) execSQL("INSERT OR IGNORE INTO removal VALUES ($radio, $num)")
+        }
+        if (withTalks) execSQL("DELETE FROM sent WHERE message NOT IN (SELECT id FROM message)")
+    }
+
+    /** The erased nodes that [radio] still has to forget. */
+    fun toForget(radio: Int): List<Int> = query("SELECT num FROM removal WHERE radio = $radio") { getInt(0) }
+
+    fun setForgotten(radio: Int, node: Int) = change { execSQL("DELETE FROM removal WHERE radio = $radio AND num = $node") }
+
+    /** Every node, the latest heard first and those never heard last. The erased ones only have their names. */
+    fun nodes(withErased: Boolean = false): List<NodeFacts> = query(
         """SELECT node.num, heard, long_name, short_name, hardware, role, lat, lon, altitude, battery, voltage, snr, hops, mqtt,
                 placed, has_key, nickname, favorite, answered, CASE WHEN heard > sent THEN 0 ELSE tries END
             FROM node LEFT JOIN note ON note.num = node.num LEFT JOIN asked ON asked.node = node.num AND asked.kind = 'PRESENCE'
+            ${if (withErased) "" else "WHERE gone = 0"}
             ORDER BY heard IS NULL, heard DESC, node.num""",
     ) {
         NodeFacts(
@@ -690,7 +730,7 @@ class MeshStore(private val context: Context, @Volatile var keptPackets: Int = 1
     /** Forgets the whole network, except the names and stars the person gave. */
     fun clear() = change {
         for (kept in Kept.entries) delete(kept.table, null, null)
-        for (table in listOf("sent", "asked", "sign", "room")) delete(table, null, null)
+        for (table in listOf("sent", "asked", "sign", "room", "removal")) delete(table, null, null)
     }
 
     /** Forgets what is older than [before]; everything of the kind when it is null. A favorite node only goes with everything. */
@@ -703,7 +743,7 @@ class MeshStore(private val context: Context, @Volatile var keptPackets: Int = 1
     }
 
     /** How many of each kind are stored. */
-    fun counts(): Map<Kept, Long> = Kept.entries.associateWith { query("SELECT COUNT(*) FROM ${it.table}") { getLong(0) }.single() }
+    fun counts(): Map<Kept, Long> = Kept.entries.associateWith { query("SELECT COUNT(*) FROM ${it.table}" + if (it == Kept.NODES) " WHERE gone = 0" else "") { getLong(0) }.single() }
 
     /** The space all of it takes, in bytes. */
     fun size(): Long = context.getDatabasePath(databaseName).let { file -> file.length() + java.io.File("${file.path}-wal").length() }

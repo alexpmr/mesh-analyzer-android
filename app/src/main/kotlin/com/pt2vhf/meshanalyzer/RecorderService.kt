@@ -95,6 +95,8 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.updateAndGet
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
@@ -121,11 +123,16 @@ data class RecorderState(
     val tests: Tests? = null,
     /** Null while the beacon is off. */
     val beacon: Beacon? = null,
+    /** What the connected radio knew of the network; null until it tells. */
+    val known: KnownNodes? = null,
     /** When the coverage was last recorded, or the radio connected if nothing was since; null until it does. */
     val recordedAt: Long? = null,
 ) {
     val running get() = phase != Phase.IDLE && phase != Phase.FAILED
 }
+
+/** How many nodes the radio gave, those that never told where they are, and whether it only keeps the ones that the person adds. */
+data class KnownNodes(val count: Int, val placeless: Int, val isPartial: Boolean)
 
 /** When the radio last transmitted a signal of any kind, and when the next one goes. */
 data class Beacon(val lastAt: Long?, val nextAt: Long)
@@ -282,7 +289,7 @@ class RecorderService : Service() {
     private fun onPhase(phase: Phase) {
         val lost = _state.value.phase == Phase.CONNECTED && phase == Phase.RECONNECTING
         // The next radio has a battery of its own.
-        _state.update { it.copy(phase = phase, recordedAt = if (phase == Phase.CONNECTED) it.recordedAt ?: System.currentTimeMillis() else it.recordedAt, battery = it.battery.takeIf { phase == Phase.CONNECTED || phase == Phase.RECONNECTING }) }
+        _state.update { it.copy(phase = phase, recordedAt = if (phase == Phase.CONNECTED) it.recordedAt ?: System.currentTimeMillis() else it.recordedAt, known = it.known.takeIf { phase == Phase.CONNECTED }, battery = it.battery.takeIf { phase == Phase.CONNECTED || phase == Phase.RECONNECTING }) }
         if (lost && (application as AnalyzerApp).settings.soundLost.on.value) sounds.lost()
     }
 
@@ -432,6 +439,8 @@ class RecorderService : Service() {
         launch { watchTroubles(app, own, isCore = true) }
         radio.readMessages(areLive = false)
         launch { radio.returnToRooms(app.mesh) }
+        showKnown(known.size, known.count { it.lat == null }, isPartial = radio.self.manualAdd and 1 != 0)
+        forgetErased(app, radio)
         for ((node, favorite) in changes) if (radio.setFavorite(node, favorite)) {
             withContext(Dispatchers.IO) { app.mesh.setRadioFavorite(own, node, favorite) }
         }
@@ -605,6 +614,11 @@ class RecorderService : Service() {
         }
     }
 
+    /** Tells how many nodes came from the radio, and of how many nobody knows the place. */
+    private fun showKnown(count: Int, placeless: Int, isPartial: Boolean) {
+        _state.update { it.copy(known = KnownNodes(count, placeless, isPartial)) }
+    }
+
     /** Stores the nodes, links, packets and messages until cancelled. */
     private suspend fun followMesh(client: RadioClient): Unit = coroutineScope {
         val app = application as AnalyzerApp
@@ -627,6 +641,9 @@ class RecorderService : Service() {
                     app.mesh.addNodes(known.map(::factsOf))
                     app.mesh.joinFavorites(own, known.map { it.num }.toSet(), known.filter { it.is_favorite }.map { it.num }.toSet())
                 }
+                val others = known.filter { it.num != own }
+                showKnown(others.size, others.count { factsOf(it).lat == null }, isPartial = false)
+                forgetErased(app, radio)
                 for ((node, favorite) in changes) if (radio.setFavorite(node, favorite)) {
                     withContext(Dispatchers.IO) { app.mesh.setRadioFavorite(own, node, favorite) }
                 }
@@ -845,6 +862,7 @@ class RecorderService : Service() {
         private const val CHECKS_START_MS = 60_000L
         private const val CHECKS_EVERY_MS = 15_000L
         private const val HEARD_REST_MS = 5_000L
+        private const val FORGET_REST_MS = 300L
         private const val BEACON_CHECK_MS = 5_000L
 
         /** The radio takes one search each 30 seconds. An announcement goes through the whole network, so it is rarer. */
@@ -967,6 +985,26 @@ class RecorderService : Service() {
                 withContext(Dispatchers.IO) { app.mesh.setFavorite(node, favorite) }
                 val radio = _mesh.value ?: return@launch
                 if (radio.setFavorite(node, favorite)) withContext(Dispatchers.IO) { app.mesh.setRadioFavorite(radio.ownNode, node, favorite) }
+            }
+        }
+
+        /** Erases [nodes] here and, when [fromRadio], on the radio last used. One that is not connected forgets them when it is. */
+        fun eraseNodes(app: AnalyzerApp, nodes: List<Int>, fromRadio: Boolean, withTalks: Boolean) {
+            sending.launch {
+                val own = app.settings.ownNode.value
+                withContext(Dispatchers.IO) { app.mesh.erase(nodes - setOfNotNull(own), own.takeIf { fromRadio }, withTalks, System.currentTimeMillis()) }
+                _mesh.value?.let { forgetErased(app, it) }
+            }
+        }
+
+        private val forgetting = Mutex()
+
+        /** Makes [radio] forget the nodes that were erased, one by one. What fails stays for the next connection. */
+        private suspend fun forgetErased(app: AnalyzerApp, radio: MeshRadio) = forgetting.withLock {
+            for (node in withContext(Dispatchers.IO) { app.mesh.toForget(radio.ownNode) }) {
+                if (_mesh.value !== radio || !radio.forget(node)) break
+                withContext(Dispatchers.IO) { app.mesh.setForgotten(radio.ownNode, node) }
+                delay(FORGET_REST_MS)
             }
         }
 

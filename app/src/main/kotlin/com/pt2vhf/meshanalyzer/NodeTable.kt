@@ -20,6 +20,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.IconButton
@@ -37,6 +38,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -136,7 +138,7 @@ fun List<NodeFacts>.inOrder(column: NodeColumn, up: Boolean, from: Origin?): Lis
 private val NAME_WIDTH = 132.dp
 
 @Composable
-fun NodesScreen(app: AnalyzerApp, onSettings: () -> Unit, onMenu: (Int) -> Unit, onNode: (Int) -> Unit) {
+fun NodesScreen(app: AnalyzerApp, picked: Set<Int>?, setPicked: (Set<Int>?) -> Unit, onSettings: () -> Unit, onMenu: (Int) -> Unit, onNode: (Int) -> Unit) {
     val nodes by remember { app.mesh.watch { nodes() } }.collectAsStateWithLifecycle(null)
     val own by app.settings.ownNode.collectAsStateWithLifecycle()
     val place by RecorderService.place.collectAsStateWithLifecycle()
@@ -147,6 +149,12 @@ fun NodesScreen(app: AnalyzerApp, onSettings: () -> Unit, onMenu: (Int) -> Unit,
     var search by rememberSaveable { mutableStateOf("") }
     var choosing by rememberSaveable { mutableStateOf(false) }
     var repeaters by rememberSaveable { mutableStateOf(false) }
+    var erasing by rememberSaveable { mutableStateOf(false) }
+    val left by remember(own) { app.mesh.watch { own?.let { toForget(it).size } ?: 0 } }.collectAsStateWithLifecycle(0)
+    if (erasing && picked != null) EraseDialog(app, nodes.orEmpty().filter { it.num in picked }) {
+        erasing = false
+        if (it) setPicked(null)
+    }
     Column(Modifier.fillMaxSize().padding(horizontal = 12.dp)) {
         val all = nodes ?: return@Column
         val now = System.currentTimeMillis()
@@ -170,7 +178,10 @@ fun NodesScreen(app: AnalyzerApp, onSettings: () -> Unit, onMenu: (Int) -> Unit,
             FilterChip(onlineOnly, { app.settings.onlineOnly.set(true) }, { Text(stringResource(R.string.online)) })
             TextButton(onClick = { choosing = true }) { Text(stringResource(R.string.columns)) }
             TextButton(onClick = { repeaters = true }) { Text(stringResource(R.string.repeaters)) }
+            if (picked == null) TextButton(onClick = { setPicked(emptySet()) }) { Text(stringResource(R.string.pick)) }
         }
+        if (picked != null) PickBar(found.filter { it.num != own }, picked, setPicked) { erasing = true }
+        if (left > 0) Text(pluralStringResource(R.plurals.nodes_to_forget, left, left), style = MaterialTheme.typography.bodySmall)
         if (NodeColumn.DISTANCE in columns) {
             val from = when (origin?.isRadio) {
                 true -> R.string.distance_from_radio
@@ -209,10 +220,13 @@ fun NodesScreen(app: AnalyzerApp, onSettings: () -> Unit, onMenu: (Int) -> Unit,
             items(rows, key = { it.num }) { node ->
                 Row(
                     Modifier.fillMaxWidth().then(if (node.num == own) Modifier.background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)) else Modifier)
-                        .combinedClickable(onLongClickLabel = stringResource(R.string.node_actions), onLongClick = { onMenu(node.num) }) { onNode(node.num) },
+                        .combinedClickable(onLongClickLabel = stringResource(R.string.node_actions), onLongClick = { onMenu(node.num) }) {
+                            if (picked == null) onNode(node.num) else if (node.num != own) setPicked(if (node.num in picked) picked - node.num else picked + node.num)
+                        },
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Star(node.isFavorite, node.title) { RecorderService.setFavorite(app, node.num, !node.isFavorite) }
+                    if (picked != null) Checkbox(node.num in picked, null, Modifier.size(40.dp), enabled = node.num != own)
+                    else Star(node.isFavorite, node.title) { RecorderService.setFavorite(app, node.num, !node.isFavorite) }
                     Column(Modifier.width(NAME_WIDTH).padding(vertical = 6.dp).padding(end = 8.dp)) {
                         Text(node.title, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium)
                         val short = if (node.num == own) stringResource(R.string.your_radio) else node.shortName ?: nodeId(node.num)

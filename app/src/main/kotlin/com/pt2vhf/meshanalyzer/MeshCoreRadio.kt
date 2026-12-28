@@ -584,6 +584,22 @@ class MeshCoreRadio private constructor(
         false
     }
 
+    override suspend fun forget(node: Int): Boolean = try {
+        // One that the radio does not keep has nothing to forget.
+        book[node]?.takeIf { book.isKept(node) }?.let { contact ->
+            try {
+                session.ask(CoreCommand.forget(contact.key)) { it as? CoreFrame.Done }
+            } catch (e: CoreRefusedException) {
+                if (e.code != NOT_FOUND) throw e
+            }
+            book.drop(node)
+        }
+        true
+    } catch (e: IOException) {
+        Log.i(TAG, "The radio did not forget the node", e)
+        false
+    }
+
     override suspend fun search(id: Int): Boolean = try {
         session.ask(CoreCommand.search(id)) { it as? CoreFrame.Done }
         true

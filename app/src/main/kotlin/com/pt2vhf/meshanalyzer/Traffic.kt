@@ -79,7 +79,7 @@ private class Traffic(val packets: List<HeardPacket>, val names: Map<Int, NodeFa
 /** What the radio hears, as it comes. */
 @Composable
 fun TrafficScreen(app: AnalyzerApp, onSettings: () -> Unit) {
-    val traffic by remember { app.mesh.watch { Traffic(packets(SHOWN), nodes().associateBy { it.num }) } }.collectAsStateWithLifecycle(null)
+    val traffic by remember { app.mesh.watch { Traffic(packets(SHOWN), nodes(withErased = true).associateBy { it.num }) } }.collectAsStateWithLifecycle(null)
     var only by rememberSaveable { mutableStateOf<Kind?>(null) }
     var picked by remember { mutableStateOf<HeardPacket?>(null) }
     val time = remember { DateTimeFormatter.ofPattern("dd/MM HH:mm:ss").withZone(ZoneId.systemDefault()) }

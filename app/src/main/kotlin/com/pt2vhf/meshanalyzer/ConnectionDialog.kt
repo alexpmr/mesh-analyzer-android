@@ -80,6 +80,7 @@ fun ConnectionDialog(
     onStart: () -> Unit,
     onStop: () -> Unit,
     onChoose: () -> Unit,
+    onNodes: () -> Unit,
     onInsight: (Insight) -> Unit,
     onDismiss: () -> Unit,
 ) = AlertDialog(
@@ -104,6 +105,12 @@ fun ConnectionDialog(
             if (state.running) BatteryOption()
             if (!state.isPrivate && (state.phase == Phase.CONNECTED || state.last != null)) Text(lastText(state.last))
             if (radio != null) TextButton(onClick = onChoose) { Text(stringResource(R.string.change_radio)) }
+            state.known?.let { known ->
+                HorizontalDivider()
+                Text(stringResource(R.string.known_nodes, known.count, known.placeless))
+                if (known.isPartial) Text(stringResource(R.string.known_partial), style = MaterialTheme.typography.bodySmall)
+                TextButton(onClick = onNodes) { Text(stringResource(R.string.known_see)) }
+            }
             HorizontalDivider()
             Section(R.string.coverage)
             Text(stringResource(R.string.counts, counts.total, counts.queued))
