@@ -13,6 +13,7 @@ import com.pt2vhf.meshanalyzer.core.CoreKind
 import com.pt2vhf.meshanalyzer.core.CorePayload
 import com.pt2vhf.meshanalyzer.core.CoreSetup
 import com.pt2vhf.meshanalyzer.core.CoreStats
+import com.pt2vhf.meshanalyzer.core.Neighbour
 import com.pt2vhf.meshanalyzer.core.NodeFacts
 import com.pt2vhf.meshanalyzer.core.Outcome
 import com.pt2vhf.meshanalyzer.core.PathRadio
@@ -22,6 +23,7 @@ import com.pt2vhf.meshanalyzer.core.Translated
 import com.pt2vhf.meshanalyzer.core.advertIn
 import com.pt2vhf.meshanalyzer.core.asSetup
 import com.pt2vhf.meshanalyzer.core.channelPayload
+import com.pt2vhf.meshanalyzer.core.coreFound
 import com.pt2vhf.meshanalyzer.core.coreHash
 import com.pt2vhf.meshanalyzer.core.coreNumber
 import com.pt2vhf.meshanalyzer.core.corePacketOf
@@ -55,6 +57,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import okio.ByteString
+import org.meshtastic.proto.MeshPacket
 import org.meshtastic.proto.Routing
 
 private const val TAG = "MeshCoreRadio"
@@ -87,6 +90,9 @@ interface CoreListener {
 
     /** Any reception, for the coverage. */
     suspend fun onHeard(heard: Translated)
+
+    /** Someone who answered the search [id], in [answer]. */
+    suspend fun onFound(id: Int, neighbour: Neighbour, answer: MeshPacket) {}
 
     /** The names of the channels in use, after they were changed from here. */
     suspend fun onChannels(names: Map<Int, String>) {}
@@ -276,6 +282,13 @@ class MeshCoreRadio private constructor(
             is CoreFrame.LoggedIn -> entries.remove(push.sender)?.complete(Entry.In(push.access))
             is CoreFrame.LoginFailed -> entries.remove(push.sender)?.complete(Entry.Refused)
             is CoreFrame.Status -> counts.remove(push.sender)?.complete(push.counts)
+            is CoreFrame.Found -> {
+                val node = coreNumber(push.key)
+                // It says no more of itself than its key.
+                val facts = book[node]?.facts() ?: NodeFacts(node, null, hardware = CoreKind.REPEATER.hardware)
+                listener.onNodes(listOf(facts.copy(heardAt = now, hops = 0, snr = push.back)))
+                listener.onFound(push.tag, Neighbour(node, push.there, push.back), coreFound(push, now))
+            }
             is CoreFrame.Heard, is CoreFrame.OtherPush -> Unit
         }
     }
@@ -313,12 +326,13 @@ class MeshCoreRadio private constructor(
         return Written(message) { send(store, message, id, talk, text, time) }
     }
 
-    override suspend fun sendAgain(store: MeshStore, message: Message, byHand: Boolean) {
+    override suspend fun sendAgain(store: MeshStore, message: Message, why: Again) {
         val id = newId()
-        // In private the time stays, so that whoever had already got it sees that it is the same one.
-        val time = if (message.talk is Talk.Private && !isRoom(message.talk)) message.stamp ?: (message.time / 1000) else timeFor(message.talk)
+        // In private the time stays, as in a packet that is the same again, so that whoever had already got it sees that it is the same one.
+        val isSame = message.isSamePacketAgain && message.stamp != null
+        val time = if (isSame || message.talk is Talk.Private && !isRoom(message.talk)) message.stamp ?: (message.time / 1000) else timeFor(message.talk)
         val target = withContext(Dispatchers.IO) {
-            store.setSentAgain(message.id, id, byHand, clock(), time)
+            store.setSentAgain(message.id, id, why, clock(), time)
             message.target?.let(store::message)
         }
         send(store, message.id, id, message.talk, if (target == null) message.text else reactionText(store, target, message.text), time)
@@ -569,6 +583,33 @@ class MeshCoreRadio private constructor(
         Log.i(TAG, "The radio did not tell who it is", e)
         false
     }
+
+    override suspend fun forget(node: Int): Boolean = try {
+        // One that the radio does not keep has nothing to forget.
+        book[node]?.takeIf { book.isKept(node) }?.let { contact ->
+            try {
+                session.ask(CoreCommand.forget(contact.key)) { it as? CoreFrame.Done }
+            } catch (e: CoreRefusedException) {
+                if (e.code != NOT_FOUND) throw e
+            }
+            book.drop(node)
+        }
+        true
+    } catch (e: IOException) {
+        Log.i(TAG, "The radio did not forget the node", e)
+        false
+    }
+
+    override suspend fun search(id: Int): Boolean = try {
+        session.ask(CoreCommand.search(id)) { it as? CoreFrame.Done }
+        true
+    } catch (e: IOException) {
+        // Also from a firmware too old for this.
+        Log.i(TAG, "The radio did not call those around", e)
+        false
+    }
+
+    override suspend fun announce() = advertise(toAll = true)
 
     /** Tells the battery and how busy the air is, now and then, until the connection ends. */
     suspend fun watchStatus(): Nothing {

@@ -46,8 +46,8 @@ sealed interface Kind {
     /** Never shown: it can only be replaced. */
     data class Secret(val accepts: (String) -> Boolean) : Kind
 
-    /** The names of the values, with what each is called. */
-    data class OneOf(val options: List<Pair<String, String>>) : Kind
+    /** The names of the values, with what each is called. The radio may have one that is not offered, and [tellOther] says what it is. */
+    data class OneOf(val options: List<Pair<String, String>>, val tellOther: (String) -> String = { it }) : Kind
 }
 
 /** What can go wrong with a change, so that the person is told before. */
@@ -97,7 +97,7 @@ fun Kind.accepts(value: String): Boolean = when (this) {
 fun Kind.tell(value: String): String = when (this) {
     Kind.Switch -> if (value.toBoolean()) "ligado" else "desligado"
     is Kind.Secret -> if (value.isEmpty()) "vazia" else "••••"
-    is Kind.OneOf -> options.find { it.first == value }?.second ?: value
+    is Kind.OneOf -> options.find { it.first == value }?.second ?: tellOther(value)
     else -> value.ifEmpty { "vazio" }
 }
 
@@ -407,8 +407,8 @@ private fun MutableList<Setting>.channel(index: Int) = Part(this, SettingGroup.C
     add("psk", "chave (base64)", Kind.Secret { keyOf(it) != null }, Danger.CHANNEL, { it.settings?.psk.orEmpty().base64() }) { change { psk = keyOf(it)!! } }
     switch("uplink", "enviar ao MQTT", Danger.CHANNEL, { it.settings?.uplink_enabled == true }) { change { uplink_enabled = it } }
     switch("downlink", "receber do MQTT", Danger.CHANNEL, { it.settings?.downlink_enabled == true }) { change { downlink_enabled = it } }
-    whole("precision", "precisão da posição (0 = não enviar, 32 = exata)", 0L..32L, Danger.CHANNEL, { it.settings?.module_settings?.position_precision ?: 0 }) {
-        change { module_settings = (module_settings?.newBuilder() ?: ModuleSettings.Builder()).position_precision(it).build() }
+    add("precision", "posição", precisions, Danger.CHANNEL, { (it.settings?.module_settings?.position_precision ?: 0).toString() }) {
+        change { module_settings = (module_settings?.newBuilder() ?: ModuleSettings.Builder()).position_precision(it.toInt()).build() }
     }
     switch("muted", "silenciado no rádio", Danger.CHANNEL, { it.settings?.module_settings?.is_muted == true }) {
         change { module_settings = (module_settings?.newBuilder() ?: ModuleSettings.Builder()).is_muted(it).build() }

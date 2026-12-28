@@ -5,7 +5,7 @@ import com.pt2vhf.meshanalyzer.core.Check
 import com.pt2vhf.meshanalyzer.core.CoreAccess
 import com.pt2vhf.meshanalyzer.core.EVERYONE
 import com.pt2vhf.meshanalyzer.core.KEEP_CHANNEL_MS
-import com.pt2vhf.meshanalyzer.core.KEEP_PRIVATE_MS
+import com.pt2vhf.meshanalyzer.core.KEEP_MS
 import com.pt2vhf.meshanalyzer.core.Link
 import com.pt2vhf.meshanalyzer.core.LinkKind
 import com.pt2vhf.meshanalyzer.core.MAX_TRIES
@@ -17,6 +17,7 @@ import okio.ByteString
 import okio.ByteString.Companion.encodeUtf8
 import okio.ByteString.Companion.toByteString
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -111,6 +112,7 @@ class MeshStoreTest {
 
     @Test
     fun `a message to the channel that nobody repeats was sent all the same`() {
+        store.keepsUndelivered = false
         sent(51, Talk.Channel(0))
         answer(OWN, 51, Routing.Error.MAX_RETRANSMIT)
         assertEquals(Delivery.UNCONFIRMED, delivery(Talk.Channel(0)))
@@ -126,10 +128,11 @@ class MeshStoreTest {
 
     @Test
     fun `without an answer a message ends up unconfirmed`() {
+        store.keepsUndelivered = false
         sent(53, Talk.Channel(0))
-        store.expire(NOW, NOW)
+        store.expire(NOW, NOW, OWN)
         assertEquals(Delivery.SENT, delivery(Talk.Channel(0)))
-        store.expire(NOW + 1, NOW)
+        store.expire(NOW + 1, NOW, OWN)
         assertEquals(Delivery.UNCONFIRMED, delivery(Talk.Channel(0)))
     }
 
@@ -172,7 +175,7 @@ class MeshStoreTest {
         answer(OWN, 60, Routing.Error.MAX_RETRANSMIT)
         assertEquals(Delivery.WAITING, delivery(talk))
         assertEquals(listOf(id), store.waiting(OWN, talk).map { it.id })
-        store.setSentAgain(id, 61, byHand = false, NOW)
+        store.setSentAgain(id, 61, Again.DUE, NOW)
         store.setHanded(id, Delivery.SENT, NOW)
         // News of the first try no longer count, except that it did arrive.
         answer(OWN, 60, Routing.Error.MAX_RETRANSMIT, id = 801)
@@ -187,18 +190,18 @@ class MeshStoreTest {
         val talk = Talk.Private(BOB)
         val id = sent(62, talk)
         answer(OWN, 62, Routing.Error.NONE)
-        store.expire(NOW + 1, NOW + 1)
+        store.expire(NOW + 1, NOW + 1, OWN)
         assertEquals(Delivery.WAITING, delivery(talk))
         for (packet in 1..<MAX_TRIES) {
             assertEquals(Delivery.WAITING, delivery(talk))
-            store.setSentAgain(id, 100 + packet, byHand = false, NOW)
+            store.setSentAgain(id, 100 + packet, Again.DUE, NOW)
             store.setHanded(id, Delivery.FAILED, NOW)
         }
         assertEquals(Delivery.FAILED, delivery(talk))
-        store.setSentAgain(id, 67, byHand = true, NOW)
+        store.setSentAgain(id, 67, Again.BY_HAND, NOW)
         store.setHanded(id, Delivery.FAILED, NOW)
         assertEquals(Delivery.WAITING, delivery(talk))
-        store.expire(NOW, NOW + KEEP_PRIVATE_MS + 1)
+        store.expire(NOW, NOW + KEEP_MS + 1, null)
         assertEquals(Delivery.UNCONFIRMED, delivery(talk))
         store.keepsUndelivered = false
         sent(68, talk)
@@ -215,31 +218,84 @@ class MeshStoreTest {
         assertEquals(talk, store.nextDue(OWN, NOW + resendAfter(1)))
         assertEquals(emptyList<Message>(), store.waiting(OWN, talk, dueBy = NOW))
         assertEquals(1, store.waiting(OWN, talk).size)
-        store.setSentAgain(id, 63, byHand = false, NOW)
+        store.setSentAgain(id, 63, Again.DUE, NOW)
         store.setHanded(id, Delivery.FAILED, NOW)
         assertEquals(NOW + resendAfter(2), store.waiting(OWN, talk).single().dueAt)
     }
 
     @Test
-    fun `in a channel only what was not transmitted goes again, and not for long`() {
+    fun `in a channel what nobody repeated goes again, for some hours`() {
         val talk = Talk.Channel(0)
-        sent(80, talk)
+        val id = sent(80, talk)
         answer(OWN, 80, Routing.Error.MAX_RETRANSMIT, id = 810)
-        assertEquals(Delivery.UNCONFIRMED, delivery(talk))
-        sent(81, talk)
-        store.expire(NOW + 1, NOW + 1)
-        assertEquals(Delivery.UNCONFIRMED, delivery(talk))
+        assertEquals(Delivery.WAITING, delivery(talk))
+        assertEquals(listOf(talk), store.waitingChannels(OWN))
+        assertEquals(talk, store.nextDue(OWN, NOW + resendAfter(1, inChannel = true)))
+        // The same packet again, which someone now repeats.
+        store.setSentAgain(id, 80, Again.DUE, NOW)
+        store.setHanded(id, Delivery.SENT, NOW)
+        answer(OWN, 80, Routing.Error.NONE, id = 811)
+        assertEquals(Delivery.REPEATED, delivery(talk))
+        store.expire(NOW + 1, NOW + 1, OWN)
+        assertEquals(Delivery.REPEATED, delivery(talk))
         sent(82, talk)
-        answer(OWN, 82, Routing.Error.DUTY_CYCLE_LIMIT, id = 811)
+        store.expire(NOW + 1, NOW + 1, OWN)
         assertEquals(Delivery.WAITING, delivery(talk))
-        store.expire(NOW, NOW + KEEP_CHANNEL_MS + 1)
-        assertEquals(Delivery.FAILED, delivery(talk))
+        store.expire(NOW, NOW + KEEP_CHANNEL_MS + 1, OWN)
+        assertEquals(Delivery.UNCONFIRMED, delivery(talk))
         store.addOutgoing(OWN, talk, 83, "Oi", NOW).let { store.setHanded(it, Delivery.FAILED, NOW) }
-        assertEquals(Delivery.WAITING, delivery(talk))
+        store.expire(NOW, NOW + KEEP_CHANNEL_MS + 1, OWN)
+        assertEquals(Delivery.FAILED, delivery(talk))
         store.addOutgoing(OWN, talk, 84, "Oi", NOW).let { store.setHanded(it, Delivery.FAILED, NOW, isFinal = true) }
         assertEquals(Delivery.FAILED, delivery(talk))
         store.addOutgoing(OWN, talk, 85, "Oi", NOW, once = true).let { store.setHanded(it, Delivery.FAILED, NOW) }
         assertEquals(Delivery.FAILED, delivery(talk))
+    }
+
+    @Test
+    fun `the time without the radio does not count, up to a day`() {
+        val talk = Talk.Channel(0)
+        sent(80, talk)
+        answer(OWN, 80, Routing.Error.MAX_RETRANSMIT, id = 810)
+        val later = NOW + KEEP_CHANNEL_MS + 1
+        store.expire(NOW, later, null)
+        assertEquals(Delivery.WAITING, delivery(talk))
+        store.waitLonger(OWN, KEEP_CHANNEL_MS, later)
+        store.expire(NOW, later, OWN)
+        assertEquals(Delivery.WAITING, delivery(talk))
+        store.expire(NOW, NOW + KEEP_MS + 1, null)
+        assertEquals(Delivery.UNCONFIRMED, delivery(talk))
+    }
+
+    @Test
+    fun `what was written with no radio goes when there is one`() {
+        val talk = Talk.Private(BOB)
+        val id = store.addUnsent(OWN, talk, "Oi", NOW)
+        assertEquals(0, store.message(id)!!.tries)
+        assertEquals(talk, store.nextDue(OWN, NOW))
+        store.setSentAgain(id, 90, Again.DUE, NOW)
+        store.setHanded(id, Delivery.SENT, NOW)
+        assertEquals(Delivery.SENT to 1, store.message(id)!!.run { delivery to tries })
+        store.keepsUndelivered = false
+        store.addUnsent(OWN, talk, "Oi", NOW)
+        store.expire(NOW, NOW + 1, OWN)
+        assertEquals(Delivery.WAITING, delivery(talk))
+        store.expire(NOW, NOW + KEEP_MS + 1, OWN)
+        assertEquals(Delivery.FAILED, delivery(talk))
+    }
+
+    @Test
+    fun `sends because the node was heard do not use up the others, and a key may still come`() {
+        val talk = Talk.Private(BOB)
+        val id = sent(62, talk)
+        answer(OWN, 62, Routing.Error.PKI_UNKNOWN_PUBKEY)
+        for (packet in 1..2 * MAX_TRIES) {
+            assertEquals(Delivery.WAITING, delivery(talk))
+            store.setSentAgain(id, 100 + packet, Again.CHANCE, NOW)
+            store.setHanded(id, Delivery.FAILED, NOW)
+        }
+        assertEquals(Delivery.WAITING, delivery(talk))
+        assertEquals(2 * MAX_TRIES + 1, store.message(id)!!.tries)
     }
 
     @Test
@@ -276,6 +332,35 @@ class MeshStoreTest {
         store.clear()
         store.addNodes(listOf(NodeFacts(ANA, NOW)))
         assertEquals("Vizinha" to true, store.nodes().single().run { nickname to isFavorite })
+    }
+
+    @Test
+    fun `an erased node leaves only its name, until it is heard again`() {
+        val bob = NodeFacts(BOB, NOW - 1_000, longName = "Bob", lat = -15.0, lon = -47.0, hasKey = true)
+        store.addNodes(listOf(NodeFacts(OWN, NOW), NodeFacts(ANA, NOW, longName = "Ana"), bob))
+        hear(1, from = BOB, to = OWN)
+        hear(2)
+        store.setFavorite(BOB, true)
+        val waiting = store.addUnsent(OWN, Talk.Private(BOB), "Oi", NOW)
+        store.erase(listOf(BOB), OWN, withTalks = false, NOW + 1)
+        assertEquals(setOf(OWN, ANA), store.nodes().map { it.num }.toSet())
+        assertEquals("Bob", store.nodes(withErased = true).single { it.num == BOB }.longName)
+        assertEquals(listOf(ANA), store.links(0).map { if (it.link.a == OWN) it.link.b else it.link.a })
+        assertEquals(Delivery.FAILED, store.delivery(waiting))
+        assertEquals(2, store.messages(OWN, Talk.Private(BOB), 9).size)
+        assertEquals("Bob", store.inbox(OWN).names[BOB]?.longName)
+        assertEquals(listOf(BOB), store.toForget(OWN))
+        // The radio still gives it, and with a star.
+        store.addNodes(listOf(bob))
+        assertEquals(emptyMap<Int, Boolean>(), store.joinFavorites(OWN, setOf(ANA, BOB), setOf(BOB)))
+        assertFalse(BOB in store.nodes().map { it.num })
+        store.addNodes(listOf(NodeFacts(BOB, NOW + 5_000)))
+        val back = store.nodes().single { it.num == BOB }
+        assertEquals(listOf("Bob", null, false), listOf(back.longName, back.lat, back.isFavorite))
+        assertEquals(emptyList<Int>(), store.toForget(OWN))
+        store.erase(listOf(BOB), radio = null, withTalks = true, NOW + 6_000)
+        assertEquals(emptyList<Message>(), store.messages(OWN, Talk.Private(BOB), 9))
+        assertEquals(emptyList<Int>(), store.toForget(OWN))
     }
 
     @Test
@@ -348,21 +433,21 @@ class MeshStoreTest {
     fun `the version before this one is brought up to date`() {
         store.writableDatabase.run {
             execSQL("INSERT INTO message (id, radio, time, channel, sender, packet_id, text, reaction, delivery, unread) VALUES (1, $OWN, $NOW, 0, $ANA, 5, 'Oi', 0, 'RECEIVED', 1)")
-            for (column in listOf("stamp", "target")) execSQL("ALTER TABLE message DROP COLUMN $column")
-            execSQL("DROP TABLE room")
-            version = 3
+            for (column in listOf("first", "began", "aired", "chances")) execSQL("ALTER TABLE message DROP COLUMN $column")
+            execSQL("ALTER TABLE node DROP COLUMN gone")
+            execSQL("DROP TABLE removal")
+            version = 4
         }
         store.close()
         assertEquals("Oi", store.messages(OWN, Talk.Channel(0), 9).single().text)
         assertEquals(1, store.conversations(OWN).single().unread)
-        assertEquals(emptyMap<Int, CoreAccess>(), store.rooms(OWN))
     }
 
     @Test
     fun `a reaction goes with its message, which may have been sent more than once`() {
         val talk = Talk.Channel(0)
         val mine = store.addOutgoing(OWN, talk, 50, "Oi", NOW)
-        store.setSentAgain(mine, 51, byHand = true, NOW)
+        store.setSentAgain(mine, 51, Again.BY_HAND, NOW)
         assertEquals(mine, hear(1, payload = "👍".encodeUtf8(), reactsTo = 50)!!.target)
         assertNull("the same one again", hear(2, payload = "👍".encodeUtf8(), reactsTo = 51))
         hear(3, BOB, payload = "👍".encodeUtf8(), reactsTo = 51)

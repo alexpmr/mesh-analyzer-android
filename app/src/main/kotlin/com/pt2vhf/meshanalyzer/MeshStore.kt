@@ -14,7 +14,8 @@ import com.pt2vhf.meshanalyzer.core.EVERYONE
 import com.pt2vhf.meshanalyzer.core.Link
 import com.pt2vhf.meshanalyzer.core.LinkKind
 import com.pt2vhf.meshanalyzer.core.KEEP_CHANNEL_MS
-import com.pt2vhf.meshanalyzer.core.KEEP_PRIVATE_MS
+import com.pt2vhf.meshanalyzer.core.KEEP_MS
+import com.pt2vhf.meshanalyzer.core.MAX_CHANNEL_TRIES
 import com.pt2vhf.meshanalyzer.core.MAX_TRIES
 import com.pt2vhf.meshanalyzer.core.Mark
 import com.pt2vhf.meshanalyzer.core.NodeFacts
@@ -72,14 +73,22 @@ private const val HOUR_MS = 60 * 60_000L
 /** How far back a message can be for a MeshCore reaction to find it. */
 private const val MAX_REACTED = 1_000
 
-// Trying again would not help with any of these.
+// Trying again would not help with any of these. A key that is missing may still come.
 private val hopeless = setOf(
     Routing.Error.TOO_LARGE, Routing.Error.NO_CHANNEL, Routing.Error.BAD_REQUEST, Routing.Error.NOT_AUTHORIZED,
-    Routing.Error.PKI_FAILED, Routing.Error.PKI_UNKNOWN_PUBKEY,
 )
 
-// With these the radio says that it transmitted nothing.
-private val untransmitted = setOf(Routing.Error.DUTY_CYCLE_LIMIT, Routing.Error.RATE_LIMIT_EXCEEDED, Routing.Error.NO_INTERFACE)
+/** Why a message goes again. */
+enum class Again {
+    /** The person asked for it, which gives it all its tries back. */
+    BY_HAND,
+
+    /** Its time has come. */
+    DUE,
+
+    /** Someone who may take it was just heard. */
+    CHANCE,
+}
 
 /** Whether a message that the radio answered with [error] would only be refused again. */
 fun isHopeless(error: Routing.Error?) = error in hopeless
@@ -108,6 +117,7 @@ data class Message(
     val packetId: Int = 0,
     /** The stored packet with the latest answer to it; null when none came. */
     val receipt: Long? = null,
+    /** How many times it was sent; 0 is one that still waits for its radio. */
     val tries: Int = 1,
     /** When it goes again, while it is [Delivery.WAITING]. */
     val dueAt: Long? = null,
@@ -173,6 +183,21 @@ class MeshStore(private val context: Context, @Volatile var keptPackets: Int = 1
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
         if (oldVersion < 2) upgradeTo2(db)
         if (oldVersion < 3) upgradeTo3(db)
+        if (oldVersion < 4) upgradeTo4(db)
+        // When it was first sent, leaving out the time without the radio since; when the person last asked for it, if not when it
+        // was written; whether the radio took it at least once; and how many sends were only because someone was heard.
+        db.execSQL("ALTER TABLE message ADD COLUMN first INTEGER")
+        db.execSQL("ALTER TABLE message ADD COLUMN began INTEGER")
+        db.execSQL("UPDATE message SET first = time")
+        db.execSQL("ALTER TABLE message ADD COLUMN aired INTEGER NOT NULL DEFAULT 0")
+        db.execSQL("ALTER TABLE message ADD COLUMN chances INTEGER NOT NULL DEFAULT 0")
+        // When the person erased the node, or 0. It leaves its name for the conversations, and comes back when it is heard after that.
+        db.execSQL("ALTER TABLE node ADD COLUMN gone INTEGER NOT NULL DEFAULT 0")
+        // The erased nodes that each radio still has to forget.
+        db.execSQL("CREATE TABLE removal (radio INTEGER NOT NULL, num INTEGER NOT NULL, PRIMARY KEY (radio, num)) WITHOUT ROWID")
+    }
+
+    private fun upgradeTo4(db: SQLiteDatabase) {
         db.execSQL("ALTER TABLE message ADD COLUMN stamp INTEGER")
         db.execSQL("ALTER TABLE message ADD COLUMN target INTEGER")
         // The rooms that the person has entered, and what each lets this radio do. Their passwords are not kept.
@@ -314,8 +339,13 @@ class MeshStore(private val context: Context, @Volatile var keptPackets: Int = 1
     fun addOutgoing(own: Int, talk: Talk, packetId: Int, text: String, nowMillis: Long, once: Boolean = false, stamp: Long? = null): Long = change {
         put(Message(0, nowMillis, talk, own, text, isReaction = false, Delivery.SENDING, stamp = stamp), own, packetId).also {
             setSent(it, packetId)
-            if (once) execSQL("UPDATE message SET once = 1 WHERE id = $it")
+            execSQL("UPDATE message SET first = $nowMillis, once = ${if (once) 1 else 0} WHERE id = $it")
         }
+    }
+
+    /** Stores a message to go once [own] connects, and returns its id. */
+    fun addUnsent(own: Int, talk: Talk, text: String, nowMillis: Long): Long = change {
+        put(Message(0, nowMillis, talk, own, text, isReaction = false, Delivery.WAITING), own, 0).also { execSQL("UPDATE message SET tries = 0, due = 0 WHERE id = $it") }
     }
 
     /** Stores a reaction to [to] about to be sent, and returns its id; null when the same one was already made. */
@@ -327,11 +357,15 @@ class MeshStore(private val context: Context, @Volatile var keptPackets: Int = 1
     private fun SQLiteDatabase.setSent(message: Long, packetId: Int) =
         execSQL("INSERT OR IGNORE INTO sent VALUES (?, ?)", arrayOf<Any?>(packetId, message))
 
-    /** The message [id] is about to be sent again, as the packet [packetId]. [byHand] gives it all its tries back. */
-    fun setSentAgain(id: Long, packetId: Int, byHand: Boolean, nowMillis: Long, stamp: Long? = null) = change {
-        val tries = if (byHand) "1" else "tries + 1"
+    /** The message [id] is about to be sent again, as the packet [packetId]. */
+    fun setSentAgain(id: Long, packetId: Int, why: Again, nowMillis: Long, stamp: Long? = null) = change {
+        val count = when (why) {
+            Again.BY_HAND -> "tries = 1, chances = 0, first = $nowMillis, began = $nowMillis"
+            Again.DUE -> "tries = tries + 1, first = COALESCE(first, $nowMillis)"
+            Again.CHANCE -> "tries = MAX(tries, 1), chances = chances + (tries > 0), first = COALESCE(first, $nowMillis)"
+        }
         execSQL(
-            "UPDATE message SET delivery = ?, packet_id = ?, tried = ?, tries = $tries, receipt = NULL, stamp = COALESCE(?, stamp) WHERE id = ?",
+            "UPDATE message SET delivery = ?, packet_id = ?, tried = ?, $count, receipt = NULL, stamp = COALESCE(?, stamp) WHERE id = ?",
             arrayOf<Any?>(Delivery.SENDING.name, packetId, nowMillis, stamp, id),
         )
         setSent(id, packetId)
@@ -342,44 +376,57 @@ class MeshStore(private val context: Context, @Volatile var keptPackets: Int = 1
      * FAILED here was not transmitted; it goes again later, unless [isFinal] says that it would only fail again.
      */
     fun setHanded(id: Long, delivery: Delivery, nowMillis: Long, isFinal: Boolean = false) = change {
-        if (delivery == Delivery.FAILED && !isFinal) giveUp(delivery, nowMillis, "id = $id AND delivery = 'SENDING'", inChannels = true)
+        if (delivery == Delivery.SENT) execSQL("UPDATE message SET aired = 1 WHERE id = $id")
+        if (delivery == Delivery.FAILED && !isFinal) giveUp(delivery, nowMillis, "id = $id AND delivery = 'SENDING'")
         else execSQL("UPDATE message SET delivery = ? WHERE id = ? AND delivery = ?", arrayOf<Any?>(delivery.name, id, Delivery.SENDING.name))
     }
 
     /**
      * The messages that meet [condition] did not arrive: those that still can are sent again later, and the others become
-     * [end]. In a channel nobody confirms, so sending again what may have been transmitted would only repeat it for
-     * everyone: [inChannels] says that the radio did not transmit them.
+     * [end]. In a channel that is when nobody was heard repeating them.
      */
-    private fun SQLiteDatabase.giveUp(end: Delivery, nowMillis: Long, condition: String, inChannels: Boolean = false) {
+    private fun SQLiteDatabase.giveUp(end: Delivery, nowMillis: Long, condition: String) {
         if (!keepsUndelivered) return execSQL("UPDATE message SET delivery = '${end.name}' WHERE $condition")
-        val since = "CASE WHEN peer IS NULL THEN ${if (inChannels) nowMillis - KEEP_CHANNEL_MS else Long.MAX_VALUE} ELSE ${nowMillis - KEEP_PRIVATE_MS} END"
-        val canWait = "reaction = 0 AND once = 0 AND tries < $MAX_TRIES AND time >= $since"
-        val due = (1..<MAX_TRIES).joinToString(" ", "CASE tries ", " END") { "WHEN $it THEN ${nowMillis + resendAfter(it)}" }
+        val canWait = "reaction = 0 AND once = 0 AND tries < CASE WHEN peer IS NULL THEN $MAX_CHANNEL_TRIES ELSE $MAX_TRIES END AND NOT ${tooLate(nowMillis)}"
+        fun after(inChannel: Boolean, tries: Int) = (1..<tries).joinToString(" ", "CASE tries ", " END") { "WHEN $it THEN ${nowMillis + resendAfter(it, inChannel)}" }
+        val due = "CASE WHEN peer IS NULL THEN ${after(true, MAX_CHANNEL_TRIES)} ELSE ${after(false, MAX_TRIES)} END"
         execSQL("UPDATE message SET due = $due, delivery = CASE WHEN $canWait THEN 'WAITING' ELSE '${end.name}' END WHERE $condition")
     }
 
-    /** Gives up on answers to what was sent before [before], and on what has waited for too long. */
-    fun expire(before: Long, nowMillis: Long) = change {
+    private fun tooLate(nowMillis: Long) =
+        "(COALESCE(began, time) < ${nowMillis - KEEP_MS} OR peer IS NULL AND COALESCE(first, $nowMillis) < ${nowMillis - KEEP_CHANNEL_MS})"
+
+    /** Leaves out of the time that the messages of [radio] have waited the [away] that it was not here. */
+    fun waitLonger(radio: Int, away: Long, nowMillis: Long) =
+        change { execSQL("UPDATE message SET first = MIN(first + $away, $nowMillis) WHERE radio = $radio AND delivery = 'WAITING'") }
+
+    /**
+     * Gives up on answers to what was sent before [before], and on what has waited for too long. The time only counts for the
+     * messages of the [connected] radio, up to a point.
+     */
+    fun expire(before: Long, nowMillis: Long, connected: Int?) = change {
         val old = "COALESCE(tried, time) < $before"
         giveUp(Delivery.UNCONFIRMED, nowMillis, "$old AND delivery = 'SENT'")
         giveUp(Delivery.FAILED, nowMillis, "$old AND delivery = 'SENDING'")
         // Someone repeated it, but the one it is for did not confirm. In a channel that is all there is to know.
-        val sincePrivate = nowMillis - KEEP_PRIVATE_MS
-        if (keepsUndelivered) giveUp(Delivery.UNCONFIRMED, nowMillis, "$old AND delivery = 'REPEATED' AND peer IS NOT NULL AND time >= $sincePrivate")
-        val tooLate = if (keepsUndelivered) "time < CASE WHEN peer IS NULL THEN ${nowMillis - KEEP_CHANNEL_MS} ELSE $sincePrivate END" else "1"
-        stopWaiting(tooLate)
+        if (keepsUndelivered) giveUp(Delivery.UNCONFIRMED, nowMillis, "$old AND delivery = 'REPEATED' AND peer IS NOT NULL AND NOT ${tooLate(nowMillis)}")
+        // One that still waits for its radio was never sent, so it does not count as sent again.
+        val isOver = "(${tooLate(nowMillis)} AND (radio = ${connected ?: "NULL"} OR COALESCE(began, time) < ${nowMillis - KEEP_MS}))"
+        stopWaiting(if (keepsUndelivered) isOver else "(tries > 0 OR $isOver)")
     }
 
-    /** One for a channel only waits when it was not transmitted. */
     private fun SQLiteDatabase.stopWaiting(condition: String) =
-        execSQL("UPDATE message SET delivery = CASE WHEN peer IS NULL THEN 'FAILED' ELSE 'UNCONFIRMED' END WHERE delivery = 'WAITING' AND $condition")
+        execSQL("UPDATE message SET delivery = CASE WHEN aired = 0 THEN 'FAILED' ELSE 'UNCONFIRMED' END WHERE delivery = 'WAITING' AND $condition")
 
     /** What waits in [talk], in the order it was written; only what is due by [dueBy], when given. */
     fun waiting(radio: Int, talk: Talk, dueBy: Long? = null): List<Message> {
         val due = dueBy?.let { " AND COALESCE(due, 0) <= $it" }.orEmpty()
         return query("SELECT $MESSAGE FROM message WHERE radio = $radio AND ${talk.condition()} AND delivery = 'WAITING'$due ORDER BY id") { message() }
     }
+
+    /** The channels of [radio] where something waits. */
+    fun waitingChannels(radio: Int): List<Talk> =
+        query("SELECT DISTINCT channel FROM message WHERE radio = $radio AND peer IS NULL AND delivery = 'WAITING'") { Talk.Channel(getInt(0)) }
 
     /** The conversation whose waiting message has been due for the longest. */
     fun nextDue(radio: Int, nowMillis: Long): Talk? = query(
@@ -410,7 +457,6 @@ class MeshStore(private val context: Context, @Volatile var keptPackets: Int = 1
             receipt.error in hopeless -> become(Delivery.FAILED)
             else -> giveUp(
                 if (receipt.error == Routing.Error.MAX_RETRANSMIT) Delivery.UNCONFIRMED else Delivery.FAILED, nowMillis, "id = ${found.id}",
-                inChannels = receipt.from == own && receipt.error in untransmitted,
             )
         }
     }
@@ -451,6 +497,11 @@ class MeshStore(private val context: Context, @Volatile var keptPackets: Int = 1
      * Returns what is left to change on the radio.
      */
     fun joinFavorites(radio: Int, known: Set<Int>, favorites: Set<Int>): Map<Int, Boolean> = change {
+        val erased = query("SELECT num FROM node WHERE gone > 0") { getInt(0) }.toSet()
+        joinFavoritesOf(radio, known - erased, favorites - erased)
+    }
+
+    private fun SQLiteDatabase.joinFavoritesOf(radio: Int, known: Set<Int>, favorites: Set<Int>): Map<Int, Boolean> {
         val local = query("SELECT num FROM note WHERE favorite = 1") { getInt(0) }.toSet()
         val base = query("SELECT num FROM radio_favorite WHERE radio = $radio") { getInt(0) }.toSet()
         // A node the radio has forgotten was not taken off by anyone.
@@ -459,7 +510,7 @@ class MeshStore(private val context: Context, @Volatile var keptPackets: Int = 1
         for (node in local - merged) putFavorite(node, false)
         execSQL("DELETE FROM radio_favorite WHERE radio = $radio")
         for (node in favorites) execSQL("INSERT INTO radio_favorite VALUES ($radio, $node)")
-        known.filter { it != radio && (it in merged) != (it in favorites) }.associateWith { it in merged }
+        return known.filter { it != radio && (it in merged) != (it in favorites) }.associateWith { it in merged }
     }
 
     /** The radio took the change. */
@@ -470,7 +521,14 @@ class MeshStore(private val context: Context, @Volatile var keptPackets: Int = 1
 
     /** Keeps what [node] leaves out, and what is newer than it. */
     private fun SQLiteDatabase.put(node: NodeFacts) {
-        val known = rawQuery("SELECT heard FROM node WHERE num = ${node.num}", null).use { if (it.moveToFirst()) it.longOrNull(0) ?: 0L else null }
+        val (known, gone) = rawQuery("SELECT heard, gone FROM node WHERE num = ${node.num}", null)
+            .use { if (it.moveToFirst()) (it.longOrNull(0) ?: 0L) to it.getLong(1) else null to 0L }
+        if (gone > 0) {
+            // The radio may still have it from before.
+            if ((node.heardAt ?: 0) <= gone) return
+            execSQL("UPDATE node SET gone = 0 WHERE num = ${node.num}")
+            execSQL("DELETE FROM removal WHERE num = ${node.num}")
+        }
         val isOld = known != null && (node.heardAt ?: 0) < known
         val row = ContentValues().apply {
             fun note(column: String, value: Any?) {
@@ -554,11 +612,39 @@ class MeshStore(private val context: Context, @Volatile var keptPackets: Int = 1
     /** What the node [num] calls itself. */
     fun nameOf(num: Int): String? = query("SELECT long_name FROM node WHERE num = $num") { getString(0) }.firstOrNull()
 
-    /** Every node, the latest heard first and those never heard last. */
-    fun nodes(): List<NodeFacts> = query(
+    /**
+     * Forgets [nodes], with their links, routes, nicknames and stars, until each is heard again. What waited to be sent to them
+     * stops waiting. Their conversations stay unless [withTalks], and [radio], when given, still has to forget them.
+     */
+    fun erase(nodes: Collection<Int>, radio: Int?, withTalks: Boolean, nowMillis: Long) = change {
+        for (num in nodes) {
+            execSQL(
+                """UPDATE node SET gone = $nowMillis, heard = NULL, lat = NULL, lon = NULL, altitude = NULL, battery = NULL, voltage = NULL,
+                    snr = NULL, hops = NULL, placed = NULL, has_key = NULL, mqtt = 0 WHERE num = $num""",
+            )
+            execSQL("DELETE FROM link WHERE a = $num OR b = $num")
+            // Each hop is "a:b", with a comma between them.
+            execSQL("DELETE FROM trace WHERE a = $num OR b = $num OR ',' || REPLACE(hops, ':', ',') || ',' LIKE '%,$num,%'")
+            execSQL("DELETE FROM asked WHERE node = $num")
+            for (table in listOf("sign", "note", "radio_favorite", "room")) execSQL("DELETE FROM $table WHERE num = $num")
+            stopWaiting("peer = $num")
+            if (withTalks) execSQL("DELETE FROM message WHERE peer = $num")
+            if (radio != null) execSQL("INSERT OR IGNORE INTO removal VALUES ($radio, $num)")
+        }
+        if (withTalks) execSQL("DELETE FROM sent WHERE message NOT IN (SELECT id FROM message)")
+    }
+
+    /** The erased nodes that [radio] still has to forget. */
+    fun toForget(radio: Int): List<Int> = query("SELECT num FROM removal WHERE radio = $radio") { getInt(0) }
+
+    fun setForgotten(radio: Int, node: Int) = change { execSQL("DELETE FROM removal WHERE radio = $radio AND num = $node") }
+
+    /** Every node, the latest heard first and those never heard last. The erased ones only have their names. */
+    fun nodes(withErased: Boolean = false): List<NodeFacts> = query(
         """SELECT node.num, heard, long_name, short_name, hardware, role, lat, lon, altitude, battery, voltage, snr, hops, mqtt,
                 placed, has_key, nickname, favorite, answered, CASE WHEN heard > sent THEN 0 ELSE tries END
             FROM node LEFT JOIN note ON note.num = node.num LEFT JOIN asked ON asked.node = node.num AND asked.kind = 'PRESENCE'
+            ${if (withErased) "" else "WHERE gone = 0"}
             ORDER BY heard IS NULL, heard DESC, node.num""",
     ) {
         NodeFacts(
@@ -644,7 +730,7 @@ class MeshStore(private val context: Context, @Volatile var keptPackets: Int = 1
     /** Forgets the whole network, except the names and stars the person gave. */
     fun clear() = change {
         for (kept in Kept.entries) delete(kept.table, null, null)
-        for (table in listOf("sent", "asked", "sign", "room")) delete(table, null, null)
+        for (table in listOf("sent", "asked", "sign", "room", "removal")) delete(table, null, null)
     }
 
     /** Forgets what is older than [before]; everything of the kind when it is null. A favorite node only goes with everything. */
@@ -657,7 +743,7 @@ class MeshStore(private val context: Context, @Volatile var keptPackets: Int = 1
     }
 
     /** How many of each kind are stored. */
-    fun counts(): Map<Kept, Long> = Kept.entries.associateWith { query("SELECT COUNT(*) FROM ${it.table}") { getLong(0) }.single() }
+    fun counts(): Map<Kept, Long> = Kept.entries.associateWith { query("SELECT COUNT(*) FROM ${it.table}" + if (it == Kept.NODES) " WHERE gone = 0" else "") { getLong(0) }.single() }
 
     /** The space all of it takes, in bytes. */
     fun size(): Long = context.getDatabasePath(databaseName).let { file -> file.length() + java.io.File("${file.path}-wal").length() }
@@ -694,8 +780,8 @@ class MeshStore(private val context: Context, @Volatile var keptPackets: Int = 1
     }
 
     companion object {
-        const val VERSION = 4
-        private const val MESSAGE = "id, time, channel, peer, sender, text, reaction, delivery, packet_id, receipt, tries, due, stamp, target"
+        const val VERSION = 5
+        private const val MESSAGE = "id, time, channel, peer, sender, text, reaction, delivery, packet_id, receipt, tries + chances, due, stamp, target"
     }
 }
 

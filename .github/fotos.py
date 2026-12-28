@@ -76,7 +76,7 @@ def open_app(theme):
 <string name="known_radios">{RADIO} Meu rádio</string><int name="log_node_{RADIO}" value="{OWN}" /><int name="log_sf_{RADIO}" value="11" />
 <string name="log_preset_{RADIO}">LONG_FAST</string><int name="own_node" value="{OWN}" /><string name="map_theme">{theme}</string>
 <boolean name="accepted" value="true" /><boolean name="active_mode" value="false" /><boolean name="share" value="false" />
-<boolean name="show_public" value="false" /></map>"""
+<boolean name="show_public" value="false" /><boolean name="heat_told" value="true" /></map>"""
     pathlib.Path("prefs.xml").write_text(prefs, encoding="utf-8")
     shell(f"mkdir -p {DATA}/shared_prefs")
     adb("push", "prefs.xml", f"{DATA}/shared_prefs/settings.xml")
@@ -138,19 +138,28 @@ def seed():
     signs = [(n, now // HOUR - h) for n in (0, number["TORR"], number["COLO"]) for h in range(48) if n != number["COLO"] or h % 9]
     mesh += insert("sign", "num, hour", signs)
 
-    # A drive around the centre, a reading about every 50 m, weaker the farther it is from the radio's neighbours.
+    # Drives around the centre, a reading about every 50 m. The more of them pass by a place, the warmer its colour.
     stops = [(LAT, LON), (-15.7801, -47.8902), (-15.7655, -47.8840), (-15.7560, -47.8905), (-15.7702, -47.8985), (-15.7850, -47.9080),
              (-15.7990, -47.9210), (-15.8080, -47.9100), (-15.8010, -47.8960), (-15.8130, -47.8900), (-15.8230, -47.8990), (-15.8165, -47.8790),
              (-15.8020, -47.8700), (LAT, LON)]
+    drives = [stops, stops[:9], stops[:6], stops[:4], stops[:3], stops[7:], stops[10:], stops[11:], stops[12:]]
     readings = []
-    for (lat1, lon1), (lat2, lon2) in zip(stops, stops[1:]):
-        steps = int(math.hypot(lat2 - lat1, lon2 - lon1) * 111_000 / 50)
-        for i in range(steps):
-            lat, lon = lat1 + (lat2 - lat1) * i / steps, lon1 + (lon2 - lon1) * i / steps
-            wave = 10 + 9 * math.sin(lat * 520) * math.cos(lon * 430) + chance.uniform(-2, 2)
-            margin = round(max(0.5, wave), 1)
-            readings.append((now - 3 * HOUR + len(readings) * 9000, round(lat, 6), round(lon, 6), 6, int(-122 + margin * 1.6), round(margin - 17.5, 1), margin, 0, "LONG_FAST", 0, 0))
-    samples = insert("sample", "time, lat, lon, acc, rssi, snr, margin, hops, preset, queued, heard_back", readings)
+    for drive, path in enumerate(drives):
+        start, passed = now - 3 * HOUR - drive * 24 * HOUR, set()
+        taken = []
+        for (lat1, lon1), (lat2, lon2) in zip(path, path[1:]):
+            steps = int(math.hypot(lat2 - lat1, lon2 - lon1) * 111_000 / 50)
+            for i in range(steps):
+                lat, lon = lat1 + (lat2 - lat1) * i / steps, lon1 + (lon2 - lon1) * i / steps
+                margin = round(max(0.5, 10 + 9 * math.sin(lat * 520) * math.cos(lon * 430) + chance.uniform(-2, 2)), 1)
+                # The app counts a pass once in each square of about 220 m.
+                row = math.floor(lat / 0.002)
+                place = row, math.floor(lon * math.cos(math.radians((row + 0.5) * 0.002)) / 0.002)
+                begins = int(place not in passed)
+                passed.add(place)
+                taken.append((start + len(taken) * 9000, round(lat, 6), round(lon, 6), 6, int(-122 + margin * 1.6), round(margin - 17.5, 1), margin, 0, "LONG_FAST", 0, 0, begins))
+        readings = taken + readings
+    samples = insert("sample", "time, lat, lon, acc, rssi, snr, margin, hops, preset, queued, heard_back, begins", readings)
     for name, sql in (("mesh", mesh), ("samples", samples)):
         pathlib.Path(f"{name}.sql").write_text(sql, encoding="utf-8")
         adb("push", f"{name}.sql", "/data/local/tmp/")

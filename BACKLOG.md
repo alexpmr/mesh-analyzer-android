@@ -32,6 +32,49 @@ Falta testar com rádio real:
 - Mensagem longa em conversa direta e em canal: ordem, ritmo e o que acontece se o rádio cai no meio.
 - A lista de Conexões: rádio que liga, desliga ou está em uso por outro app, e a procura com o app já conectado.
 
+## Depois da 0.5.0
+
+Só registro. Itens ditados pelo mantenedor:
+
+- **Foto pequena do rádio junto com o modelo de cada nó** (28/12/2026: "mostrar uma foto pequena junto com o modelo do rádio dos nós", "só que menor", com uma tela do Web Flasher do Meshtastic como exemplo). Vale também para a versão do PC, registrada no `BACKLOG.md` de lá.
+  - **Onde (proposta):** 24 dp ao lado do modelo na tabela da aba Nós, 56 dp nos detalhes do nó, 32 dp no cartão que abre ao tocar em um nó no mapa. O exemplo tem cerca de 130 pontos de largura. Os marcadores do mapa continuam com o desenho da função.
+  - **Origem:** desenhos SVG do repositório `meshtastic/web-flasher`, em `public/img/devices`, e a lista `public/data/hardware-list.json`, que liga o modelo (`hwModelSlug`, o mesmo nome que o app já guarda) à figura.
+  - **Licença:** o repositório é GPL-3.0, compatível com a do app. Não há licença à parte para as figuras. Incluir o crédito e a origem no app e no repositório. O código não cede marcas: algumas figuras trazem o logotipo do fabricante, e o app só as mostra para identificar o rádio. Deixar de fora `meshtasticd_tux.svg` (rádio em Linux), que diz "All rights reserved" no próprio arquivo e traz o logotipo do Meshtastic; usar o desenho neutro.
+  - **Cobertura, medida em 28/12/2026:** 113 modelos na lista, 92 com figura. Ficam sem, entre outros, Heltec V1 e V2, T-LoRa V1 e V2, Nano G1 e Station G1. Sete modelos têm mais de uma figura, conforme a caixa ou a versão, e o nó só informa o modelo: usar a primeira. Uma figura citada na lista não existe no repositório.
+  - **Peso:** os 101 SVG somam 6,9 MB. Convertidos para WebP de 144 pontos, cerca de 0,3 MB. Levar dentro do app, sem baixar nada pela internet, para funcionar sem rede e não contar a ninguém que rádios a pessoa vê.
+  - **Modelo desconhecido ou sem figura:** um desenho neutro de rádio, com o nome do modelo ao lado, sem chutar um parecido.
+  - **MeshCore:** o anúncio de um nó diz a função, não o modelo da placa, então não há foto a mostrar para os outros nós. Só o rádio conectado informa o modelo, como texto livre. Para os demais, o desenho da função. O `flasher.meshcore.dev` (MIT) tem algumas figuras próprias, mas isso não resolve a falta do modelo.
+  - A lista envelhece: atualizar as figuras a cada versão do app, com um script no repositório.
+
+## 0.5.0
+
+Itens ditados pelo mantenedor em 27/12/2026 e versão pedida no mesmo dia ("gere nova versão android"). No código, PR 17. O levantamento de cada item está no histórico deste arquivo, antes deste texto.
+
+- **Mensagens pendentes ao conectar.** Corrigido o defeito que perdia, no Meshtastic, parte do que o rádio guardou sem o app.
+- **Nós ouvidos ao conectar.** A tela da conexão mostra quantos vieram do rádio e quantos não têm posição, com atalho para a aba Nós.
+- **Mensagem que não sai.** Canal Meshtastic por até 6 horas, com o mesmo número de pacote; particular sem gastar os 8 envios quando o nó é ouvido; escrever sem rádio.
+- **Mapeamento mais constante.** Sinal de teste a cada 30 segundos no máximo e de novo a cada passagem. A tela diz por que não está gravando e leva à economia de bateria.
+- **Mapa de calor** como em um radar de chuva, na cobertura deste celular e na de todos. "Nada ouvido" não é mais gravado, enviado nem mostrado, e os testes sem resposta não são guardados.
+- **Mapa:** "Todo o período" por padrão, todas as camadas ligadas menos o radar, e pacotes andando pelos trechos conhecidos.
+- **Descobrir quem ouve o rádio** e, com toque longo, anunciar à rede.
+- **Beacon automático**, ligado depois do aceite, a cada 15 minutos.
+- **Apagar nós**, um ou vários, também do rádio.
+- **Precisão da posição como distância** e **configurações prontas** do rádio.
+
+Antes de publicar: o mapa e a política de privacidade no pt2vhf-site, PR 224. Sem o mapa novo no site, o app mostra toda a cobertura pública como "Menos confirmada".
+
+Falta testar com rádio real:
+- Mensagens guardadas no rádio, nas duas redes, e a volta da conexão sem duplicar.
+- O reenvio em canal com o mesmo número: se o próprio rádio o aceita e se quem já recebeu não vê de novo.
+- O mapeamento de carro: a linha "Modo ativo" da gravação, a tela apagada e quanto o canal fica ocupado com um sinal a cada 30 segundos.
+- A escala do mapa de calor com dados reais.
+- A descoberta e o anúncio nas duas redes, e o beacon parado por algumas horas.
+- Apagar nós do rádio, um e muitos.
+- Gravar cada configuração pronta.
+- O mapa com milhares de nós e "Todo o período", e a animação em celular simples.
+
+Fora desta etapa: Store & Forward do Meshtastic, MQTT, Mesh Gateway, reenvio em canal MeshCore e "ignorar" um nó.
+
 ## 0.3.0
 
 Pedido pelo mantenedor em 27/12/2026 ("de acordo. implemente em android e pc"). No código; versão pedida em 27/12/2026 ("suba android"):

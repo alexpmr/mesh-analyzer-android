@@ -82,6 +82,9 @@ class DeviceEditor(
 
     fun type(id: String, value: String?) = _state.update { it.copy(draft = if (value == null) it.draft - id else it.draft + (id to value), result = null) }
 
+    /** Fills in many at once, over what was typed. */
+    fun fill(values: Map<String, String>) = _state.update { it.copy(draft = it.draft + values, result = null) }
+
     fun discard() = _state.update { it.copy(draft = emptyMap(), result = null) }
 
     /** Writes what the person typed, waits for the radio to come back from the restart, and reads it again to see what it took. */

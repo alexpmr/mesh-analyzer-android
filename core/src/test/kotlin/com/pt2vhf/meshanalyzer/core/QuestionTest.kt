@@ -3,6 +3,7 @@ package com.pt2vhf.meshanalyzer.core
 import okio.ByteString
 import okio.ByteString.Companion.toByteString
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.meshtastic.proto.Data
@@ -71,6 +72,17 @@ class QuestionTest {
         )
         // Without a word on the way back, it is unknown rather than direct.
         assertEquals(Route(listOf(Hop(ANA, 1f)), emptyList()), route { snr_towards(listOf(4)) })
+    }
+
+    @Test
+    fun `a search stays with those around, who tell how well they heard it`() {
+        val search = searchPacket(7)
+        assertEquals(listOf(EVERYONE, 0, false), listOf(search.to, search.hop_limit, search.want_ack))
+        assertTrue(search.decoded!!.want_response)
+        val said = answer(PortNum.TRACEROUTE_APP, RouteDiscovery.ADAPTER.encode(RouteDiscovery.Builder().snr_towards(listOf(-30)).build()).toByteString())
+        assertEquals(Neighbour(ANA, -7.5f, 6f), neighbourIn(said.newBuilder().rx_snr(6f).build(), 7))
+        assertNull(neighbourIn(said, 8))
+        assertNull(neighbourIn(answer(PortNum.POSITION_APP), 7))
     }
 
     @Test

@@ -8,7 +8,8 @@ import org.meshtastic.proto.Telemetry
 import org.meshtastic.proto.ToRadio
 
 private const val BROADCAST = -1
-private const val MIN_INTERVAL_MS = 60_000L
+private const val MIN_INTERVAL_MS = 30_000L
+private const val TEST_AGAIN_MS = 10 * 60_000L
 private const val MIN_DISTANCE_M = 100.0
 private const val ECHO_WAIT_MS = 30_000L
 private const val BUSY_WINDOW_MS = 60_000L
@@ -40,9 +41,11 @@ fun testSignal(id: Int, nowMillis: Long): ToRadio {
 }
 
 /** Decides when the radio transmits a test signal, and recognises its repetition. Times come from any steady clock. */
-class ActiveMode(heardBack: Collection<Cell>) {
-    // A place that did not answer is tried again in another recording.
-    private val tested = heardBack.toMutableSet()
+class ActiveMode {
+    private class Test(val fix: Fix, val at: Long, var isLeft: Boolean = false)
+
+    // The places tested that the phone has not left yet, or left only a moment ago. What comes of them is not kept.
+    private val tested = HashMap<Cell, Test>()
     private val onAir = ArrayDeque<Pair<Long, Int>>()
     private var from: Fix? = null
     private var sentAt: Long? = null
@@ -64,24 +67,27 @@ class ActiveMode(heardBack: Collection<Cell>) {
         return onAir.sumOf { (_, ms) -> ms } >= BUSY_SHARE * BUSY_WINDOW_MS
     }
 
-    /** Whether to transmit at [fix]: the phone has moved, the place was not tested yet, and the channel has room. */
+    /** Whether to transmit at [fix]: the phone has moved, the place was not tested on this pass, and the channel has room. */
     @Synchronized
     fun wants(fix: Fix, now: Long): Boolean {
         if (!fix.isPrecise) return false
+        for (test in tested.values) if (distanceM(test.fix, fix) > AWAY_M) test.isLeft = true
+        tested.values.removeIf { it.isLeft && now - it.at >= TEST_AGAIN_MS }
         val start = from ?: fix.also { from = it }
         if (distanceM(start, fix) < MIN_DISTANCE_M || testPlaceOf(fix.lat, fix.lon) in tested) return false
         val rest = maxOf(MIN_INTERVAL_MS, airtimeMs.toLong() * REST_PER_AIRTIME)
         return sentAt?.let { now - it < rest } != true && !isBusy(now)
     }
 
+    /** [fix] is null for a signal sent wherever the phone is, which stands for no place. */
     @Synchronized
-    fun onSent(id: Int, fix: Fix, now: Long) {
-        from = fix
+    fun onSent(id: Int, fix: Fix?, now: Long) {
+        if (fix != null) from = fix
         sentAt = now
         sentId = id
         airtimeMs = 0
         answered = false
-        tested += testPlaceOf(fix.lat, fix.lon)
+        if (fix != null) tested[testPlaceOf(fix.lat, fix.lon)] = Test(fix, now)
     }
 
     /** Whether [packet] is the latest test signal, on its way back through someone who heard it. */

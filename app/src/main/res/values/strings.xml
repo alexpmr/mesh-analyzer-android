@@ -66,9 +66,9 @@
     <string name="not_now">Agora não</string>
     <string name="close">Fechar</string>
     <string name="radio_notice_title">Como o app usa o rádio</string>
-    <string name="radio_notice_text">O app lê tudo o que o rádio recebe: nós, posições, enlaces e mensagens. Isso fica guardado só neste celular, e você pode apagar em Configurações.\n\nCada pacote vai para um app só. Por isso, desconecte o rádio no app oficial do Meshtastic enquanto usa este. Se preferir usar os dois juntos, ligue “Só cobertura” em Configurações; assim não há nós nem mensagens aqui.\n\nO app também liga no rádio a opção “Debug log API”, e o rádio reinicia uma vez. Com ela, o rádio manda seu registro interno, que pode incluir textos de mensagens, aos apps pareados com ele. Para desfazer, desligue a opção no app oficial, em Segurança.\n\nCom um rádio MeshCore, o app acerta o relógio dele e não muda os ajustes. Desconecte-o no app do MeshCore enquanto usa este.</string>
+    <string name="radio_notice_text">O app lê tudo o que o rádio recebe: nós, posições, enlaces e mensagens. Isso fica guardado só neste celular, e você pode apagar em Configurações.\n\nCada pacote vai para um app só. Por isso, desconecte o rádio no app oficial do Meshtastic enquanto usa este. Se preferir usar os dois juntos, ligue “Só cobertura” em Configurações; assim não há nós nem mensagens aqui.\n\nO app também liga no rádio a opção “Debug log API”, e o rádio reinicia uma vez. Com ela, o rádio manda seu registro interno, que pode incluir textos de mensagens, aos apps pareados com ele. Para desfazer, desligue a opção no app oficial, em Segurança.\n\nCom um rádio MeshCore, o app acerta o relógio dele e só muda os ajustes que você gravar. Desconecte-o no app do MeshCore enquanto usa este.</string>
     <string name="location_notice_title">Sua localização no mapa público</string>
-    <string name="location_notice_text">O PT2VHF Mesh Analyzer coleta a localização precisa do celular e envia para pt2vhf.com, para montar o mapa público de cobertura da rede. Isso acontece enquanto o rádio está conectado, mesmo com o app fora da tela.\n\nVão junto a hora, a força do sinal, o preset do rádio, se o sinal veio direto ou repetido e um código aleatório desta instalação. Com o modo ativo ligado, vai também se a rede ouviu seu rádio naquele lugar. Se você ficar 10 minutos em um lugar sem ouvir a rede, esse lugar também é enviado. Mensagens, nós, enlaces e a identificação dos rádios não são enviados.\n\nPara mostrar a cobertura de todos, o app pede ao mesmo site a região que está no seu mapa, sem as suas medições.\n\nVocê pode desligar o envio em Configurações. Sem ele, suas medições ficam só neste celular.</string>
+    <string name="location_notice_text">O PT2VHF Mesh Analyzer coleta a localização precisa do celular e envia para pt2vhf.com, para montar o mapa público de cobertura da rede. Isso acontece enquanto o rádio está conectado, mesmo com o app fora da tela.\n\nVão junto a hora, a força do sinal, o preset do rádio, se o sinal veio direto ou repetido e um código aleatório desta instalação. Com o modo ativo ligado, vai também se a rede ouviu seu rádio naquele lugar. Mensagens, nós, enlaces e a identificação dos rádios não são enviados.\n\nPara mostrar a cobertura de todos, o app pede ao mesmo site a região que está no seu mapa, sem as suas medições.\n\nVocê pode desligar o envio em Configurações. Sem ele, suas medições ficam só neste celular.</string>
     <string name="frame">Enquadrar os nós</string>
     <string name="heading_up">Girar o mapa no sentido do deslocamento</string>
     <string name="turn_heading_up">Girar no sentido do deslocamento</string>
@@ -96,10 +96,6 @@
     <string name="share">Enviar para o mapa público</string>
 
 
-    <string name="legend_strong">Forte</string>
-    <string name="legend_fair">Médio</string>
-    <string name="legend_weak">Fraco</string>
-    <string name="legend_silent">Nada ouvido</string>
     <string name="my_signal">Meu sinal</string>
     <string name="signal_great">Ótimo</string>
     <string name="signal_good">Bom</string>
@@ -132,7 +128,10 @@
     <string name="stats_route_text">A rede foi ouvida em %1$,d de %2$,d trechos de cerca de 550 m por onde você passou com o rádio ligado. Conta desde a versão 0.8.0.</string>
     <string name="stats_route_none">Aparece depois que você andar com o rádio conectado.</string>
     <string name="stats_private">Estes números ficam só neste celular.</string>
-    <string name="legend_public">Cor mais forte: este celular · Cor mais suave: mapa público</string>
+    <string name="legend_least">Menos confirmada</string>
+    <string name="legend_most">Mais confirmada</string>
+    <string name="legend_text">A cor junta quantas passagens confirmaram o lugar, até 5, e a força do sinal. Toque em um lugar para ver.</string>
+    <string name="legend_public">Mais densa: este celular · Mais suave: mapa público</string>
 
     <string name="noise">Ruído de fundo</string>
     <string name="noise_now">Agora: %1$.0f dBm, %2$s</string>
@@ -175,11 +174,56 @@
 
     <string name="active_mode">Modo ativo</string>
     <string name="active_switch">Testar se a rede me ouve</string>
-    <string name="active_text">Ligado, o rádio transmite sinais curtos de teste enquanto você se move, no máximo um por minuto, e o mapa marca com um ponto branco onde alguém ouviu você. Desligado, o app só escuta.</string>
+    <string name="active_text">Ligado, o rádio transmite sinais curtos de teste enquanto você se move, no máximo um a cada 30 segundos, também em lugares por onde você já passou. O mapa marca com um ponto branco onde alguém ouviu você. Desligado, o app só escuta.</string>
     <string name="active_notice_title">O rádio vai transmitir</string>
-    <string name="active_notice_text">No modo ativo, o app faz seu rádio transmitir um sinal curto de teste, uma telemetria vazia, no canal principal. O sinal não leva sua localização nem mensagens, mas leva o número do seu rádio, como toda transmissão do Meshtastic, e outros podem ouvi-lo.\n\nQuem ouve o sinal o repete uma vez. Quando seu rádio escuta essa repetição, o app sabe que você foi ouvido ali. Sem repetição não dá para concluir nada: o lugar fica sem marca.\n\nHá no máximo um sinal por minuto, depois de você andar pelo menos 100 m e só em lugares ainda não testados. O app espera quando o canal está ocupado e não transmite em áreas privadas.\n\nCom o envio ao mapa público ligado, ele mostra os lugares onde a rede ouviu um rádio, sem dizer qual. Dá para desligar só isso em Configurações. Use o modo ativo com a antena conectada.</string>
+    <string name="active_notice_text">O app pode fazer seu rádio transmitir sinais curtos de teste, para saber se a rede ouve você. No Meshtastic é uma telemetria vazia no canal principal, sem localização nem mensagens, mas com o número do seu rádio, como toda transmissão. Outros podem ouvi-lo.\n\nQuem ouve o sinal o repete uma vez. Quando seu rádio escuta essa repetição, o app sabe que você foi ouvido ali. Sem repetição, nada é registrado.\n\nHá dois momentos:\n• Modo ativo: enquanto você se move, no máximo um sinal a cada 30 segundos, também em lugares já testados, para confirmar a cobertura a cada passagem.\n• Beacon automático: a cada 15 minutos sem outro sinal, mesmo parado. No MeshCore ele é um anúncio aos vizinhos, com o nome do rádio e, se você a colocou no anúncio do rádio, a posição dele.\n\nO app espera quando o canal está ocupado e não transmite sozinho em áreas privadas. Cada parte se desliga em Configurações, Mapeamento, onde também se escolhe o intervalo.\n\nCom o envio ao mapa público ligado, ele mostra os lugares onde a rede ouviu um rádio, sem dizer qual. Use com a antena conectada.</string>
+    <string name="beacon">Beacon automático</string>
+    <string name="beacon_switch">Transmitir de tempos em tempos</string>
+    <string name="beacon_text">O rádio transmite um sinal curto mesmo com você parado, depois desse tempo sem outro sinal do app. Se o canal estiver ocupado, ele perde a vez. Não transmite em áreas privadas.</string>
+    <string name="beacon_notice_title">Beacon automático</string>
+    <string name="beacon_notice_text">Além dos testes enquanto você se move, seu rádio pode transmitir um sinal curto a cada 15 minutos, mesmo parado. Assim o app continua sabendo se a rede ouve você.\n\nNo Meshtastic é o mesmo sinal de teste, sem localização nem mensagens, com o número do seu rádio. No MeshCore é um anúncio aos vizinhos, com o nome do rádio e, se você a colocou no anúncio do rádio, a posição dele.\n\nO app pula a vez quando o canal está ocupado e não transmite sozinho em áreas privadas. Em Configurações, Mapeamento, você muda o intervalo ou desliga.</string>
+    <string name="beacon_times">Último sinal às %1$s. Próximo beacon às %2$s.</string>
+    <string name="beacon_next">Próximo beacon às %1$s.</string>
+    <string name="minutes">%1$d min</string>
+    <string name="discover">Descobrir quem me ouve</string>
+    <string name="announce">Anunciar meu rádio à rede</string>
+    <string name="announced">Seu rádio se anunciou à rede.</string>
+    <string name="not_transmitted">O rádio não transmitiu.</string>
+    <string name="air_busy">O canal está ocupado. Tente daqui a pouco.</string>
+    <string name="discover_rest">Espere %1$d s para procurar de novo.</string>
+    <string name="announce_rest">Seu rádio se anunciou há pouco. Espere %1$d min.</string>
+    <string name="discover_waiting">Procurando quem ouve você…</string>
+    <string name="discover_none">Ninguém respondeu</string>
+    <string name="discover_none_text">Pode não haver ninguém ao alcance direto, ou o canal estava ocupado. No MeshCore só os repetidores com firmware recente respondem. Tente de novo daqui a pouco.</string>
+    <string name="discover_there">ouviu você com SNR %1$.1f dB</string>
+    <string name="discover_back">você o ouviu com %1$.1f dB</string>
+    <plurals name="discover_found">
+        <item quantity="one">Ouviu você agora: %1$d nó</item>
+        <item quantity="many">Ouviram você agora: %1$d nós</item>
+        <item quantity="other">Ouviram você agora: %1$d nós</item>
+    </plurals>
     <string name="active_accept">Ligar</string>
     <string name="active_accept_best">Ligar (recomendado)</string>
+    <string name="stall">Última gravação: %1$s. %2$s</string>
+    <string name="stall_no_gps">O celular está sem posição do GPS.</string>
+    <string name="stall_vague_gps">A posição do GPS está imprecisa demais, a mais de 50 m.</string>
+    <string name="stall_no_tests">O rádio não ouviu ninguém. Com o modo ativo ligado, o app também testa se a rede ouve você.</string>
+    <string name="stall_heard_none">O rádio não ouviu ninguém.</string>
+    <string name="stall_not_heard">O rádio não ouviu ninguém, nem a repetição dos sinais de teste.</string>
+    <string name="battery_saving_text">A economia de bateria do Android pode parar a gravação com a tela apagada. Para evitar, deixe este app sem restrição.</string>
+    <string name="battery_saving_open">Abrir a economia de bateria</string>
+    <string name="heat_notice_title">As cores da cobertura mudaram</string>
+    <string name="heat_notice_text">Agora elas funcionam como em um radar de chuva: verde onde a cobertura foi confirmada poucas vezes, passando por amarelo e laranja até o vermelho, onde foi confirmada mais vezes e com sinal melhor.\n\nAntes o vermelho indicava sinal fraco. Agora ele é o melhor resultado. Vale para a sua cobertura e para o mapa público. O cinza de “Nada ouvido” saiu do mapa, e o app não registra mais esses lugares.\n\nA cor dos enlaces e do sinal de cada nó continua como era.</string>
+    <string name="got_it">Entendi</string>
+    <plurals name="place_passes">
+        <item quantity="one">Cobertura confirmada aqui em %1$d passagem. %2$s</item>
+        <item quantity="many">Cobertura confirmada aqui em %1$d de passagens. %2$s</item>
+        <item quantity="other">Cobertura confirmada aqui em %1$d passagens. %2$s</item>
+    </plurals>
+    <string name="place_strong">Sinal médio bom.</string>
+    <string name="place_fair">Sinal médio regular.</string>
+    <string name="place_weak">Sinal médio fraco.</string>
+    <string name="place_heard">A rede também ouviu seu rádio.</string>
     <string name="tests">Modo ativo: %1$d sinais enviados, %2$d ouvidos pela rede</string>
     <string name="tests_busy">. Canal ocupado, aguardando.</string>
     <string name="tests_unavailable">. Parado: o teste precisa do registro interno, que este rádio não envia. Rádios MeshCore não têm esse registro.</string>
@@ -217,8 +261,8 @@
     <string name="erase">Apagar</string>
 
     <string name="layers">Ver no mapa</string>
-    <string name="layer_coverage">Minha cobertura</string>
-    <string name="layer_public">Mostrar cobertura (Mesh Mapper)</string>
+    <string name="layer_coverage">Minha cobertura (este celular)</string>
+    <string name="layer_public">Cobertura de todos (mapa público)</string>
     <string name="layer_nodes">Nós</string>
     <string name="layer_links">Enlaces por rádio</string>
     <string name="layer_mqtt">Enlaces por MQTT (internet)</string>
@@ -283,6 +327,7 @@
     <string name="channel_title">Canal %1$s</string>
     <string name="sender_in_channel">%1$s em %2$s</string>
     <string name="cannot_send">Conecte o rádio desta conversa para enviar mensagens.</string>
+    <string name="will_send_later">O rádio desta conversa não está conectado. A mensagem fica na fila e sai quando ele conectar, em até 24 horas.</string>
     <string name="write_here">Mensagem</string>
     <string name="pieces_of">Texto longo: vai em %1$d mensagens (%2$d bytes)</string>
     <string name="pieces_too_many">Não cabe em %1$d mensagens. Encurte o texto.</string>
@@ -432,15 +477,23 @@
     <string name="layer_marks">Pontos marcados na rede</string>
     <string name="layer_traffic">Animar o tráfego</string>
     <string name="layer_routes">Rotas e gargalos</string>
+    <string name="traffic_seconds">Duração da animação</string>
+    <string name="traffic_speed">Velocidade da animação</string>
+    <string name="seconds_short">%1$d s</string>
+    <string name="times_short">%1$sx</string>
+    <string name="traffic_text">Azul veio por rádio, roxo pela internet. O pulso marca quem enviou. O ponto anda só nos trechos conhecidos do caminho.</string>
+    <string name="traffic_seen">%1$s: %2$s para %3$s</string>
+    <string name="traffic_unplaced">%1$s (fora do mapa, sem posição: %2$d)</string>
     <string name="layer_radar">Radar de chuva</string>
     <string name="radar_opacity">Opacidade do radar: %1$d%%</string>
+    <string name="radar_colors">As cores da chuva são parecidas com as da cobertura. Se confundirem, diminua a opacidade.</string>
     <string name="radar_text">Com o radar ligado, a RainViewer fornece as imagens e recebe a região que está no mapa.</string>
     <string name="map_period">Período</string>
     <string name="period_day">24 horas</string>
     <string name="period_week">7 dias</string>
     <string name="period_month">30 dias</string>
     <string name="period_year">1 ano</string>
-    <string name="period_all">Tudo</string>
+    <string name="period_all">Todo o período</string>
     <string name="color_yellow">amarelo</string>
     <string name="color_red">vermelho</string>
     <string name="color_orange">laranja</string>
@@ -528,8 +581,10 @@
     <string name="stop_waiting">Cancelar a espera</string>
     <string name="emoji">Emojis</string>
     <string name="delivery_waiting">tentando de novo</string>
+    <string name="delivery_no_radio">esperando o rádio conectar</string>
     <string name="fact_due">Próximo envio</string>
     <string name="due_or_heard">%1$s, ou antes, se o nó for ouvido</string>
+    <string name="due_or_near">%1$s, ou antes, se outro nó se aproximar</string>
     <string name="delivery_details">Detalhes da entrega</string>
     <string name="details_gone">O pacote desta mensagem já não está guardado.</string>
     <string name="details_none">Nenhuma confirmação recebida ainda.</string>
@@ -538,7 +593,7 @@
     <string name="fact_tries">Envios</string>
     <string name="see_route">Ver o nó e a rota</string>
     <string name="keep_undelivered">Insistir quando a mensagem não chega</string>
-    <string name="keep_undelivered_text">Uma mensagem particular sem confirmação vai de novo sozinha: em 2 minutos, depois em intervalos cada vez maiores, e assim que o nó é ouvido. São até 8 envios em 24 horas. Se só a confirmação se perdeu, quem recebe pode ver a mensagem repetida.\n\nEm canais, o app só repete o que o rádio não chegou a transmitir, por até 2 horas. Com o canal ocupado, ele espera.</string>
+    <string name="keep_undelivered_text">Uma mensagem particular sem confirmação vai de novo sozinha: em 2 minutos, depois em intervalos cada vez maiores, e também quando o nó é ouvido. O app insiste por até 24 horas. Se só a confirmação se perdeu, quem recebe pode ver a mensagem repetida.\n\nEm canais, vai de novo quando nenhum nó foi ouvido repetindo a mensagem, por até 6 horas. Quem já recebeu quase sempre não a vê outra vez.\n\nCom o canal ocupado, ele espera. O tempo com o rádio desconectado não conta, até o limite de 24 horas.</string>
     <string name="sound_private">Som nas mensagens particulares</string>
     <string name="sound_channel">Som nas mensagens de canais</string>
     <string name="sound_messages_text">Desligado, o aviso aparece sem tocar. Se você mudou o som nas configurações do Android, vale o que está lá.</string>
@@ -601,6 +656,42 @@
     <string name="route_missing">Sem posição conhecida, fora do mapa: %1$s</string>
     <string name="route_has_unknown">Um dos nós do caminho não se identificou.</string>
     <string name="route_clear">Limpar</string>
+    <string name="pick">Selecionar vários</string>
+    <string name="pick_text">Toque nos nós ou escolha um grupo da lista. Os botões somam ao que já está selecionado.</string>
+    <string name="pick_silent">Há 30 dias sem ser ouvidos</string>
+    <string name="pick_mqtt">Só pela internet</string>
+    <string name="pick_nameless">Sem nome</string>
+    <string name="pick_listed">Todos da lista</string>
+    <string name="erase_node">Apagar nó</string>
+    <string name="erase_nodes">Apagar</string>
+    <string name="erase_nodes_more">%1$s e mais %2$d</string>
+    <string name="erase_from_radio">Apagar também do rádio</string>
+    <string name="erase_from_radio_text">Sem o rádio conectado, ele esquece os nós na próxima conexão.</string>
+    <string name="erase_talks">Apagar também as conversas</string>
+    <string name="erase_nodes_text">Saem o apelido, a estrela, a posição, os enlaces e as rotas. Mensagens que esperavam para ir a esses nós deixam de ser enviadas. Um nó que voltar a transmitir reaparece. Até lá, pode não dar para escrever a ele em particular, porque a chave também sai do rádio.</string>
+    <string name="known_nodes">O rádio conhece %1$d nós; %2$d não informaram a posição e não aparecem no mapa.</string>
+    <string name="known_partial">O rádio está ajustado para não guardar sozinho os nós que se anunciam. Os que ele ouviu com o app fechado não aparecem. Isso se muda em Configurar o rádio.</string>
+    <string name="known_see">Ver os nós</string>
+    <plurals name="picked">
+        <item quantity="one">%1$d nó selecionado</item>
+        <item quantity="many">%1$d nós selecionados</item>
+        <item quantity="other">%1$d nós selecionados</item>
+    </plurals>
+    <plurals name="erase_nodes_title">
+        <item quantity="one">Apagar %1$d nó?</item>
+        <item quantity="many">Apagar %1$d nós?</item>
+        <item quantity="other">Apagar %1$d nós?</item>
+    </plurals>
+    <plurals name="erase_favorites">
+        <item quantity="one">Incluir %1$d favorito</item>
+        <item quantity="many">Incluir %1$d favoritos</item>
+        <item quantity="other">Incluir %1$d favoritos</item>
+    </plurals>
+    <plurals name="nodes_to_forget">
+        <item quantity="one">Falta o rádio esquecer %1$d nó.</item>
+        <item quantity="many">Falta o rádio esquecer %1$d nós.</item>
+        <item quantity="other">Falta o rádio esquecer %1$d nós.</item>
+    </plurals>
     <string name="node_actions">Opções do nó</string>
     <string name="menu_favorite">Favoritar</string>
     <string name="menu_unfavorite">Tirar dos favoritos</string>
@@ -657,6 +748,10 @@
     <string name="page_device_about">Ler e mudar os ajustes do rádio conectado</string>
     <string name="device_offline">Conecte o rádio para ler os ajustes dele.</string>
     <string name="device_coverage_only">No modo “Só cobertura” o app não conversa com o rádio. Desligue-o em Conexões para configurar.</string>
+    <string name="ready_setups">Configurações prontas</string>
+    <string name="ready_setups_text">Preenchem região ANZ, LongFast, 3 saltos, potência máxima permitida, fuso horário do celular, intervalos usuais e, se o rádio tiver, GPS ligado com envio conforme o movimento. Nomes, canais, chaves, Bluetooth, Wi-Fi e MQTT ficam como estão. Você confere a lista antes de gravar.</string>
+    <string name="ready_setups_core">Nome, canais, potência e PIN ficam como estão. Você confere a lista antes de gravar.</string>
+    <string name="ready_same">O rádio já está assim. Nada a gravar.</string>
     <string name="device_text">São os ajustes do rádio conectado, lidos dele. Nada muda no rádio até você tocar em Salvar e confirmar a lista. Senhas e chaves não são mostradas.</string>
     <string name="device_reading">Lendo os ajustes do rádio…</string>
     <string name="device_writing">Gravando no rádio…</string>

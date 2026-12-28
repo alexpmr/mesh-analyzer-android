@@ -77,10 +77,12 @@ class Inbox(val everyone: List<Pair<Talk, Conversation?>>, val channels: Map<Int
  * with the latest first, and then the nodes with none.
  */
 fun MeshStore.inbox(own: Int): Inbox {
-    val nodes = nodes().associateBy { it.num }
+    // Whoever was erased is still named in the conversations.
+    val nodes = nodes(withErased = true).associateBy { it.num }
+    val listed = nodes()
     val channels = channels(own)
     val had = conversations(own).associateBy { it.latest.talk }
-    val reachable = nodes.values.filter { it.num != own && it.num.isNode() && canWrite(nodes[own], it) }
+    val reachable = listed.filter { it.num != own && it.num.isNode() && canWrite(nodes[own], it) }
     val stars = reachable.filter { it.isFavorite }.map { Talk.Private(it.num) }.sortedByDescending { had[it]?.latest?.id ?: 0 }
     val main = listOf(Talk.Channel(0)).filter { it.index in channels || it in had }
     val others = reachable.map { Talk.Private(it.num) }

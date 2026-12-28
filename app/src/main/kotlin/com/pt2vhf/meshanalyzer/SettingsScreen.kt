@@ -9,6 +9,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -21,6 +22,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -260,6 +262,15 @@ private fun MappingPage(app: AnalyzerApp, camera: MapCamera, setShare: (Boolean)
     Section(R.string.active_mode)
     AskedOption(R.string.active_switch, app.settings.active, R.string.active_notice_title, R.string.active_notice_text)
     Small(R.string.active_text)
+    HorizontalDivider()
+    val beacon by app.settings.beacon.on.collectAsStateWithLifecycle()
+    val minutes by app.settings.beaconMinutes.value.collectAsStateWithLifecycle()
+    Section(R.string.beacon)
+    AskedOption(R.string.beacon_switch, app.settings.beacon, R.string.beacon_notice_title, R.string.beacon_notice_text)
+    if (beacon) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        for (each in listOf(5, 10, 15, 30, 60)) FilterChip(minutes == each, { app.settings.beaconMinutes.set(each) }, { Text(stringResource(R.string.minutes, each)) })
+    }
+    Small(R.string.beacon_text)
     HorizontalDivider()
     Section(R.string.public_map)
     SwitchRow(stringResource(R.string.share), share, setShare)

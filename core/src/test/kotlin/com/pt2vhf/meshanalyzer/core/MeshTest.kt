@@ -159,4 +159,29 @@ class MeshTest {
         assertEquals("!a1b2c3d4", nodeId(0xa1b2c3d4.toInt()))
         assertEquals("!00000010", nodeId(OWN))
     }
+
+    @Test
+    fun `the ways a packet went are only those that are known`() {
+        fun trails(found: RouteDiscovery.Builder, answer: Boolean) = read(
+            packet(PortNum.TRACEROUTE_APP, RouteDiscovery.ADAPTER.encode(found.build()).toByteString(), { hop_limit = 2; to = OWN }) { if (answer) request_id = 9 },
+        ).trails
+        assertEquals(listOf(listOf(ANA, OWN)), read(packet(PortNum.TEXT_MESSAGE_APP, "Olá".encodeUtf8())).trails)
+        assertEquals(emptyList<List<Int>>(), read(packet(PortNum.TEXT_MESSAGE_APP, "Olá".encodeUtf8(), { hop_limit = 1 })).trails)
+        val found = RouteDiscovery.Builder().route(listOf(BOB)).snr_towards(listOf(20, -10)).route_back(listOf(EVERYONE, CAR)).snr_back(listOf(8, 8, 8))
+        assertEquals(listOf(listOf(OWN, BOB, ANA), listOf(CAR, OWN)), trails(found, answer = true))
+        assertEquals(emptyList<List<Int>>(), trails(found, answer = false))
+    }
+
+    @Test
+    fun `who repeated a packet is told by one byte, unless several have it`() {
+        val repeated = packet(PortNum.TEXT_MESSAGE_APP, "Olá".encodeUtf8(), { hop_limit = 1; relay_node = BOB })
+        assertEquals(BOB, relayerOf(repeated, listOf(ANA, BOB, CAR), OWN))
+        assertNull(relayerOf(repeated, listOf(BOB, 0x100 + BOB), OWN))
+        assertNull(relayerOf(repeated, listOf(ANA, CAR), OWN))
+        assertNull(relayerOf(repeated.newBuilder().via_mqtt(true).build(), listOf(BOB), OWN))
+        // Straight from its sender.
+        assertNull(relayerOf(repeated.newBuilder().hop_limit(3).relay_node(ANA).build(), listOf(ANA, BOB), OWN))
+        // A number that ends in zero comes as the byte 255.
+        assertEquals(0x500, relayerOf(repeated.newBuilder().relay_node(0xff).build(), listOf(0x500, BOB), OWN))
+    }
 }

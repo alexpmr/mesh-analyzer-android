@@ -75,8 +75,8 @@ class SampleStoreTest {
         assertEquals(0, app.store.stats().stretches)
         app.store.addPassed(stretchOf(heard.lat, heard.lon))
         assertEquals(1, app.store.stats().heardStretches)
-        app.store.add(heard.copy(signal = heard.signal!!.copy(heardBack = true)), queue = false)
-        assertEquals(setOf(testPlaceOf(heard.lat, heard.lon)), app.store.heardBackPlaces())
+        assertEquals(setOf(testPlaceOf(heard.lat, heard.lon)), app.store.recentPlaces(heard.timeMillis).keys)
+        assertEquals(0, app.store.recentPlaces(heard.timeMillis + 1).size)
     }
 
     @Test

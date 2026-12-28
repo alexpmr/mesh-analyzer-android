@@ -4,6 +4,7 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.double
+import kotlinx.serialization.json.int
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -17,8 +18,8 @@ private const val PUBLIC_FINEST_ZOOM = 14
 private const val PUBLIC_MAX_ZOOM = 17
 private const val CELLS_PER_BLOCK = 50
 
-// The public map has no spreading factor, so its colours take LongFast's, the preset radios come with.
-private const val PUBLIC_SPREAD_FACTOR = 11
+// What the site's bands stand for among the intensities of this phone's own coverage.
+private val bandIntensity = listOf(0.15f, 0.4f, 0.7f, 1f)
 
 /**
  * What to ask meshmapper_data.php for a map showing [view] at [mapZoom], MapLibre's zoom. The area grows to whole blocks,
@@ -37,18 +38,20 @@ fun publicCoverageQuery(view: Area, mapZoom: Double): String {
     )
 }
 
-/** The areas in the site's [reply] as GeoJSON points with a `quality` and whether a radio was `heard` there too, the clearest last; null when it is not an answer. */
+/**
+ * The areas in the site's [reply] as GeoJSON points with an `intensity` and whether a radio was `heard` there too, the most
+ * intense last; null when it is not an answer. The site gives in `heat` a band from 1 to 4 for each of the `cells`.
+ */
 fun publicCoverageGeoJson(reply: String): String? = runCatching {
     val data = Json.parseToJsonElement(reply).jsonObject
     val heardBack = data["back"]?.jsonArray?.mapTo(HashSet(), ::numbers).orEmpty()
-    val silent = data.getValue("silent").jsonArray.map { numbers(it) to Quality.SILENT }
-    val heard = data.getValue("cells").jsonArray.map(::numbers).sortedBy { it[3] }
-        .map { it to qualityOf(it[3].toFloat() - snrLimit(PUBLIC_SPREAD_FACTOR)) }
-    (silent + heard).joinToString(",", """{"type":"FeatureCollection","features":[""", "]}") { (cell, quality) ->
+    val bands = data["heat"]?.jsonArray?.map { it.jsonPrimitive.int }.orEmpty()
+    val heard = data.getValue("cells").jsonArray.mapIndexed { i, cell -> numbers(cell) to bandIntensity[((bands.getOrNull(i) ?: 1) - 1).coerceIn(bandIntensity.indices)] }
+    heard.sortedBy { (_, intensity) -> intensity }.joinToString(",", """{"type":"FeatureCollection","features":[""", "]}") { (cell, intensity) ->
         String.format(
             Locale.ROOT,
-            """{"type":"Feature","properties":{"quality":"%s","heard":%b},"geometry":{"type":"Point","coordinates":[%.6f,%.6f]}}""",
-            quality, cell.take(2) in heardBack, cell[1], cell[0],
+            """{"type":"Feature","properties":{"intensity":%.2f,"heard":%b},"geometry":{"type":"Point","coordinates":[%.6f,%.6f]}}""",
+            intensity, cell.take(2) in heardBack, cell[1], cell[0],
         )
     }
 }.getOrNull()

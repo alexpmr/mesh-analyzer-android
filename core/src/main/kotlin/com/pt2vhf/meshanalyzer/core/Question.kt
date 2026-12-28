@@ -78,6 +78,25 @@ data class Question(val id: Int, val node: Int, val ask: Ask, val outcome: Outco
     }
 }
 
+/** Asks whoever hears this radio directly to say so, with how well. Nobody repeats it: the firmware refuses it with more hops. */
+fun searchPacket(id: Int): MeshPacket = MeshPacket.Builder().id(id).to(EVERYONE).hop_limit(0)
+    .decoded(Data.Builder().portnum(PortNum.TRACEROUTE_APP).payload(RouteDiscovery.ADAPTER.encode(RouteDiscovery.Builder().build()).toByteString()).want_response(true).build())
+    .build()
+
+/** Tells the network who this radio is, asking nothing of anyone. */
+fun announcePacket(id: Int, me: User, hops: Int): MeshPacket = MeshPacket.Builder().id(id).to(EVERYONE).hop_limit(hops)
+    .decoded(Data.Builder().portnum(PortNum.NODEINFO_APP).payload(User.ADAPTER.encode(me).toByteString()).build())
+    .build()
+
+/** Someone who hears this radio directly, by the SNR it heard [there] and the one its answer came [back] with. */
+data class Neighbour(val node: Int, val there: Float?, val back: Float?)
+
+/** Who [packet] says that heard the search [id]; null when it is not an answer to it. */
+fun neighbourIn(packet: MeshPacket, id: Int): Neighbour? {
+    if (packet.decoded?.portnum != PortNum.TRACEROUTE_APP || packet.decoded?.request_id != id || !packet.from.isNode()) return null
+    return Neighbour(packet.from, routeIn(packet)?.there?.firstOrNull()?.snr, packet.rx_snr)
+}
+
 /** A radio that got the packet, and the SNR it got it with; null when it did not tell. */
 data class Hop(val node: Int, val snr: Float?)
 

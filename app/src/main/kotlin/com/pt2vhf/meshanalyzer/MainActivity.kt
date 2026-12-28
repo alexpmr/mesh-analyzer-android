@@ -78,6 +78,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
@@ -90,9 +91,11 @@ import androidx.lifecycle.withResumed
 import com.pt2vhf.meshanalyzer.core.Area
 import com.pt2vhf.meshanalyzer.core.CoverageGrid
 import com.pt2vhf.meshanalyzer.core.NodeFacts
+import com.pt2vhf.meshanalyzer.core.isNode
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.launch
@@ -100,6 +103,7 @@ import kotlinx.coroutines.withContext
 
 private const val CHECK_AGAIN_MS = 12 * 60 * 60_000L
 private const val CHECK_RETRY_MS = 60_000L
+private const val SEEN_MS = 5_000L
 
 internal val colors = darkColorScheme(
     primary = Color(0xFF4ADE80),
@@ -182,8 +186,18 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-/** What the person accepts before the first use, in this order. Google Play wants the location one on its own. HEARD is only for who accepted an older one. */
-private enum class Notice { RADIO, ACTIVE, LOCATION, HEARD }
+/** What the person accepts before the first use, in this order. Google Play wants the location one on its own. The ones after it are only for who accepted an older one. */
+private enum class Notice { RADIO, ACTIVE, LOCATION, BEACON, HEARD, HEAT }
+
+/** What is still to be told to, or asked of, who has used an older version. */
+private fun Settings.nextNotice(): Notice? = when {
+    // Who used the app before the test signals were usual has not been asked about them.
+    !activeAnswered -> Notice.ACTIVE
+    asksBeacon -> Notice.BEACON
+    asksShareHeard -> Notice.HEARD
+    !heatTold.on.value -> Notice.HEAT
+    else -> null
+}
 
 private enum class Tab(@param:StringRes val label: Int, @param:DrawableRes val icon: Int) {
     MAP(R.string.map, R.drawable.ic_map),
@@ -220,15 +234,7 @@ private fun MainScreen(
     var next by rememberSaveable { mutableStateOf(Next.RADIOS) }
     var choosing by rememberSaveable { mutableStateOf(false) }
     var notice by rememberSaveable { 
-        mutableStateOf(
-            when {
-                !app.settings.accepted.value -> Notice.RADIO
-                // Who used the app before the test signals were usual has not been asked about them.
-                !app.settings.activeAnswered -> Notice.ACTIVE
-                app.settings.asksShareHeard -> Notice.HEARD
-                else -> null
-            },
-        )
+        mutableStateOf(if (app.settings.accepted.value) app.settings.nextNotice() else Notice.RADIO)
     }
     var latest by rememberSaveable { mutableStateOf<Latest?>(null) }
     var checkedAt by rememberSaveable { mutableStateOf<Long?>(null) }
@@ -245,6 +251,8 @@ private fun MainScreen(
     var node by rememberSaveable { mutableStateOf<Int?>(null) }
     var menu by rememberSaveable { mutableStateOf<Int?>(null) }
     val scope = rememberCoroutineScope()
+    // The nodes picked in the table, while they are being picked.
+    var picked by rememberSaveable { mutableStateOf<List<Int>?>(null) }
     var layers by rememberSaveable { mutableStateOf(false) }
     var connecting by rememberSaveable { mutableStateOf(false) }
     var mark by rememberSaveable { mutableStateOf<Int?>(null) }
@@ -342,6 +350,7 @@ private fun MainScreen(
     BackHandler {
         when {
             tab == Tab.MESSAGES && talk != null -> talk = null
+            tab == Tab.NODES && picked != null -> picked = null
             tab != Tab.MAP -> tab = Tab.MAP
             else -> quitting = true
         }
@@ -373,9 +382,11 @@ private fun MainScreen(
     camera.onNode = { node = it }
     camera.onMark = { mark = it }
     camera.onMenu = { menu = it }
+    camera.onPlace = { passes, signal, heardBack -> Toast.makeText(context, context.placeText(passes, signal, heardBack), Toast.LENGTH_LONG).show() }
     LaunchedEffect(Unit) { lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { keepRadar(app.settings, camera) } }
     LaunchedEffect(Unit) { lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { context.showNetwork(app, camera) } }
     val ownNode by app.settings.ownNode.collectAsStateWithLifecycle()
+    val discovery by RecorderService.discovery.collectAsStateWithLifecycle()
     val unread by remember(ownNode) { app.mesh.watch { ownNode?.let { conversations(it).sumOf(Conversation::unread) } ?: 0 } }.collectAsStateWithLifecycle(0)
 
     Column(Modifier.fillMaxSize()) {
@@ -393,6 +404,7 @@ private fun MainScreen(
                     MapButton(R.drawable.ic_settings, R.string.settings) { configuring = true }
                     (camera.route?.mesh ?: camera.mesh)?.area?.let { area -> MapButton(R.drawable.ic_frame, R.string.frame) { frame(area) } }
                     if (recorder.hasFix) MapButton(R.drawable.ic_my_location, R.string.my_location) { camera.follow() }
+                    DiscoverButton(discovery)
                 }
                 Column(Modifier.align(Alignment.TopStart).safeDrawingPadding().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Box {
@@ -425,7 +437,13 @@ private fun MainScreen(
                 camera.route?.takeIf { !recorder.needsPerson || recorder.phase == hidden }?.let {
                     RouteNote(it, routeNames, { camera.route = null }, Modifier.align(Alignment.BottomCenter).padding(12.dp))
                 }
-                // The map is on its own, except for a route and when the radio waits for the person.
+                discovery?.takeIf { camera.route == null && (!recorder.needsPerson || recorder.phase == hidden) }?.let { search ->
+                    DiscoveryNote(app, search, { node = it }, RecorderService::endSearch, Modifier.align(Alignment.BottomCenter).padding(12.dp))
+                }
+                if (camera.route == null && discovery == null && (!recorder.needsPerson || recorder.phase == hidden)) {
+                    // Above what the map has to say of its makers.
+                    MapNote(app, camera, hasLegend = showOwn || showPublic, Modifier.align(Alignment.BottomCenter).padding(start = 12.dp, end = 12.dp, bottom = 32.dp))
+                }
                 if (recorder.needsPerson && recorder.phase != hidden) {
                     Surface(
                         Modifier.align(Alignment.BottomCenter).padding(12.dp),
@@ -448,7 +466,7 @@ private fun MainScreen(
                     Box(Modifier.statusBarsPadding()) {
                         when (tab) {
                             Tab.MAP -> Unit
-                            Tab.NODES -> NodesScreen(app, { configuring = true }, { menu = it }) { node = it }
+                            Tab.NODES -> NodesScreen(app, picked?.toSet(), { picked = it?.toList() }, { configuring = true }, { menu = it }) { node = it }
                             Tab.MESSAGES -> MessagesScreen(app, talk, { talk = it }, { configuring = true }, { menu = it }) { node = it }
                             Tab.TRAFFIC -> TrafficScreen(app) { configuring = true }
                         }
@@ -490,6 +508,11 @@ private fun MainScreen(
             onDetails = {
                 menu = null
                 node = num
+            },
+            onPick = {
+                menu = null
+                picked = picked.orEmpty() + num
+                tab = Tab.NODES
             },
             onDismiss = { menu = null },
         )
@@ -539,6 +562,10 @@ private fun MainScreen(
                 connecting = false
                 request(Next.RADIOS)
             },
+            onNodes = {
+                connecting = false
+                tab = Tab.NODES
+            },
             onInsight = {
                 connecting = false
                 insight = it
@@ -573,12 +600,10 @@ private fun MainScreen(
         // Closing it without an answer asks again the next time.
         Notice.ACTIVE -> {
             val answer = { on: Boolean ->
+                // One question about everything that the radio transmits by itself.
                 app.settings.active.set(on)
-                notice = when {
-                    !accepted -> Notice.LOCATION
-                    app.settings.asksShareHeard -> Notice.HEARD
-                    else -> null
-                }
+                app.settings.beacon.set(on)
+                notice = if (accepted) app.settings.nextNotice() else Notice.LOCATION
             }
             NoticeDialog(
                 R.string.active_notice_title,
@@ -603,10 +628,25 @@ private fun MainScreen(
             onDismiss = { notice = null },
         )
 
+        Notice.BEACON -> {
+            val answer = { on: Boolean ->
+                app.settings.beacon.set(on)
+                notice = app.settings.nextNotice()
+            }
+            NoticeDialog(
+                R.string.beacon_notice_title,
+                R.string.beacon_notice_text,
+                R.string.active_accept_best,
+                onAccept = { answer(true) },
+                onDismiss = { notice = null },
+                onRefuse = { answer(false) },
+            )
+        }
+
         Notice.HEARD -> {
             val answer = { on: Boolean ->
                 app.settings.shareHeard.set(on)
-                notice = null
+                notice = app.settings.nextNotice()
             }
             NoticeDialog(
                 R.string.heard_notice_title,
@@ -615,6 +655,25 @@ private fun MainScreen(
                 onAccept = { answer(true) },
                 onDismiss = { notice = null },
                 onRefuse = { answer(false) },
+            )
+        }
+
+        // There is nothing to choose, so closing it in any way is having read it.
+        Notice.HEAT -> {
+            val read = {
+                app.settings.heatTold.set(true)
+                notice = app.settings.nextNotice()
+            }
+            AlertDialog(
+                onDismissRequest = read,
+                title = { Text(stringResource(R.string.heat_notice_title)) },
+                text = {
+                    Column(Modifier.verticalScroll(rememberScrollState()), Arrangement.spacedBy(12.dp)) {
+                        Legend()
+                        Text(stringResource(R.string.heat_notice_text))
+                    }
+                },
+                confirmButton = { TextButton(onClick = read) { Text(stringResource(R.string.got_it)) } },
             )
         }
 
@@ -719,6 +778,44 @@ private fun MapButton(@DrawableRes icon: Int, @StringRes label: Int, onClick: ()
         colors = IconButtonDefaults.filledIconButtonColors(MaterialTheme.colorScheme.surface, Color.White),
     ) {
         Icon(painterResource(icon), stringResource(label))
+    }
+}
+
+private fun Context.placeText(passes: Int, signal: Float, heardBack: Boolean) = listOfNotNull(
+    resources.getQuantityString(
+        R.plurals.place_passes, passes, passes,
+        getString(if (signal >= 0.8f) R.string.place_strong else if (signal >= 0.5f) R.string.place_fair else R.string.place_weak),
+    ),
+    if (heardBack) getString(R.string.place_heard) else null,
+).joinToString(" ")
+
+/** What the colours mean, and the latest packet heard while the map shows the traffic. */
+@Composable
+private fun MapNote(app: AnalyzerApp, camera: MapCamera, hasLegend: Boolean, modifier: Modifier) {
+    var seen by remember { mutableStateOf<String?>(null) }
+    val isShown = camera.traffic != null
+    val context = LocalContext.current
+    LaunchedEffect(isShown) {
+        seen = null
+        if (!isShown) return@LaunchedEffect
+        var unplaced = 0
+        RecorderService.traffic.collectLatest { passing ->
+            // MeshCore seals most of its packets, and then nobody knows whose they are.
+            if (!passing.packet.from.isNode()) return@collectLatest
+            val isPlaced = camera.mesh?.places?.containsKey(passing.packet.from) == true
+            if (!isPlaced) unplaced++
+            val names = withContext(Dispatchers.IO) { app.mesh.nodes().associateBy { it.num } }
+            seen = context.seenText(passing.packet, names, unplaced.takeIf { !isPlaced })
+            delay(SEEN_MS)
+            seen = null
+        }
+    }
+    if (!hasLegend && seen == null) return
+    Surface(modifier, RoundedCornerShape(12.dp), MaterialTheme.colorScheme.surface.copy(alpha = 0.85f)) {
+        Column(Modifier.padding(horizontal = 12.dp, vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            seen?.let { Text(it, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+            if (hasLegend) Legend()
+        }
     }
 }
 

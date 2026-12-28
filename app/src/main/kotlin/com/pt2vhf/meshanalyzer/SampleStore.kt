@@ -33,7 +33,7 @@ class SampleStore(context: Context, name: String = "samples.db") : SQLiteOpenHel
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 time INTEGER NOT NULL, lat REAL NOT NULL, lon REAL NOT NULL, acc REAL NOT NULL,
                 rssi INTEGER, snr REAL, margin REAL, hops INTEGER, preset TEXT,
-                queued INTEGER NOT NULL, heard_back INTEGER NOT NULL DEFAULT 0)""",
+                queued INTEGER NOT NULL, heard_back INTEGER NOT NULL DEFAULT 0, begins INTEGER)""",
         )
         db.execSQL("CREATE INDEX sample_queued ON sample(id) WHERE queued = 1")
         createPassed(db)
@@ -43,11 +43,15 @@ class SampleStore(context: Context, name: String = "samples.db") : SQLiteOpenHel
     private fun createPassed(db: SQLiteDatabase) =
         db.execSQL("CREATE TABLE passed (row INTEGER NOT NULL, col INTEGER NOT NULL, PRIMARY KEY (row, col)) WITHOUT ROWID")
 
-    /** Version 3 did not have who heard this radio, nor version 2 the squares passed. Version 1 had neither places where nothing was heard, nor hops, nor preset. */
+    /** Version 4 did not tell the passes apart. Version 3 did not have who heard this radio, nor version 2 the squares passed. Version 1 had neither places where nothing was heard, nor hops, nor preset. */
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
         if (oldVersion >= 2) {
-            db.execSQL("ALTER TABLE sample ADD COLUMN heard_back INTEGER NOT NULL DEFAULT 0")
+            if (oldVersion < 4) db.execSQL("ALTER TABLE sample ADD COLUMN heard_back INTEGER NOT NULL DEFAULT 0")
             if (oldVersion == 2) createPassed(db)
+            // Whether it is the first of a pass through its place; null when that was not known.
+            db.execSQL("ALTER TABLE sample ADD COLUMN begins INTEGER")
+            // The places with nothing heard are no longer on any map.
+            db.execSQL("UPDATE sample SET queued = 0 WHERE rssi IS NULL")
             return
         }
         db.execSQL("DROP INDEX sample_queued")
@@ -58,8 +62,11 @@ class SampleStore(context: Context, name: String = "samples.db") : SQLiteOpenHel
         db.execSQL("DROP TABLE sample_1")
     }
 
-    /** [queue] marks the reading for upload; one recorded while sharing is off is never sent later. */
-    fun add(sample: Sample, queue: Boolean) {
+    /**
+     * [queue] marks the reading for upload; one recorded while sharing is off is never sent later. [begins] tells whether it is
+     * the first of a pass through its place.
+     */
+    fun add(sample: Sample, queue: Boolean, begins: Boolean = true) {
         val row = ContentValues().apply {
             put("time", sample.timeMillis)
             put("lat", sample.lat)
@@ -71,6 +78,7 @@ class SampleStore(context: Context, name: String = "samples.db") : SQLiteOpenHel
             put("hops", sample.signal?.hops)
             put("preset", sample.preset)
             put("queued", if (queue) 1 else 0)
+            put("begins", if (begins) 1 else 0)
             put("heard_back", if (sample.signal?.heardBack == true) 1 else 0)
         }
         writableDatabase.insertOrThrow("sample", null, row)
@@ -126,10 +134,11 @@ class SampleStore(context: Context, name: String = "samples.db") : SQLiteOpenHel
         changed()
     }
 
-    /** The places where a test signal of this radio was heard by someone. */
-    fun heardBackPlaces(): Set<Cell> = readableDatabase.rawQuery("SELECT lat, lon FROM sample WHERE heard_back = 1", null).use { c ->
-        buildSet { while (c.moveToNext()) add(testPlaceOf(c.getDouble(0), c.getDouble(1))) }
-    }
+    /** The places where something was heard from [since] on, with where in each it last was. */
+    fun recentPlaces(since: Long): Map<Cell, Pair<Double, Double>> =
+        readableDatabase.rawQuery("SELECT lat, lon FROM sample WHERE time >= $since AND rssi IS NOT NULL ORDER BY id", null).use { c ->
+            buildMap { while (c.moveToNext()) put(testPlaceOf(c.getDouble(0), c.getDouble(1)), c.getDouble(0) to c.getDouble(1)) }
+        }
 
     fun counts(): Counts = readableDatabase.rawQuery(
         "SELECT (SELECT COUNT(rssi) FROM sample), (SELECT COUNT(*) FROM sample WHERE queued = 1)",
@@ -141,13 +150,15 @@ class SampleStore(context: Context, name: String = "samples.db") : SQLiteOpenHel
 
     /** Adds the readings after [afterId] to [grid] and returns the last id seen. */
     fun addTo(grid: CoverageGrid, afterId: Long): Long = readableDatabase.rawQuery(
-        "SELECT id, lat, lon, margin, heard_back FROM sample WHERE id > ? ORDER BY id",
+        "SELECT id, lat, lon, margin, heard_back, begins, time FROM sample WHERE id > ? ORDER BY id",
         arrayOf(afterId.toString()),
     ).use { c ->
         var last = afterId
         while (c.moveToNext()) {
             last = c.getLong(0)
-            grid.add(c.getDouble(1), c.getDouble(2), if (c.isNull(3)) null else c.getFloat(3), c.getInt(4) == 1)
+            // Older versions also kept the places with nothing heard.
+            if (c.isNull(3)) continue
+            grid.add(c.getDouble(1), c.getDouble(2), c.getFloat(3), c.getInt(4) == 1, if (c.isNull(5)) null else c.getInt(5) == 1, c.getLong(6))
         }
         last
     }
@@ -188,10 +199,10 @@ class SampleStore(context: Context, name: String = "samples.db") : SQLiteOpenHel
     private fun changed() = synchronized(_version) { _version.value++ }
 
     companion object {
-        const val VERSION = 4
+        const val VERSION = 5
         private const val COLUMNS = "id, time, lat, lon, acc, rssi, snr, margin, hops, preset, heard_back"
     }
 }
 
-/** [total] counts packets heard; [queued] also has the places where nothing was. */
+/** [total] counts packets heard, and [queued] what still has to reach the site. */
 data class Counts(val total: Int = 0, val queued: Int = 0)

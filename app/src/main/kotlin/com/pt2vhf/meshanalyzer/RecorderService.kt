@@ -28,14 +28,17 @@ import com.pt2vhf.meshanalyzer.core.Check
 import com.pt2vhf.meshanalyzer.core.Contents
 import com.pt2vhf.meshanalyzer.core.Fix
 import com.pt2vhf.meshanalyzer.core.LoraSettings
+import com.pt2vhf.meshanalyzer.core.NEW_NEIGHBOUR_MS
+import com.pt2vhf.meshanalyzer.core.Neighbour
 import com.pt2vhf.meshanalyzer.core.NodeFacts
 import com.pt2vhf.meshanalyzer.core.Outcome
+import com.pt2vhf.meshanalyzer.core.PassWatch
 import com.pt2vhf.meshanalyzer.core.Reading
 import com.pt2vhf.meshanalyzer.core.Sample
-import com.pt2vhf.meshanalyzer.core.SilenceWatch
 import com.pt2vhf.meshanalyzer.core.Translated
 import com.pt2vhf.meshanalyzer.core.airIn
 import com.pt2vhf.meshanalyzer.core.batteryIn
+import com.pt2vhf.meshanalyzer.core.chanceRest
 import com.pt2vhf.meshanalyzer.core.contentsOf
 import com.pt2vhf.meshanalyzer.core.factsOf
 import com.pt2vhf.meshanalyzer.core.heardAt
@@ -43,6 +46,7 @@ import com.pt2vhf.meshanalyzer.core.isAirBusy
 import com.pt2vhf.meshanalyzer.core.isCorePreset
 import com.pt2vhf.meshanalyzer.core.isMeshCore
 import com.pt2vhf.meshanalyzer.core.isNode
+import com.pt2vhf.meshanalyzer.core.neighbourIn
 import com.pt2vhf.meshanalyzer.core.nextCheck
 import com.pt2vhf.meshanalyzer.core.problemsIn
 import com.pt2vhf.meshanalyzer.core.quoteOf
@@ -57,6 +61,7 @@ import com.pt2vhf.meshanalyzer.core.testSignal
 import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicLong
 import kotlin.random.Random
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -88,7 +93,10 @@ import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.updateAndGet
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
@@ -113,9 +121,29 @@ data class RecorderState(
     val isPrivate: Boolean = false,
     /** Null while the active mode is off. */
     val tests: Tests? = null,
+    /** Null while the beacon is off. */
+    val beacon: Beacon? = null,
+    /** What the connected radio knew of the network; null until it tells. */
+    val known: KnownNodes? = null,
+    /** When the coverage was last recorded, or the radio connected if nothing was since; null until it does. */
+    val recordedAt: Long? = null,
 ) {
     val running get() = phase != Phase.IDLE && phase != Phase.FAILED
 }
+
+/** How many nodes the radio gave, those that never told where they are, and whether it only keeps the ones that the person adds. */
+data class KnownNodes(val count: Int, val placeless: Int, val isPartial: Boolean)
+
+/** When the radio last transmitted a signal of any kind, and when the next one goes. */
+data class Beacon(val lastAt: Long?, val nextAt: Long)
+
+/** The call [id] of the radio [own] to those around, made at [at] by the steady clock, and who [answers]. */
+data class Discovery(val id: Int, val own: Int, val at: Long, val answers: List<Neighbour> = emptyList(), val isOver: Boolean = false, val isSent: Boolean = true) {
+    fun with(neighbour: Neighbour) = copy(answers = answers.filter { it.node != neighbour.node } + neighbour)
+}
+
+/** A [packet] that the radio [own] has just heard, and the ways it is known to have gone. */
+class Passing(val packet: MeshPacket, val trails: List<List<Int>>, val own: Int)
 
 /** The test signals of this recording. [canSend] is false when the radio gives no log, where their repetition shows up. */
 data class Tests(val sent: Int = 0, val heardBack: Int = 0, val busy: Boolean = false, val canSend: Boolean = true)
@@ -128,7 +156,9 @@ data class Tests(val sent: Int = 0, val heardBack: Int = 0, val busy: Boolean = 
 class RecorderService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private var job: Job? = null
-    private val silence = SilenceWatch()
+
+    @Volatile
+    private var passes = PassWatch()
     private val sounds = Sounds()
 
     /** The LoRa settings in use while the radio is known to be listening, for judging a silence; null otherwise. */
@@ -139,20 +169,15 @@ class RecorderService : Service() {
     @Volatile
     private var sender: Sender? = null
 
+    /** Null while neither the active mode nor the beacon is on. */
     @Volatile
     private var active: ActiveMode? = null
 
-    /** When the latest test signal went, so that the checks of the nodes keep away from it. */
+    /** The MeshCore radio, whether or not its nodes and messages are read. */
     @Volatile
-    private var testedAt = Long.MIN_VALUE / 2
-
-    /** How busy the radio last said the air was, and when. */
-    @Volatile
-    private var air: Air? = null
+    private var coreRadio: MeshCoreRadio? = null
 
     private class Air(val channelUse: Float?, val airUse: Float?, val at: Long)
-
-    private fun isAirBusy() = air?.takeIf { SystemClock.elapsedRealtime() - it.at < AIR_NEWS_MS }?.let { isAirBusy(it.channelUse, it.airUse) } == true
 
     private class Listening(val lora: LoraSettings, val until: Long)
 
@@ -200,16 +225,25 @@ class RecorderService : Service() {
     private suspend fun record(radios: List<Radio>): Unit = coroutineScope {
         val fix = MutableStateFlow<Fix?>(null)
         val settings = (application as AnalyzerApp).settings
+        // Recording again where it had just been is the same pass.
+        passes = PassWatch(withContext(Dispatchers.IO) { (application as AnalyzerApp).store.recentPlaces(System.currentTimeMillis() - RECENT_MS) })
         launch {
-            settings.active.on.collect { on ->
-                active = if (on) ActiveMode(withContext(Dispatchers.IO) { (application as AnalyzerApp).store.heardBackPlaces() }) else null
+            combine(settings.active.on, settings.beacon.on) { moving, beacon -> moving || beacon }.distinctUntilChanged().collect { on ->
+                active = if (on) ActiveMode() else null
                 _state.update { it.copy(tests = if (on) Tests() else null) }
+            }
+        }
+        launch {
+            combine(settings.beacon.on, settings.beaconMinutes.value) { on, minutes -> minutes.takeIf { on } }.collectLatest { minutes ->
+                _state.update { it.copy(beacon = null) }
+                if (minutes != null) sendBeacons(minutes * 60_000L)
             }
         }
         launch {
             var passing: Cell? = null
             fixes().collect { new ->
                 _place.value = new
+                passes.onFix(new)
                 val isPrivate = settings.privateAreas.value.any { it.has(new.lat, new.lon) }
                 _state.update { it.copy(isPrivate = isPrivate) }
                 if (isPrivate) {
@@ -223,9 +257,6 @@ class RecorderService : Service() {
                 if (lora != null && new.isPrecise && stretch != passing) {
                     passing = stretch
                     withContext(Dispatchers.IO) { (application as AnalyzerApp).store.addPassed(stretch) }
-                }
-                if (silence.onFix(new, lora != null)) {
-                    store(Sample(new.timeMillis, new.lat, new.lon, new.accuracyM, lora?.preset, signal = null))
                 }
                 if (lora != null) test(new)
             }
@@ -258,7 +289,7 @@ class RecorderService : Service() {
     private fun onPhase(phase: Phase) {
         val lost = _state.value.phase == Phase.CONNECTED && phase == Phase.RECONNECTING
         // The next radio has a battery of its own.
-        _state.update { it.copy(phase = phase, battery = it.battery.takeIf { phase == Phase.CONNECTED || phase == Phase.RECONNECTING }) }
+        _state.update { it.copy(phase = phase, recordedAt = if (phase == Phase.CONNECTED) it.recordedAt ?: System.currentTimeMillis() else it.recordedAt, known = it.known.takeIf { phase == Phase.CONNECTED }, battery = it.battery.takeIf { phase == Phase.CONNECTED || phase == Phase.RECONNECTING }) }
         if (lost && (application as AnalyzerApp).settings.soundLost.on.value) sounds.lost()
     }
 
@@ -367,10 +398,13 @@ class RecorderService : Service() {
 
                 override suspend fun onHeard(heard: Translated) = opened.await().let { keep(heard.packet, it.ownNode, it.lora, fix.value) }
 
+                override suspend fun onFound(id: Int, neighbour: Neighbour, answer: MeshPacket) = opened.await().let { onNeighbour(id, neighbour, answer, it) }
+
                 override suspend fun onChannels(names: Map<Int, String>) = opened.await().let { withContext(Dispatchers.IO) { app.mesh.setChannels(it.ownNode, names) } }
             },
         )
         opened.complete(radio)
+        coreRadio = radio
         onPhase(Phase.CONNECTED)
         launch {
             while (true) {
@@ -384,6 +418,7 @@ class RecorderService : Service() {
             radio.follow(coverageOnly)
             throw IOException("Disconnected")
         } finally {
+            coreRadio = null
             listening = null
             setMesh(null)
         }
@@ -404,6 +439,8 @@ class RecorderService : Service() {
         launch { watchTroubles(app, own, isCore = true) }
         radio.readMessages(areLive = false)
         launch { radio.returnToRooms(app.mesh) }
+        showKnown(known.size, known.count { it.lat == null }, isPartial = radio.self.manualAdd and 1 != 0)
+        forgetErased(app, radio)
         for ((node, favorite) in changes) if (radio.setFavorite(node, favorite)) {
             withContext(Dispatchers.IO) { app.mesh.setRadioFavorite(own, node, favorite) }
         }
@@ -414,11 +451,7 @@ class RecorderService : Service() {
         val now = SystemClock.elapsedRealtime()
         // Lines keep coming while the radio works, whether or not it hears anyone.
         listening = Listening(setup.lora, now + MAX_LOG_GAP_MS)
-        if (line == null) {
-            // It may have been a reception.
-            silence.onReception()
-            return setup.lora
-        }
+        if (line == null) return setup.lora
         val lora = presetSetIn(line)?.takeIf { setup.lora.preset != CUSTOM_PRESET } ?: setup.lora
         batteryIn(line)?.let(::onBattery)
         active?.onLine(line, now)
@@ -428,7 +461,6 @@ class RecorderService : Service() {
     }
 
     private suspend fun keepEcho(packet: MeshPacket, lora: LoraSettings, fix: Fix?) {
-        silence.onReception()
         val reading = readingOfEcho(packet, lora, fix, System.currentTimeMillis())
         if (reading == Reading.FromInternet) return
         if (active?.onEcho() == true) _state.update { it.copy(tests = it.tests?.run { copy(heardBack = heardBack + 1) }) }
@@ -438,11 +470,48 @@ class RecorderService : Service() {
     /** Makes the radio transmit a test signal at [fix], when it is time for one. */
     private suspend fun test(fix: Fix) {
         val active = active ?: return
-        val send = sender
         val now = SystemClock.elapsedRealtime()
         val busy = active.isBusy(now)
-        _state.update { it.copy(tests = it.tests?.copy(busy = busy, canSend = send != null)) }
-        if (send == null || !active.wants(fix, now)) return
+        _state.update { it.copy(tests = it.tests?.copy(busy = busy, canSend = sender != null)) }
+        if (sender != null && (application as AnalyzerApp).settings.active.on.value && active.wants(fix, now)) transmitTest(active, fix, now)
+    }
+
+    /**
+     * Makes the radio transmit [everyMs] after the last signal of any kind, wherever the phone is, until cancelled. Many radios
+     * may have this on, so the first one takes a while drawn by lot.
+     */
+    private suspend fun sendBeacons(everyMs: Long) {
+        var counted = testedAt
+        var due = 0L
+        fun plan(at: Long) {
+            due = at
+            val toWall = System.currentTimeMillis() - SystemClock.elapsedRealtime()
+            _state.update { it.copy(beacon = Beacon(counted.takeIf { it > 0 }?.plus(toWall), at + toWall)) }
+        }
+        plan(SystemClock.elapsedRealtime() + Random.nextLong(everyMs))
+        while (true) {
+            delay(BEACON_CHECK_MS)
+            val now = SystemClock.elapsedRealtime()
+            if (testedAt != counted) {
+                counted = testedAt
+                plan(counted + everyMs)
+            }
+            if (now < due) continue
+            // With no room on the air it misses its turn, and does not make up for it later.
+            plan(now + everyMs)
+            if (_state.value.isPrivate) continue
+            val active = active ?: continue
+            val core = coreRadio
+            when {
+                core != null -> if (!isAirBusy() && core.advertise(toAll = false)) testedAt = SystemClock.elapsedRealtime()
+                sender != null && !active.isBusy(now) && !isAirBusy() -> transmitTest(active, null, now)
+            }
+        }
+    }
+
+    /** Makes the radio transmit a test signal, which tells of the place [fix] when it is given. */
+    private suspend fun transmitTest(active: ActiveMode, fix: Fix?, now: Long) {
+        val send = sender ?: return
         val id = Random.nextInt(1, Int.MAX_VALUE)
         // Taken as sent before it is, because the repetition may come first.
         active.onSent(id, fix, now)
@@ -545,6 +614,11 @@ class RecorderService : Service() {
         }
     }
 
+    /** Tells how many nodes came from the radio, and of how many nobody knows the place. */
+    private fun showKnown(count: Int, placeless: Int, isPartial: Boolean) {
+        _state.update { it.copy(known = KnownNodes(count, placeless, isPartial)) }
+    }
+
     /** Stores the nodes, links, packets and messages until cancelled. */
     private suspend fun followMesh(client: RadioClient): Unit = coroutineScope {
         val app = application as AnalyzerApp
@@ -567,6 +641,9 @@ class RecorderService : Service() {
                     app.mesh.addNodes(known.map(::factsOf))
                     app.mesh.joinFavorites(own, known.map { it.num }.toSet(), known.filter { it.is_favorite }.map { it.num }.toSet())
                 }
+                val others = known.filter { it.num != own }
+                showKnown(others.size, others.count { factsOf(it).lat == null }, isPartial = false)
+                forgetErased(app, radio)
                 for ((node, favorite) in changes) if (radio.setFavorite(node, favorite)) {
                     withContext(Dispatchers.IO) { app.mesh.setRadioFavorite(own, node, favorite) }
                 }
@@ -584,29 +661,43 @@ class RecorderService : Service() {
             }
         }
         launch { tend(app) }
-        client.fromRadio.collect { message ->
-            val packet = message.packet ?: return@collect
-            val own = client.configBundle.value?.myInfo?.my_node_num ?: return@collect
-            take(app, packet, contentsOf(packet, own, System.currentTimeMillis()), own)
-        }
+        client.packetsWithOwner().collect { (packet, own) -> take(app, packet, contentsOf(packet, own, System.currentTimeMillis()), own) }
     }
 
     /** Stores what the radio [own] received, tells the person of it, and answers what is to be answered. */
     private suspend fun take(app: AnalyzerApp, packet: MeshPacket, contents: Contents, own: Int) {
         questions.onPacket(packet)
         val now = System.currentTimeMillis()
+        _discovery.value?.let { search -> neighbourIn(packet, search.id)?.let { found -> _mesh.value?.let { onNeighbour(search.id, found, packet, it) } } }
         val new = withContext(Dispatchers.IO) { app.mesh.add(packet, contents, own, now) }
         if (new != null) notifyMessage(new, own)
         airIn(packet, own)?.let { (channel, transmitting) -> air = Air(channel, transmitting, SystemClock.elapsedRealtime()) }
-        if (packet.from == own || !packet.from.isNode() || now - heardAt(packet, now) > FRESH_MS) return
-        _traffic.tryEmit(packet.from)
+        if (packet.from == own || now - heardAt(packet, now) > FRESH_MS) return
+        _traffic.tryEmit(Passing(packet, contents.trails, own))
+        if (!packet.from.isNode()) return
         val radio = _mesh.value?.takeIf { !isAirBusy() } ?: return
         // Those in a room did not write to this radio.
         if (new != null && contents.text?.author == null && app.settings.autoReply.on.value && autoReply.wants(contents.text!!, packet.from, own, heardAt(packet, now), now)) {
             reply(app, radio, new, packet)
         }
         // Someone heard over the internet may be far from any radio.
-        if (!packet.via_mqtt) sendWaiting(app, radio, Talk.Private(packet.from), dueBy = null)
+        if (packet.via_mqtt) return
+        sendWaiting(app, radio, Talk.Private(packet.from), dueBy = null)
+        if (packet.hop_start == 0 || packet.hop_start != packet.hop_limit) return
+        // With others around all the time, what waits goes when it is due. One who comes near after a while makes a chance.
+        val last = neighbourAt.getAndSet(SystemClock.elapsedRealtime())
+        if (SystemClock.elapsedRealtime() - last > NEW_NEIGHBOUR_MS) {
+            for (talk in withContext(Dispatchers.IO) { app.mesh.waitingChannels(own) }) sendWaiting(app, radio, talk, dueBy = null)
+        }
+    }
+
+    /** Someone answered the search [id] with [answer], so this place has coverage both ways. */
+    private suspend fun onNeighbour(id: Int, neighbour: Neighbour, answer: MeshPacket, radio: MeshRadio) {
+        val search = _discovery.updateAndGet { if (it?.id == id && !it.isOver) it.with(neighbour) else it }
+        if (search?.id != id) return
+        val fix = _place.value?.takeIf { !_state.value.isPrivate }
+        val reading = readingOf(answer, radio.ownNode, radio.lora ?: return, fix, System.currentTimeMillis())
+        if (reading is Reading.Placed) store(reading.sample.run { copy(signal = signal?.copy(heardBack = true)) })
     }
 
     /** Sends the messages that wait, gives up on old ones and forgets what is no longer kept. Runs until cancelled. */
@@ -614,12 +705,19 @@ class RecorderService : Service() {
         launch {
             while (true) {
                 val now = System.currentTimeMillis()
-                withContext(Dispatchers.IO) { app.mesh.expire(now - ANSWER_WAIT_MS, now) }
                 val radio = _mesh.value
+                withContext(Dispatchers.IO) {
+                    if (radio != null) {
+                        val away = now - app.settings.lastWith(radio.ownNode, now)
+                        if (away > AWAY_MS) app.mesh.waitLonger(radio.ownNode, away, now)
+                    }
+                    app.mesh.expire(now - ANSWER_WAIT_MS, now, radio?.ownNode)
+                }
                 if (radio != null && resending.isEmpty() && !isAirBusy()) {
                     withContext(Dispatchers.IO) { app.mesh.nextDue(radio.ownNode, now) }?.let { sendWaiting(app, radio, it, dueBy = now) }
                 }
-                delay(60_000)
+                // What was written with no radio goes as soon as there is one.
+                withTimeoutOrNull(60_000) { _mesh.first { it != null && it !== radio } }
             }
         }
         launch {
@@ -689,7 +787,6 @@ class RecorderService : Service() {
     private fun onBattery(battery: Battery) = _state.update { it.copy(battery = battery) }
 
     private suspend fun keep(packet: MeshPacket, ownNode: Int, lora: LoraSettings, fix: Fix?) {
-        if ((packet.rx_rssi ?: 0) != 0) silence.onReception()
         val reading = readingOf(packet, ownNode, lora, fix, System.currentTimeMillis())
         if (reading != Reading.NotHeard) keep(reading)
     }
@@ -705,7 +802,8 @@ class RecorderService : Service() {
         val app = application as AnalyzerApp
         // The public map is of the Meshtastic network.
         val share = app.settings.share.value && !isCorePreset(sample.preset)
-        withContext(Dispatchers.IO) { app.store.add(sample, queue = share) }
+        _state.update { it.copy(recordedAt = sample.timeMillis) }
+        withContext(Dispatchers.IO) { app.store.add(sample, queue = share, begins = passes.begins(sample.lat, sample.lon)) }
         if (share) UploadWorker.schedule(app)
     }
 
@@ -764,7 +862,14 @@ class RecorderService : Service() {
         private const val CHECKS_START_MS = 60_000L
         private const val CHECKS_EVERY_MS = 15_000L
         private const val HEARD_REST_MS = 5_000L
-        private const val TRY_AGAIN_MS = 5 * 60_000L
+        private const val FORGET_REST_MS = 300L
+        private const val BEACON_CHECK_MS = 5_000L
+
+        /** The radio takes one search each 30 seconds. An announcement goes through the whole network, so it is rarer. */
+        const val SEARCH_MS = 30_000L
+        const val ANNOUNCE_MS = 10 * 60_000L
+        private const val RECENT_MS = 12 * 60 * 60_000L
+        private const val AWAY_MS = 2 * 60_000L
         private const val ACTION_STOP = "stop"
 
         private val _state = MutableStateFlow(RecorderState())
@@ -791,8 +896,13 @@ class RecorderService : Service() {
             sending.launch { radio.sendPieces(app.mesh, talk, pieces, HEARD_REST_MS) }
         }
 
+        /** Leaves the [pieces] of what was written to go once the radio [own] connects. */
+        fun sendLater(app: AnalyzerApp, own: Int, talk: Talk, pieces: List<String>) {
+            sending.launch(Dispatchers.IO) { for (piece in pieces) app.mesh.addUnsent(own, talk, piece, System.currentTimeMillis()) }
+        }
+
         fun sendAgain(app: AnalyzerApp, radio: MeshRadio, message: Message) {
-            sending.launch { radio.sendAgain(app.mesh, message, byHand = true) }
+            sending.launch { radio.sendAgain(app.mesh, message, Again.BY_HAND) }
         }
 
         fun react(app: AnalyzerApp, radio: MeshRadio, to: Message, emoji: String) {
@@ -822,34 +932,43 @@ class RecorderService : Service() {
             }
         }
 
-        /** The conversations whose waiting messages are going, and when the last one that failed did. */
+        /** The conversations whose waiting messages are going. */
         private val resending: MutableSet<Talk> = ConcurrentHashMap.newKeySet()
-        private val failedAt = ConcurrentHashMap<Talk, Long>()
+
+        /** When each last had a chance because someone was heard, and how many in a row have come to nothing. */
+        private val chances = ConcurrentHashMap<Talk, Pair<Long, Int>>()
+
+        /** When a node was last heard directly. */
+        private val neighbourAt = AtomicLong(Long.MIN_VALUE / 2)
 
         /**
-         * Sends what waits in [talk]: one message after the other, until one does not arrive. Either the node of a private
-         * conversation was just heard, or it is time to try what is due by [dueBy].
+         * Sends what waits in [talk]: one message after the other, until one does not arrive. Either someone who may
+         * take it was just heard, or it is time to try what is due by [dueBy].
          */
         private fun sendWaiting(app: AnalyzerApp, radio: MeshRadio, talk: Talk, dueBy: Long?) {
-            val rests = dueBy == null && failedAt[talk]?.let { SystemClock.elapsedRealtime() - it < TRY_AGAIN_MS } == true
+            val rests = dueBy == null && chances[talk]?.let { (at, failures) -> SystemClock.elapsedRealtime() - at < chanceRest(failures) } == true
             if (rests || !resending.add(talk)) return
             sending.launch {
                 try {
                     val waiting = withContext(Dispatchers.IO) { app.mesh.waiting(radio.ownNode, talk, dueBy) }
+                    if (dueBy == null) {
+                        if (waiting.isEmpty()) chances.remove(talk)
+                        else chances[talk] = SystemClock.elapsedRealtime() to (chances[talk]?.second ?: 0) + 1
+                    }
                     for (message in waiting) {
                         // Others may be repeating what was just heard, and the radio takes one text every two seconds.
                         delay(HEARD_REST_MS)
                         if (_mesh.value !== radio) break
                         // The person may have given up on it meanwhile.
                         if (withContext(Dispatchers.IO) { app.mesh.delivery(message.id) } != Delivery.WAITING) continue
-                        radio.sendAgain(app.mesh, message, byHand = false)
-                        // In a channel, all there is to know is whether it was transmitted.
+                        radio.sendAgain(app.mesh, message, if (dueBy == null) Again.CHANCE else Again.DUE)
+                        // In a channel nobody confirms, so the next one does not wait for that.
                         val pending = if (talk is Talk.Channel) listOf(Delivery.SENDING) else onTheWay
                         val end = withTimeoutOrNull(ANSWER_WAIT_MS + 60_000) {
                             app.mesh.version.map { withContext(Dispatchers.IO) { app.mesh.delivery(message.id) } }.first { it !in pending }
                         }
+                        if (end == Delivery.DELIVERED) chances.remove(talk)
                         if (end == Delivery.DELIVERED || talk is Talk.Channel && end != null && end !in listOf(Delivery.WAITING, Delivery.FAILED)) continue
-                        failedAt[talk] = SystemClock.elapsedRealtime()
                         break
                     }
                 } finally {
@@ -869,6 +988,26 @@ class RecorderService : Service() {
             }
         }
 
+        /** Erases [nodes] here and, when [fromRadio], on the radio last used. One that is not connected forgets them when it is. */
+        fun eraseNodes(app: AnalyzerApp, nodes: List<Int>, fromRadio: Boolean, withTalks: Boolean) {
+            sending.launch {
+                val own = app.settings.ownNode.value
+                withContext(Dispatchers.IO) { app.mesh.erase(nodes - setOfNotNull(own), own.takeIf { fromRadio }, withTalks, System.currentTimeMillis()) }
+                _mesh.value?.let { forgetErased(app, it) }
+            }
+        }
+
+        private val forgetting = Mutex()
+
+        /** Makes [radio] forget the nodes that were erased, one by one. What fails stays for the next connection. */
+        private suspend fun forgetErased(app: AnalyzerApp, radio: MeshRadio) = forgetting.withLock {
+            for (node in withContext(Dispatchers.IO) { app.mesh.toForget(radio.ownNode) }) {
+                if (_mesh.value !== radio || !radio.forget(node)) break
+                withContext(Dispatchers.IO) { app.mesh.setForgotten(radio.ownNode, node) }
+                delay(FORGET_REST_MS)
+            }
+        }
+
         /** Null takes the name off. */
         fun setNickname(app: AnalyzerApp, node: Int, nickname: String?) {
             sending.launch(Dispatchers.IO) { app.mesh.setNickname(node, nickname) }
@@ -881,10 +1020,65 @@ class RecorderService : Service() {
         /** The checks sent in the last hour, whatever the radio, as they share the air. */
         private val checked = CopyOnWriteArrayList<Pair<Long, Check>>()
 
-        private val _traffic = MutableSharedFlow<Int>(extraBufferCapacity = 32)
+        private val _traffic = MutableSharedFlow<Passing>(extraBufferCapacity = 32)
 
-        /** The node each packet comes from, as they come. */
-        val traffic: SharedFlow<Int> = _traffic.asSharedFlow()
+        /** The packets of others, as they come. */
+        val traffic: SharedFlow<Passing> = _traffic.asSharedFlow()
+
+        /** When the latest signal went that the person did not write, so that the others keep away from it. */
+        @Volatile
+        private var testedAt = Long.MIN_VALUE / 2
+
+        /** How busy the radio last said the air was, and when. */
+        @Volatile
+        private var air: Air? = null
+
+        fun isAirBusy() = air?.takeIf { SystemClock.elapsedRealtime() - it.at < AIR_NEWS_MS }?.let { isAirBusy(it.channelUse, it.airUse) } == true
+
+        private val _discovery = MutableStateFlow<Discovery?>(null)
+
+        /** The latest call to those around, while it is on screen. */
+        val discovery: StateFlow<Discovery?> = _discovery.asStateFlow()
+
+        private var searchedAt = Long.MIN_VALUE / 2
+        private var announcedAt = Long.MIN_VALUE / 2
+
+        /** How long to wait before the next search, or the next announcement; 0 when it can go. */
+        fun restOf(isSearch: Boolean): Long =
+            (if (isSearch) searchedAt + SEARCH_MS else announcedAt + ANNOUNCE_MS).minus(SystemClock.elapsedRealtime()).coerceAtLeast(0)
+
+        /** Asks who hears [radio] now. The answers come for as long as the radio would refuse another search. */
+        fun search(radio: MeshRadio) {
+            if (restOf(isSearch = true) > 0) return
+            val now = SystemClock.elapsedRealtime()
+            val search = Discovery(Random.nextInt(1, Int.MAX_VALUE), radio.ownNode, now)
+            searchedAt = now
+            testedAt = now
+            _discovery.value = search
+            fun change(to: Discovery.() -> Discovery) = _discovery.update { if (it?.id == search.id) it.to() else it }
+            sending.launch {
+                if (!radio.search(search.id)) return@launch change { copy(isOver = true, isSent = false) }
+                delay(SEARCH_MS)
+                change { copy(isOver = true) }
+            }
+        }
+
+        fun endSearch() {
+            _discovery.value = null
+        }
+
+        /** Tells the whole network who [radio] is, and then [onDone] whether it did. */
+        fun announce(radio: MeshRadio, onDone: (Boolean) -> Unit) {
+            if (restOf(isSearch = false) > 0) return
+            announcedAt = SystemClock.elapsedRealtime()
+            testedAt = announcedAt
+            sending.launch {
+                val isDone = radio.announce()
+                // Nothing went, so there is nothing to rest from.
+                if (!isDone) announcedAt = Long.MIN_VALUE / 2
+                withContext(Dispatchers.Main) { onDone(isDone) }
+            }
+        }
 
         private val _place = MutableStateFlow<Fix?>(null)
 
