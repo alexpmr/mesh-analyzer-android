@@ -748,6 +748,10 @@
     <string name="page_device_about">Ler e mudar os ajustes do rádio conectado</string>
     <string name="device_offline">Conecte o rádio para ler os ajustes dele.</string>
     <string name="device_coverage_only">No modo “Só cobertura” o app não conversa com o rádio. Desligue-o em Conexões para configurar.</string>
+    <string name="ready_setups">Configurações prontas</string>
+    <string name="ready_setups_text">Preenchem região ANZ, LongFast, 3 saltos, potência máxima permitida, fuso horário do celular, intervalos usuais e, se o rádio tiver, GPS ligado com envio conforme o movimento. Nomes, canais, chaves, Bluetooth, Wi-Fi e MQTT ficam como estão. Você confere a lista antes de gravar.</string>
+    <string name="ready_setups_core">Nome, canais, potência e PIN ficam como estão. Você confere a lista antes de gravar.</string>
+    <string name="ready_same">O rádio já está assim. Nada a gravar.</string>
     <string name="device_text">São os ajustes do rádio conectado, lidos dele. Nada muda no rádio até você tocar em Salvar e confirmar a lista. Senhas e chaves não são mostradas.</string>
     <string name="device_reading">Lendo os ajustes do rádio…</string>
     <string name="device_writing">Gravando no rádio…</string>

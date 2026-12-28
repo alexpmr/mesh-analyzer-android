@@ -60,6 +60,48 @@ class DeviceSettingsTest {
     private fun changes(vararg typed: Pair<String, String>) = changesIn(setup, typed.toMap())
 
     @Test
+    fun `the precision of the position is told as a distance`() {
+        val precision = setting("channel0.precision")
+        assertEquals("Não enviar", precision.tell("0"))
+        assertEquals("Aproximada, cerca de 729 m", precision.tell("15"))
+        assertEquals("Aproximada, cerca de 2,9 km", precision.tell("13"))
+        assertEquals("Exata", precision.tell("32"))
+        // Set by another app.
+        assertEquals("Aproximada, cerca de 22 m", precision.tell("20"))
+        assertEquals(listOf("Nenhum canal envia a posição."), positionNotes(setup))
+        val open = positionNotes(setup.with(changes("channel0.precision" to "32")))
+        assertTrue(open[0].endsWith("Principal.") && "729 m" in open[1])
+        assertEquals(1, positionNotes(setup.with(changes("channel0.precision" to "32", "channel0.psk" to key.base64()))).size)
+    }
+
+    @Test
+    fun `a ready setup keeps the net that the radio was on`() {
+        val base = draftOf(ReadySetup.HOME_BASE, setup, "<-03>3")
+        assertEquals("CLIENT_BASE", base["device.role"])
+        assertFalse("lora.region" in base)
+        assertTrue("BR_902" in leftBy(setup).single())
+        val new = setup.copy(config = setup.config.newBuilder().lora(LoRaConfig.Builder().build()).position(Config.PositionConfig.Builder().gps_mode(Config.PositionConfig.GpsMode.NOT_PRESENT).build()).build())
+        val mine = draftOf(ReadySetup.WITH_ME, new, null)
+        assertEquals("ANZ", mine["lora.region"])
+        assertFalse("position.gps_mode" in mine)
+        assertEquals(emptyList<String>(), leftBy(new))
+        // All of it is something that the radio has and takes.
+        for (ready in ReadySetup.entries.filter { !it.isCore }) for ((id, value) in draftOf(ready, new, "<-03>3")) assertTrue(id, setting(id).accepts(value))
+        assertNull(obstacleTo(new, changesIn(new, mine)))
+        for ((id, value) in draftOf(ReadySetup.CORE_BRAZIL, new, null)) assertTrue(id, setting(id).accepts(value))
+    }
+
+    @Test
+    fun `the time zone goes the way the radio takes it`() {
+        val now = java.time.Instant.parse("2026-12-28T00:00:00Z")
+        fun of(zone: String) = posixOf(java.time.ZoneId.of(zone), now)
+        assertEquals("<-03>3", of("America/Sao_Paulo"))
+        assertEquals("<+0530>-5:30", of("Asia/Kolkata"))
+        assertEquals("<+00>0", of("UTC"))
+        assertNull(of("America/New_York"))
+    }
+
+    @Test
     fun `every setting takes a new value and changes nothing else`() {
         assertEquals(deviceSettings.size, deviceSettings.map { it.id }.toSet().size)
         // Those of a MeshCore radio are no part of this one.
