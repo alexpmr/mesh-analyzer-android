@@ -174,8 +174,9 @@ class MeshCoreRadioTest {
         }
 
         override suspend fun onTold(told: Translated) {
-            questions.onPacket(told.packet)
+            // Stored first, because whoever asked goes on as soon as there is an answer.
             store.add(told.packet, told.contents, own, NOW)
+            questions.onPacket(told.packet)
         }
 
         override suspend fun onNodes(nodes: List<NodeFacts>) = store.addNodes(nodes)
