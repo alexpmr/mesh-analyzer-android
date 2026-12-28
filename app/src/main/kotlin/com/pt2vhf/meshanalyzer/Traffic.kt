@@ -196,10 +196,11 @@ private fun Context.portText(packet: MeshPacket): String = when (packet.decoded?
     else packet.decoded!!.portnum.name.removeSuffix("_APP")
 }
 
-/** What was just heard, in a line. */
-fun Context.seenText(packet: MeshPacket, names: Map<Int, NodeFacts>): String {
+/** What was just heard, in a line. [unplaced] is how many packets came from nodes that are not on the map, when this is one of them. */
+fun Context.seenText(packet: MeshPacket, names: Map<Int, NodeFacts>, unplaced: Int?): String {
     val to = if (packet.to == EVERYONE) getString(R.string.everyone) else if (packet.to == 0) getString(R.string.unknown_party) else names.titleOf(packet.to)
-    return getString(R.string.traffic_seen, portText(packet), names.titleOf(packet.from), to)
+    val text = getString(R.string.traffic_seen, portText(packet), names.titleOf(packet.from), to)
+    return if (unplaced == null) text else getString(R.string.traffic_unplaced, text, unplaced)
 }
 
 /** What [data] says, one fact to a line and the main one first. */
