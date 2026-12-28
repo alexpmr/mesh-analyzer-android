@@ -32,7 +32,7 @@ Falta testar com rádio real:
 - Mensagem longa em conversa direta e em canal: ordem, ritmo e o que acontece se o rádio cai no meio.
 - A lista de Conexões: rádio que liga, desliga ou está em uso por outro app, e a procura com o app já conectado.
 
-## Depois da 0.4.0
+## 0.5.0
 
 Itens ditados pelo mantenedor em 27/12/2026 e versão pedida no mesmo dia ("gere nova versão android"). No código, PR 17. O levantamento de cada item está no histórico deste arquivo, antes deste texto.
 

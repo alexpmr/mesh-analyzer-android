@@ -1,4 +1,5 @@
-Mensagens: a aba mostra só quem tem conversa, e um texto longo sai em partes numeradas.
-Toque longo em um nó nas mensagens: dados, rota e o novo ping, que diz se ele respondeu e em quanto tempo. A rota completa abre em uma janela.
-Conexões mostra só os rádios ligados por perto, e as Configurações abrem de qualquer tela.
-Ainda não testamos isso com rádios de verdade: conte o que encontrar.
+Mapa de calor como em um radar de chuva: vermelho onde a cobertura foi mais confirmada. Mapeamento mais constante e pacotes animados.
+Descubra quem ouve seu rádio com um toque no mapa. Beacon automático, se você aceitar.
+Mensagens insistem por horas, e as guardadas no rádio chegam ao conectar.
+Apague nós, um ou vários. Configurações prontas para o rádio e precisão da posição em metros.
+Ainda sem teste com rádios de verdade: conte o que encontrar.

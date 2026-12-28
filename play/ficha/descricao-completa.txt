@@ -10,8 +10,9 @@ MAPA
 
 COBERTURA
 • Cada pacote ouvido por LoRa vira um ponto no mapa de calor, no lugar onde o celular estava.
-• As cores mostram a folga do sinal sobre o mínimo que o rádio decodifica, com opção para daltônicos.
+• As cores funcionam como em um radar de chuva: vermelho onde a cobertura foi mais confirmada e com sinal melhor. Há opção para daltônicos.
 • O modo ativo, opcional e só para Meshtastic, transmite sinais curtos de teste e marca onde outro nó repetiu o seu sinal.
+• Botão para descobrir quem ouve o seu rádio, e beacon automático opcional.
 • Histórico, estatísticas e exportação em CSV.
 
 NÓS
@@ -27,7 +28,7 @@ MENSAGENS
 • Estado da entrega de cada mensagem, e novo envio das particulares que não chegaram.
 
 RÁDIO
-• Leitura e gravação das configurações do rádio pelo celular.
+• Leitura e gravação das configurações do rádio pelo celular, com configurações prontas.
 • No MeshCore, administração de repetidores e room servers pelo rádio.
 • Modo "Só cobertura", para usar junto com o app oficial do Meshtastic.
 • Avisos de favorito calado, bateria baixa e canal congestionado.
