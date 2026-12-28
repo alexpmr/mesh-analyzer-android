@@ -137,8 +137,9 @@ adb shell "sqlite3 $db/samples.db < /data/local/tmp/seed.sql && sqlite3 $db/mesh
 
 # With radios that have worked before, recording starts by itself.
 open_with '<boolean name="accepted" value="true" /><int name="own_node" value="1" /><string name="known_radios">AA:BB:CC:DD:EE:FF Teste&#10;AA:BB:CC:DD:EE:00 Outro</string><int name="log_node_AA:BB:CC:DD:EE:FF" value="1" /><int name="log_sf_AA:BB:CC:DD:EE:FF" value="11" /><string name="log_preset_AA:BB:CC:DD:EE:FF">LONG_FAST</string>'
-# Who used the app before is asked about the test signals.
+# Who used the app before is asked about the test signals, and told that the colours changed.
 tap 'Ligar (recomendado)'
+tap 'Entendi'
 check_recording again
 adb exec-out screencap -p > smoke/map.png
 tap 'Enquadrar os nós'
@@ -212,7 +213,7 @@ adb exec-out screencap -p > smoke/radios.png
 screen_has 'Procurar outro rádio'
 tap 'Fechar'
 tap 'Conexão'
-tap 'Trocar rádio (Bluetooth ou USB)'
+reach 'Trocar rádio (Bluetooth ou USB)'
 screen_has 'Cabo USB'
 tap 'Cancelar'
 
@@ -245,7 +246,7 @@ screen_has 'Nenhuma mensagem ainda'
 tap 'Nova conversa'
 tap 'Outro nó'
 adb exec-out screencap -p > smoke/conversation.png
-screen_has 'Conecte o rádio desta conversa'
+screen_has 'O rádio desta conversa não está conectado'
 tap 'Voltar'
 tap 'Configurações'
 screen_has 'Conexões'
