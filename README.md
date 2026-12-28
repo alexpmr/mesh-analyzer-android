@@ -2,13 +2,13 @@
 
 Versão para celular do PT2VHF Mesh Analyzer, o programa para PC que acompanha redes Meshtastic®. O app se conecta por Bluetooth ou cabo USB a um rádio Meshtastic, ou MeshCore, e mostra os nós da rede, os enlaces no mapa, o tráfego ao vivo e as mensagens, que também dá para enviar. Traz ainda tudo o que o PT2VHF Mesh Mapper faz: cada pacote ouvido por LoRa vira um ponto de cobertura no lugar onde o celular estava.
 
-Nós, posições, enlaces, tráfego e mensagens ficam só no celular. No primeiro uso, o app explica o que coleta e pede o aceite. Depois, a menos que você desligue o envio em Configurações, só as medições de cobertura vão para o mapa público em [pt2vhf.com/meshmapper](https://www.pt2vhf.com/meshmapper): local, hora, RSSI, SNR, preset, saltos, lugares onde nada foi ouvido e um código aleatório da instalação. O envio leva `"client":"mesh-android"`, e o site grava a versão do app como `android:0.1`, para separar estas medições das do Mesh Mapper no mesmo banco.
+Nós, posições, enlaces, tráfego e mensagens ficam só no celular. No primeiro uso, o app explica o que coleta e pede o aceite. Depois, a menos que você desligue o envio em Configurações, só as medições de cobertura vão para o mapa público em [pt2vhf.com/meshmapper](https://www.pt2vhf.com/meshmapper): local, hora, RSSI, SNR, preset, saltos, se a rede ouviu o seu rádio ali e um código aleatório da instalação. O envio leva `"client":"mesh-android"`, e o site grava a versão do app como `android:0.1`, para separar estas medições das do Mesh Mapper no mesmo banco.
 
 ## Nós, enlaces, tráfego e mensagens
 
-- **Mapa**: os nós que informam a posição, com o desenho da função de cada um, como na versão para PC, e os enlaces entre eles. O anel verde é de quem foi ouvido nas últimas 2 horas, o laranja de quem foi ouvido antes, e o azul do seu rádio. O botão de camadas, ou Configurações > Mapa, escolhe o que aparece: enlaces, pontos marcados, rotas e gargalos, tráfego animado, cobertura, radar de chuva e o período.
-- **Nós**: uma tabela com todos os que o rádio conhece, com busca, só os online ou todos, as colunas que você escolher e a ordem por qualquer uma delas. A estrela marca os favoritos, os mesmos da lista do rádio. Tocar em um nó mostra os detalhes, os enlaces, o apelido, o botão para escrever a ele, os gráficos, a análise de enlace e os pedidos de rota, telemetria, posição e dados do nó. Um toque longo, na tabela ou no mapa, abre um menu com o apelido, favoritar, mensagem, ver no mapa e os pedidos. "Repetidores" mostra em quantas das horas em que o app recebeu pacotes cada repetidor deu sinal de vida, a bateria e as rotas que passam por ele.
-- **Mensagens**: conversas por canal e particulares, com os favoritos primeiro, busca e aviso do Android quando chega uma nova. Cada mensagem enviada mostra ◷ enquanto sai, ✓ quando o rádio a aceitou e ✓✓ quando outro nó a repetiu ou o destinatário confirmou; nenhum deles quer dizer lida. Um toque longo reage com um emoji, responde, copia, reenvia e mostra os detalhes da entrega. Uma mensagem particular que não chega vai de novo quando o nó é ouvido ou depois de 2, 5, 15 e 45 minutos, 2, 4 e 8 horas, até 8 envios ou 24 horas, esperando se o canal estiver ocupado. Em canal, só vai de novo, por até 2 horas, o que o rádio não chegou a transmitir. As reações ficam embaixo da mensagem, e tocar nelas mostra de quem são. Uma reação que não chega não vai de novo sozinha. A resposta automática a "teste", em Configurações > Mensagens, vem desligada.
+- **Mapa**: os nós que informam a posição, com o desenho da função de cada um, como na versão para PC, e os enlaces entre eles. O anel verde é de quem foi ouvido nas últimas 2 horas, o laranja de quem foi ouvido antes, e o azul do seu rádio. O botão de camadas, ou Configurações > Mapa, escolhe o que aparece: enlaces, pontos marcados, rotas e gargalos, tráfego animado, cobertura, radar de chuva e o período, que vem em "Todo o período". Tudo vem ligado, menos o radar. O tráfego animado pulsa em quem enviou, azul pelo rádio e roxo pela internet, e um ponto corre pelos trechos que o app sabe que o pacote percorreu.
+- **Nós**: uma tabela com todos os que o rádio conhece, com busca, só os online ou todos, as colunas que você escolher e a ordem por qualquer uma delas. A estrela marca os favoritos, os mesmos da lista do rádio. Tocar em um nó mostra os detalhes, os enlaces, o apelido, o botão para escrever a ele, os gráficos, a análise de enlace e os pedidos de rota, telemetria, posição e dados do nó. Um toque longo, na tabela ou no mapa, abre um menu com o apelido, favoritar, mensagem, ver no mapa os pedidos e apagar o nó. "Selecionar vários" apaga em bloco. Apagar também do rádio vem marcado; sem ele conectado, a remoção fica para a próxima conexão, e um nó que voltar a transmitir reaparece. "Repetidores" mostra em quantas das horas em que o app recebeu pacotes cada repetidor deu sinal de vida, a bateria e as rotas que passam por ele.
+- **Mensagens**: conversas por canal e particulares, com os favoritos primeiro, busca e aviso do Android quando chega uma nova. Cada mensagem enviada mostra ◷ enquanto sai, ✓ quando o rádio a aceitou e ✓✓ quando outro nó a repetiu ou o destinatário confirmou; nenhum deles quer dizer lida. Um toque longo reage com um emoji, responde, copia, reenvia e mostra os detalhes da entrega. Uma mensagem particular que não chega vai de novo quando o nó é ouvido ou depois de 2, 5, 15 e 45 minutos, 2, 4 e 8 horas, até 8 envios ou 24 horas, esperando se o canal estiver ocupado. O envio por ter ouvido o nó não gasta os 8. Em um canal Meshtastic, a mensagem que ninguém repetiu vai de novo por até 6 horas, com o mesmo número de pacote, para quem já a recebeu não a ver duas vezes. O tempo sem o rádio não conta, até 24 horas, e dá para escrever sem ele. Ao conectar, o app recebe também as mensagens que o rádio guardou. As reações ficam embaixo da mensagem, e tocar nelas mostra de quem são. Uma reação que não chega não vai de novo sozinha. A resposta automática a "teste", em Configurações > Mensagens, vem desligada.
 - **Tráfego**: os pacotes que o rádio entrega, com filtro por tipo. O celular guarda os 100.000 mais recentes, ou o limite escolhido em Configurações > Retenções, onde também se define por quantos dias fica cada tipo de dado.
 
 Um enlace vem de um pacote ouvido direto, da lista de vizinhos que um nó informa ou de um traceroute. O que passou por MQTT aparece marcado, pode ser escondido e nunca conta como cobertura.
@@ -27,9 +27,15 @@ Os avisos da rede, em Configurações > Notificações, contam de um favorito ca
 
 "Análise de enlace" estima se um sinal chega do celular, ou do seu rádio, até o nó: relevo com a curvatura da Terra, zona de Fresnel e folga sobre o mínimo do rádio. O relevo vem do [Open-Meteo](https://open-meteo.com/), que recebe as coordenadas de 100 pontos do caminho, e só quando você toca no botão. Árvores e prédios não entram na conta.
 
+## Descobrir quem ouve o rádio
+
+O botão do mapa com ondas pergunta quem ouve o seu rádio direto. No Meshtastic é um traceroute para todos com `hop_limit` 0; no MeshCore, o pedido de descoberta, a que só os repetidores respondem. Quem responde aparece em uma lista, com o SNR na ida e na volta, e ligado ao seu ponto no mapa. Cada resposta também vale como cobertura do lugar. Há 30 segundos entre uma procura e outra. Um toque longo anuncia o rádio a toda a rede, no máximo a cada 10 minutos.
+
 ## Configurar o rádio
 
 Configurações > Configurar o rádio lê os ajustes do rádio conectado, por grupo, e grava de uma vez o que mudou, depois de mostrar a lista e avisar do que pode tirar o rádio da rede ou cortar a conexão. O rádio pode reiniciar: o app espera, lê de novo e diz o que ficou e o que não ficou gravado. Senhas e chaves não aparecem, só podem ser trocadas. Ficam de fora as chaves de segurança, o modo gerenciado e as listas de pinos remotos.
+
+"Configurações prontas" preenche os ajustes de uma vez e mostra a lista antes de gravar: "Comigo", "Base em casa" e "Perto da minha base", para Meshtastic na região ANZ com LongFast, e a rede brasileira do MeshCore. Nomes, canais, chaves e senhas não mudam. Se o rádio já tem outra região ou outro preset, ele fica como está e o app avisa. A precisão da posição de cada canal aparece como distância.
 
 ## Cópia de segurança
 
@@ -41,7 +47,7 @@ Ao abrir, e ao voltar para a tela depois de 12 horas, o app consulta `https://ww
 
 ## Cobertura de todos
 
-Depois do aceite, com o app na tela, o mapa também mostra as áreas do mapa público, atualizadas a cada minuto e em cor mais suave. As deste celular ficam por cima, em cor mais forte. O app pede a `https://www.pt2vhf.com/meshmapper_data.php` só a região visível, arredondada para blocos de cerca de 5 km ou mais, sem medições nem o código da instalação. As cores usam o limite do LongFast, porque o mapa público não informa a configuração do rádio de cada área.
+Depois do aceite, com o app na tela, o mapa também mostra as áreas do mapa público, atualizadas a cada minuto e em cor mais suave. As deste celular ficam por cima, em cor mais forte. O app pede a `https://www.pt2vhf.com/meshmapper_data.php` só a região visível, arredondada para blocos de cerca de 5 km ou mais, sem medições nem o código da instalação. O site informa para cada área uma faixa de 1 a 4, na mesma escala de cor deste celular, e nunca quantas medições há ali.
 
 ## Meu sinal e Minhas estatísticas
 
@@ -51,7 +57,7 @@ O ruído de fundo, também em "Meu sinal", é uma estimativa: o RSSI de um pacot
 
 ## Histórico
 
-Lista as 300 recepções mais recentes; tocar em uma mostra o lugar no mapa. "Exportar CSV" salva todas as medições do celular, inclusive os lugares onde nada foi ouvido, em um arquivo que você escolhe. Nada disso é enviado.
+Lista as 300 recepções mais recentes; tocar em uma mostra o lugar no mapa. "Exportar CSV" salva todas as medições do celular em um arquivo que você escolhe. Nada disso é enviado.
 
 ## Orientação do mapa
 
@@ -109,14 +115,18 @@ Com "Só cobertura" ligado em Configurações, os dois podem ficar conectados po
 Liga depois do aceite de um aviso próprio, na primeira abertura; quem recusa, ou muda de ideia, usa Configurações > Mapeamento. O rádio transmite uma telemetria vazia (`TELEMETRY_APP`, só com a hora) para todos, no canal principal, com `hop_limit` 1. Quem a ouve a repete uma vez, e ouvir essa repetição prova que o rádio foi ouvido ali: o mapa marca o lugar com um ponto branco. A falta de repetição não prova nada, por isso não marca nada.
 
 - Um traceroute para todos com `hop_limit` 0 não seria repetido, mas cada vizinho responderia, e até o firmware 2.7 as respostas saem com o limite de saltos padrão e correm pela rede.
-- No máximo um sinal por minuto, e 100 vezes o tempo que o rádio levou para transmitir o anterior, para ficar abaixo de 1% do tempo nos presets lentos.
-- Só depois de andar 100 m, em quadrados de cerca de 220 m sem resposta anterior e ainda não tentados desde que o rádio conectou.
+- No máximo um sinal a cada 30 segundos, e 100 vezes o tempo que o rádio levou para transmitir o anterior, para ficar abaixo de 1% do tempo nos presets lentos.
+- Só depois de andar 100 m. Cada passagem testa de novo, para confirmar a cobertura: no mesmo quadrado de cerca de 220 m, só 10 minutos depois do último teste e depois de se afastar 500 m.
 - Espera quando o canal esteve ocupado em 25% ou mais do último minuto, somando os tempos que o rádio escreve no registro. Os limites do próprio firmware continuam valendo.
-- Precisa do registro do rádio. Ser ouvido ou não fica só no celular; a repetição em si é uma recepção como as outras e vai ao mapa público como sinal repetido.
+- Precisa do registro do rádio. Um teste sem resposta não é guardado. A repetição ouvida é uma recepção como as outras e vai ao mapa público como sinal repetido e, com "Contar onde a rede me ouviu" ligado, com o ponto branco.
+
+## Beacon automático
+
+Depois do mesmo aceite, o rádio transmite um sinal curto após 15 minutos sem outro sinal do app, também parado. Quem já usava o modo ativo é perguntado antes. No Meshtastic é o sinal de teste do modo ativo; no MeshCore, o anúncio aos vizinhos. O intervalo vai de 5 a 60 minutos, em Configurações > Mapeamento, e o beacon perde a vez com o canal ocupado. Não transmite em áreas privadas.
 
 ## Áreas privadas
 
-Círculos criados em Configurações, no centro do mapa. Dentro deles o app não grava recepções, silêncios nem trajeto, não envia cobertura e não transmite sinais de teste. Nós, tráfego e mensagens continuam chegando. O lugar das áreas fica só no celular.
+Círculos criados em Configurações, no centro do mapa. Dentro deles o app não grava recepções nem trajeto, não envia cobertura e não transmite sinais de teste nem o beacon. Nós, tráfego e mensagens continuam chegando. O lugar das áreas fica só no celular.
 
 ## Cabo USB
 
@@ -127,9 +137,8 @@ Com um adaptador OTG, o app usa o rádio assim que ele é ligado no cabo, sem pr
 - Pacotes ouvidos por LoRa nos últimos 30 segundos. Ficam de fora os que vieram por MQTT, os do próprio rádio e os 15 segundos logo após a conexão, quando o rádio entrega o que tinha guardado. Quando um pacote não é marcado, a tela mostra o motivo.
 - Também contam os pacotes que um vizinho repetiu por rádio, porque o rádio ouviu o vizinho. O que passou por MQTT em algum ponto do caminho fica de fora, mesmo repetido por rádio.
 - Cada leitura leva o preset LoRa do rádio, para o mapa não misturar redes que não se ouvem, e quantas vezes o pacote foi repetido, quando dá para saber.
-- "Nada ouvido" aparece onde o celular ficou 10 minutos, num raio de 75 m, com rádio conectado e GPS bom, sem o rádio receber nenhum pacote. Como os nós transmitem pouco, isso sugere falta de cobertura, mas não prova.
 - Posição de GPS com até 15 segundos e precisão de 50 m ou melhor.
-- O mapa de calor junta as medições, uma para cada trecho de cerca de 55 m, em manchas que passam um pouco do lugar medido e não indicam o alcance do rádio. A cor não depende da quantidade de medições: onde duas manchas se cruzam, a melhor fica por cima. Os lugares onde nada foi ouvido são pontos cinza, por cima das manchas. A cor mostra a melhor folga do SNR sobre o mínimo que o rádio decodifica com o preset em uso: vermelho abaixo de 5 dB, amarelo de 5 a 12 dB, verde a partir de 12 dB. "Cores para daltônicos", em Configurações, troca verde, amarelo e vermelho por azul, amarelo-escuro e roxo-avermelhado.
+- O mapa de calor junta as medições, uma para cada trecho de cerca de 55 m, em manchas que passam do lugar medido e não indicam o alcance do rádio. A cor funciona como em um radar de chuva: do verde, onde a cobertura foi confirmada poucas vezes, ao vermelho, onde foi confirmada mais vezes e com sinal melhor. Vale o número de passagens pelo lugar, até 5, vezes a qualidade média do sinal: a folga do SNR sobre o mínimo que o rádio decodifica com o preset em uso, fraca abaixo de 5 dB, média de 5 a 12 dB e forte a partir de 12 dB. Uma passagem dura até o celular se afastar 500 m, então ficar parado não aumenta a cor. Um lugar sem cor não prova falta de cobertura. "Cores para daltônicos", em Configurações, usa um azul só, do claro ao escuro.
 
 ## Radar de chuva
 
