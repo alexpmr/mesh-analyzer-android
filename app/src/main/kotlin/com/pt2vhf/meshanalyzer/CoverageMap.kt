@@ -17,9 +17,9 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import com.pt2vhf.meshanalyzer.core.Area
 import com.pt2vhf.meshanalyzer.core.PrivateArea
-import com.pt2vhf.meshanalyzer.core.Quality
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.maplibre.android.camera.CameraPosition
 import org.maplibre.android.camera.CameraUpdateFactory
@@ -58,14 +58,14 @@ private const val FRAME_MARGIN = 0.0004
 
 // Half the spacing of the readings kept. It does not stand for how far the signal reaches.
 private const val SPOT_RADIUS_M = 27.5f
-private const val SPOT_MIN_PX = 4f
+private const val SPOT_MIN_PX = 5f
 
 // A little over half an area at zoom 13.
 private const val PUBLIC_MIN_PX = 7f
 
-// In those halves: how far a patch of heat goes, fading, and the size of a place with nothing heard.
-private const val HEAT_SPREAD = 3.4f
-private const val SILENCE_SPREAD = 0.7f
+// How far a patch of heat goes, in those halves, fading. Wide enough for the readings of a trip to run into each other.
+private const val HEAT_SPREAD = 5f
+private const val COVERAGE_SPOTS = "coverage-spots"
 
 /** Apart from the qualities, and visible on both maps. */
 private const val PICKED_COLOR = 0xFF2563EB.toInt()
@@ -99,14 +99,17 @@ class MapCamera {
     internal var onNode: (Int) -> Unit = {}
     internal var onMark: (Int) -> Unit = {}
 
+    /** For a tap on this phone's coverage: how many passes confirmed the place, how good their signal was, and whether this radio was heard there. */
+    internal var onPlace: (passes: Int, signal: Float, heardBack: Boolean) -> Unit = { _, _, _ -> }
+
     /** For a long press on a node. */
     internal var onMenu: (Int) -> Unit = {}
 
     /** The route that takes the place of the network, while there is one. */
     internal var route by mutableStateOf<RoutePicture?>(null)
 
-    /** Whether a packet makes its node pulse. */
-    internal var showsTraffic = true
+    /** How the packets move on the map; null while they do not. */
+    internal var traffic by mutableStateOf<TrafficLook?>(null)
 
     /** The latest picture of the rain; null while it is not wanted or not known. */
     internal var radar by mutableStateOf<Radar?>(null)
@@ -210,6 +213,11 @@ fun CoverageMap(
                 val node = map.queryRenderedFeatures(map.projection.toScreenLocation(place), *NODE_LAYERS).firstOrNull()
                 node?.getNumberProperty(NODE_NUM)?.let { camera.onNode(it.toInt()) }
                 node?.getNumberProperty(MARK_ID)?.let { camera.onMark(it.toInt()) }
+                if (node == null) {
+                    map.queryRenderedFeatures(map.projection.toScreenLocation(place), COVERAGE_SPOTS).firstOrNull()?.let { spot ->
+                        camera.onPlace(spot.getNumberProperty("passes").toInt(), spot.getNumberProperty("signal").toFloat(), spot.getBooleanProperty("heard"))
+                    }
+                }
                 node != null
             }
             map.addOnMapLongClickListener { place ->
@@ -242,7 +250,7 @@ fun CoverageMap(
     }
     LaunchedEffect(loaded) {
         val (_, style) = loaded ?: return@LaunchedEffect
-        showTraffic(style, camera)
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { showTraffic(style, camera) }
     }
     LaunchedEffect(loaded, geoJson, showOwn) {
         val (_, style) = loaded ?: return@LaunchedEffect
@@ -301,32 +309,16 @@ private fun CircleLayer.asHeard(opacity: Float) =
     )
 
 private fun addCoverage(style: Style, palette: Palette) {
-    val color = Expression.match(
-        Expression.get("quality"),
-        Expression.color(palette.of(Quality.WEAK).toArgb()),
-        *listOf(Quality.STRONG, Quality.FAIR, Quality.SILENT)
-            .map { Expression.stop(it.name, Expression.color(palette.of(it).toArgb())) }
-            .toTypedArray(),
-    )
-    // Each reading is a patch that fades to nothing, so that neighbours run into each other. The clearest is drawn last, and
-    // so the colour tells how good the signal was and never how many readings there are.
-    val isSilent = Expression.eq(Expression.get("quality"), Expression.literal(Quality.SILENT.name))
-    val clearestLast = Expression.match(
-        Expression.get("quality"),
-        Expression.literal(0),
-        *Quality.entries.map { Expression.stop(it.name, it.ordinal) }.toTypedArray(),
-    )
-    fun CircleLayer.asHeat(radius: Expression, opacity: Float) = withFilter(Expression.not(isSilent)).withProperties(
-        PropertyFactory.circleColor(color),
+    // Each reading is a patch that fades to nothing, so that neighbours run into each other. The most intense is drawn last, and
+    // so the colour never comes from how many readings are close together.
+    val intensity = Expression.get("intensity")
+    val stops = palette.heat.map { (at, color) -> Expression.stop(at, Expression.color(color.toArgb())) }.toTypedArray()
+    fun CircleLayer.asHeat(radius: Expression, opacity: Float) = withProperties(
+        PropertyFactory.circleColor(Expression.interpolate(Expression.linear(), intensity, *stops)),
         PropertyFactory.circleRadius(radius),
         PropertyFactory.circleBlur(1f),
         PropertyFactory.circleOpacity(opacity),
-        PropertyFactory.circleSortKey(clearestLast),
-    )
-    fun CircleLayer.asSilence(radius: Expression) = withFilter(isSilent).withProperties(
-        PropertyFactory.circleColor(color),
-        PropertyFactory.circleRadius(radius),
-        PropertyFactory.circleOpacity(0.6f),
+        PropertyFactory.circleSortKey(intensity),
     )
     // Areas of about 110 m, larger when zoomed out so that there are never too many. They are fainter than this phone's own.
     fun publicRadius(times: Float) = Expression.interpolate(
@@ -345,10 +337,7 @@ private fun addCoverage(style: Style, palette: Palette) {
     style.addSource(GeoJsonSource(PUBLIC))
     style.addSource(GeoJsonSource(COVERAGE))
     style.addLayer(CircleLayer(PUBLIC_SPOTS, PUBLIC).asHeat(publicRadius(HEAT_SPREAD), 0.45f))
-    style.addLayer(CircleLayer("coverage-spots", COVERAGE).asHeat(ownRadius(HEAT_SPREAD), 0.7f))
-    // Where nothing was heard comes after, so that the heat of its neighbours does not hide it.
-    style.addLayer(CircleLayer("public-silence", PUBLIC).asSilence(publicRadius(SILENCE_SPREAD)))
-    style.addLayer(CircleLayer("silence", COVERAGE).asSilence(ownRadius(SILENCE_SPREAD)))
+    style.addLayer(CircleLayer(COVERAGE_SPOTS, COVERAGE).asHeat(ownRadius(HEAT_SPREAD), 0.7f))
     // Where the network heard someone's radio too, and this phone's.
     style.addLayer(CircleLayer("public-heard-spots", PUBLIC).asHeard(0.6f))
     style.addLayer(CircleLayer("heard-spots", COVERAGE).asHeard(1f))

@@ -44,23 +44,18 @@ private const val MQTT_LINKS = "mesh-mqtt-links"
 private const val ROUTES = "mesh-routes"
 private const val BUSY = "mesh-busy"
 private const val MARKS = "mesh-marks"
-private const val TRAFFIC = "mesh-traffic"
+internal const val TRAFFIC = "mesh-traffic"
 internal val NODE_LAYERS = arrayOf(NODES, NODE_NAMES, MARKS)
 
 private const val ROUTE_COLOR = "#C792EA"
 private const val BUSY_COLOR = "#FF5C8A"
 private const val MARK_COLOR = "#A36EFF"
-private const val TRAFFIC_COLOR = "#63B9FB"
 private const val NAME_SP = 12f
 private const val MAX_ROUTES = 80
 
 // Two silences may be bad luck; from there on a node looks gone.
 private const val GONE_SILENCES = 2
 private const val GONE_OPACITY = 0.4f
-
-private const val PULSE_MS = 1_200L
-private const val PULSE_STEP_MS = 60L
-private const val MAX_PULSES = 18
 
 /** How each of the two kinds of link is drawn. */
 data class LinkLooks(val radio: LineLook, val mqtt: LineLook)
@@ -176,7 +171,12 @@ private const val HOUR_MS = 60 * 60_000L
 @OptIn(ExperimentalCoroutinesApi::class)
 suspend fun Context.showNetwork(app: AnalyzerApp, camera: MapCamera): Unit = coroutineScope {
     val settings = app.settings
-    launch { settings.showTraffic.on.collect { camera.showsTraffic = it } }
+    launch {
+        val wanted = settings.run { combine(showTraffic.on, showNodes.on, showMqtt.on, trafficSeconds.value, trafficSpeed.value) { traffic, nodes, mqtt, seconds, speed ->
+            if (traffic && nodes) TrafficLook(mqtt, (seconds * 100_000L / speed)) else null
+        } }
+        wanted.collect { camera.traffic = it }
+    }
     val shown = settings.run {
         combine(listOf(showNodes, showLinks, showMqtt, showNames, showMarks, showRoutes).map { it.on }) { it.toList() }
     }
@@ -185,7 +185,7 @@ suspend fun Context.showNetwork(app: AnalyzerApp, camera: MapCamera): Unit = cor
     }.flatMapLatest { wishes ->
         app.mesh.watch {
             val now = System.currentTimeMillis()
-            val since = now - wishes.hours * HOUR_MS
+            val since = if (wishes.hours == 0) 0 else now - wishes.hours * HOUR_MS
             // Everything is counted, so that the list of what to see can tell how many there are.
             val (nodes, links) = shown(wishes.own, since, links = true, mqtt = true)
             wishes to Network(nodes, links, marks(since, now), routes(since)).only(wishes.network)
@@ -237,7 +237,7 @@ internal fun addMesh(style: Style) {
     )
     style.addLayer(
         CircleLayer(TRAFFIC, TRAFFIC).withProperties(
-            PropertyFactory.circleColor(TRAFFIC_COLOR),
+            PropertyFactory.circleColor(Expression.toColor(Expression.get("color"))),
             PropertyFactory.circleRadius(Expression.get("radius")),
             PropertyFactory.circleOpacity(Expression.get("opacity")),
         ),
@@ -292,34 +292,5 @@ internal fun showLooks(style: Style, looks: LinkLooks) {
                 },
             ),
         )
-    }
-}
-
-/** Makes a ring grow around each node on the map as a packet of its own comes, until cancelled. */
-internal suspend fun showTraffic(style: Style, camera: MapCamera): Unit = coroutineScope {
-    val pulses = ArrayDeque<Pair<Point, Long>>()
-    var isMoving = false
-    RecorderService.traffic.collect { node ->
-        val place = camera.mesh?.places?.get(node)
-        if (!camera.showsTraffic || place == null || pulses.size >= MAX_PULSES) return@collect
-        pulses.addLast(place to SystemClock.elapsedRealtime())
-        if (isMoving) return@collect
-        isMoving = true
-        launch {
-            while (pulses.isNotEmpty()) {
-                val now = SystemClock.elapsedRealtime()
-                while (pulses.firstOrNull()?.let { (_, start) -> now - start >= PULSE_MS } == true) pulses.removeFirst()
-                val rings = pulses.map { (point, start) ->
-                    val age = (now - start).toFloat() / PULSE_MS
-                    Feature.fromGeometry(point).apply {
-                        addNumberProperty("radius", 12f + 26f * age)
-                        addNumberProperty("opacity", 0.7f * (1 - age))
-                    }
-                }
-                style.getSourceAs<GeoJsonSource>(TRAFFIC)?.setGeoJson(FeatureCollection.fromFeatures(rings))
-                delay(PULSE_STEP_MS)
-            }
-            isMoving = false
-        }
     }
 }

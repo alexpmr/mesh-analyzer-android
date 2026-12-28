@@ -109,6 +109,9 @@ class Settings(context: Context, name: String = "settings") {
     /** Whether to ask about [shareHeard]: only when there would be something to tell. */
     val asksShareHeard get() = accepted.value && share.value && active.on.value && !prefs.contains("share_heard")
 
+    /** Whether the person knows that the colours of the coverage no longer tell the signal alone, as they did up to 0.4.0. */
+    val heatTold = Option(prefs, "heat_told")
+
     /** What the app may ask the nodes by itself. Each makes the radio transmit, so they are off until accepted. */
     val checkPresence = Option(prefs, "check_presence")
     val fillIn = Option(prefs, "fill_in")
@@ -147,15 +150,19 @@ class Settings(context: Context, name: String = "settings") {
     val showNames = Option(prefs, "show_names", usual = true)
     val showMarks = Option(prefs, "show_marks", usual = true)
     val showTraffic = Option(prefs, "show_traffic", usual = true)
-    val showRoutes = Option(prefs, "show_routes")
+
+    /** For how many seconds each packet shows on the map, and how fast that goes, in percent. */
+    val trafficSeconds = prefs.number("traffic_seconds", 2)
+    val trafficSpeed = prefs.number("traffic_speed", 100)
+    val showRoutes = Option(prefs, "show_routes", usual = true)
     val showRadar = Option(prefs, "show_radar")
     val mapNetwork = prefs.oneOf("map_network", MapNetwork.ALL)
 
     /** In percent. */
-    val radarOpacity = prefs.number("radar_opacity", 65)
+    val radarOpacity = prefs.number("radar_opacity", 45)
 
-    /** How many hours back the map goes. */
-    val mapHours = prefs.number("map_hours", 7 * 24)
+    /** How many hours back the map goes, 0 being everything still kept. */
+    val mapHours = prefs.number("map_hours", 0)
     val radioLinks = prefs.look("radio_links", LineLook(0xFFFFFF00.toInt(), 2, LineKind.SOLID))
     val mqttLinks = prefs.look("mqtt_links", LineLook(0xFFFF3322.toInt(), 3, LineKind.DOTTED))
 
@@ -203,6 +210,7 @@ class Settings(context: Context, name: String = "settings") {
     /** The notice accepted also tells about [shareHeard]. */
     fun accept() {
         if (!prefs.contains("share_heard")) shareHeard.set(true)
+        heatTold.set(true)
         prefs.edit { putBoolean("accepted", true) }
         _accepted.value = true
     }

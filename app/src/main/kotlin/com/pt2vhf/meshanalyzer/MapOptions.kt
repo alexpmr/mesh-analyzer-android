@@ -36,11 +36,12 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import java.text.NumberFormat
 import kotlin.math.roundToInt
 
 private const val MAX_WIDTH = 12
 
-private val periods = listOf(24 to R.string.period_day, 7 * 24 to R.string.period_week, 30 * 24 to R.string.period_month)
+private val periods = listOf(0 to R.string.period_all, 24 to R.string.period_day, 7 * 24 to R.string.period_week, 30 * 24 to R.string.period_month)
 
 private val lineColors = listOf(
     0xFFFFFF00 to R.string.color_yellow,
@@ -103,12 +104,27 @@ fun LayerOptions(settings: Settings, counts: MapCounts) {
         val name = stringResource(label)
         SwitchRow(if (count == null) name else stringResource(R.string.with_count, name, count), on, option::set)
     }
+    val traffic by settings.showTraffic.on.collectAsStateWithLifecycle()
+    if (traffic) {
+        val seconds by settings.trafficSeconds.value.collectAsStateWithLifecycle()
+        Section(R.string.traffic_seconds)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            for (each in 1..5) FilterChip(seconds == each, { settings.trafficSeconds.set(each) }, { Text(stringResource(R.string.seconds_short, each)) })
+        }
+        val speed by settings.trafficSpeed.value.collectAsStateWithLifecycle()
+        Section(R.string.traffic_speed)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            for (each in listOf(50, 100, 200, 400)) FilterChip(speed == each, { settings.trafficSpeed.set(each) }, { Text(stringResource(R.string.times_short, NumberFormat.getInstance().format(each / 100.0))) })
+        }
+        Text(stringResource(R.string.traffic_text), style = MaterialTheme.typography.bodySmall)
+    }
     val radar by settings.showRadar.on.collectAsStateWithLifecycle()
     if (radar) {
         val opacity by settings.radarOpacity.value.collectAsStateWithLifecycle()
         val label = stringResource(R.string.radar_opacity, opacity)
         Text(label, style = MaterialTheme.typography.bodySmall)
         Slider(opacity.toFloat(), { settings.radarOpacity.set(it.roundToInt()) }, Modifier.semantics { contentDescription = label }, valueRange = 10f..100f)
+        Text(stringResource(R.string.radar_colors), style = MaterialTheme.typography.bodySmall)
     }
     Text(stringResource(R.string.radar_text), style = MaterialTheme.typography.bodySmall)
     val network by settings.mapNetwork.value.collectAsStateWithLifecycle()

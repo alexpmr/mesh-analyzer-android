@@ -31,9 +31,9 @@ import com.pt2vhf.meshanalyzer.core.LoraSettings
 import com.pt2vhf.meshanalyzer.core.NEW_NEIGHBOUR_MS
 import com.pt2vhf.meshanalyzer.core.NodeFacts
 import com.pt2vhf.meshanalyzer.core.Outcome
+import com.pt2vhf.meshanalyzer.core.PassWatch
 import com.pt2vhf.meshanalyzer.core.Reading
 import com.pt2vhf.meshanalyzer.core.Sample
-import com.pt2vhf.meshanalyzer.core.SilenceWatch
 import com.pt2vhf.meshanalyzer.core.Translated
 import com.pt2vhf.meshanalyzer.core.airIn
 import com.pt2vhf.meshanalyzer.core.batteryIn
@@ -116,9 +116,14 @@ data class RecorderState(
     val isPrivate: Boolean = false,
     /** Null while the active mode is off. */
     val tests: Tests? = null,
+    /** When the coverage was last recorded, or the radio connected if nothing was since; null until it does. */
+    val recordedAt: Long? = null,
 ) {
     val running get() = phase != Phase.IDLE && phase != Phase.FAILED
 }
+
+/** A [packet] that the radio [own] has just heard, and the ways it is known to have gone. */
+class Passing(val packet: MeshPacket, val trails: List<List<Int>>, val own: Int)
 
 /** The test signals of this recording. [canSend] is false when the radio gives no log, where their repetition shows up. */
 data class Tests(val sent: Int = 0, val heardBack: Int = 0, val busy: Boolean = false, val canSend: Boolean = true)
@@ -131,7 +136,9 @@ data class Tests(val sent: Int = 0, val heardBack: Int = 0, val busy: Boolean = 
 class RecorderService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private var job: Job? = null
-    private val silence = SilenceWatch()
+
+    @Volatile
+    private var passes = PassWatch()
     private val sounds = Sounds()
 
     /** The LoRa settings in use while the radio is known to be listening, for judging a silence; null otherwise. */
@@ -203,9 +210,11 @@ class RecorderService : Service() {
     private suspend fun record(radios: List<Radio>): Unit = coroutineScope {
         val fix = MutableStateFlow<Fix?>(null)
         val settings = (application as AnalyzerApp).settings
+        // Recording again where it had just been is the same pass.
+        passes = PassWatch(withContext(Dispatchers.IO) { (application as AnalyzerApp).store.recentPlaces(System.currentTimeMillis() - RECENT_MS) })
         launch {
             settings.active.on.collect { on ->
-                active = if (on) ActiveMode(withContext(Dispatchers.IO) { (application as AnalyzerApp).store.heardBackPlaces() }) else null
+                active = if (on) ActiveMode() else null
                 _state.update { it.copy(tests = if (on) Tests() else null) }
             }
         }
@@ -213,6 +222,7 @@ class RecorderService : Service() {
             var passing: Cell? = null
             fixes().collect { new ->
                 _place.value = new
+                passes.onFix(new)
                 val isPrivate = settings.privateAreas.value.any { it.has(new.lat, new.lon) }
                 _state.update { it.copy(isPrivate = isPrivate) }
                 if (isPrivate) {
@@ -226,9 +236,6 @@ class RecorderService : Service() {
                 if (lora != null && new.isPrecise && stretch != passing) {
                     passing = stretch
                     withContext(Dispatchers.IO) { (application as AnalyzerApp).store.addPassed(stretch) }
-                }
-                if (silence.onFix(new, lora != null)) {
-                    store(Sample(new.timeMillis, new.lat, new.lon, new.accuracyM, lora?.preset, signal = null))
                 }
                 if (lora != null) test(new)
             }
@@ -261,7 +268,7 @@ class RecorderService : Service() {
     private fun onPhase(phase: Phase) {
         val lost = _state.value.phase == Phase.CONNECTED && phase == Phase.RECONNECTING
         // The next radio has a battery of its own.
-        _state.update { it.copy(phase = phase, battery = it.battery.takeIf { phase == Phase.CONNECTED || phase == Phase.RECONNECTING }) }
+        _state.update { it.copy(phase = phase, recordedAt = if (phase == Phase.CONNECTED) it.recordedAt ?: System.currentTimeMillis() else it.recordedAt, battery = it.battery.takeIf { phase == Phase.CONNECTED || phase == Phase.RECONNECTING }) }
         if (lost && (application as AnalyzerApp).settings.soundLost.on.value) sounds.lost()
     }
 
@@ -417,11 +424,7 @@ class RecorderService : Service() {
         val now = SystemClock.elapsedRealtime()
         // Lines keep coming while the radio works, whether or not it hears anyone.
         listening = Listening(setup.lora, now + MAX_LOG_GAP_MS)
-        if (line == null) {
-            // It may have been a reception.
-            silence.onReception()
-            return setup.lora
-        }
+        if (line == null) return setup.lora
         val lora = presetSetIn(line)?.takeIf { setup.lora.preset != CUSTOM_PRESET } ?: setup.lora
         batteryIn(line)?.let(::onBattery)
         active?.onLine(line, now)
@@ -431,7 +434,6 @@ class RecorderService : Service() {
     }
 
     private suspend fun keepEcho(packet: MeshPacket, lora: LoraSettings, fix: Fix?) {
-        silence.onReception()
         val reading = readingOfEcho(packet, lora, fix, System.currentTimeMillis())
         if (reading == Reading.FromInternet) return
         if (active?.onEcho() == true) _state.update { it.copy(tests = it.tests?.run { copy(heardBack = heardBack + 1) }) }
@@ -597,8 +599,9 @@ class RecorderService : Service() {
         val new = withContext(Dispatchers.IO) { app.mesh.add(packet, contents, own, now) }
         if (new != null) notifyMessage(new, own)
         airIn(packet, own)?.let { (channel, transmitting) -> air = Air(channel, transmitting, SystemClock.elapsedRealtime()) }
-        if (packet.from == own || !packet.from.isNode() || now - heardAt(packet, now) > FRESH_MS) return
-        _traffic.tryEmit(packet.from)
+        if (packet.from == own || now - heardAt(packet, now) > FRESH_MS) return
+        _traffic.tryEmit(Passing(packet, contents.trails, own))
+        if (!packet.from.isNode()) return
         val radio = _mesh.value?.takeIf { !isAirBusy() } ?: return
         // Those in a room did not write to this radio.
         if (new != null && contents.text?.author == null && app.settings.autoReply.on.value && autoReply.wants(contents.text!!, packet.from, own, heardAt(packet, now), now)) {
@@ -702,7 +705,6 @@ class RecorderService : Service() {
     private fun onBattery(battery: Battery) = _state.update { it.copy(battery = battery) }
 
     private suspend fun keep(packet: MeshPacket, ownNode: Int, lora: LoraSettings, fix: Fix?) {
-        if ((packet.rx_rssi ?: 0) != 0) silence.onReception()
         val reading = readingOf(packet, ownNode, lora, fix, System.currentTimeMillis())
         if (reading != Reading.NotHeard) keep(reading)
     }
@@ -718,7 +720,8 @@ class RecorderService : Service() {
         val app = application as AnalyzerApp
         // The public map is of the Meshtastic network.
         val share = app.settings.share.value && !isCorePreset(sample.preset)
-        withContext(Dispatchers.IO) { app.store.add(sample, queue = share) }
+        _state.update { it.copy(recordedAt = sample.timeMillis) }
+        withContext(Dispatchers.IO) { app.store.add(sample, queue = share, begins = passes.begins(sample.lat, sample.lon)) }
         if (share) UploadWorker.schedule(app)
     }
 
@@ -777,6 +780,7 @@ class RecorderService : Service() {
         private const val CHECKS_START_MS = 60_000L
         private const val CHECKS_EVERY_MS = 15_000L
         private const val HEARD_REST_MS = 5_000L
+        private const val RECENT_MS = 12 * 60 * 60_000L
         private const val AWAY_MS = 2 * 60_000L
         private const val ACTION_STOP = "stop"
 
@@ -908,10 +912,10 @@ class RecorderService : Service() {
         /** The checks sent in the last hour, whatever the radio, as they share the air. */
         private val checked = CopyOnWriteArrayList<Pair<Long, Check>>()
 
-        private val _traffic = MutableSharedFlow<Int>(extraBufferCapacity = 32)
+        private val _traffic = MutableSharedFlow<Passing>(extraBufferCapacity = 32)
 
-        /** The node each packet comes from, as they come. */
-        val traffic: SharedFlow<Int> = _traffic.asSharedFlow()
+        /** The packets of others, as they come. */
+        val traffic: SharedFlow<Passing> = _traffic.asSharedFlow()
 
         private val _place = MutableStateFlow<Fix?>(null)
 

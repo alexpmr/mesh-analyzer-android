@@ -177,6 +177,7 @@ fun translate(heard: CoreFrame.Heard, own: Int, book: CoreBook, nowMillis: Long)
                 if (isDirect) Link.of(own, sender, LinkKind.DIRECT, heard.snr) else null,
                 last?.let { Link.of(own, it.num, LinkKind.DIRECT, heard.snr) },
             ) + way.zipWithNext().mapNotNull { (a, b) -> if (a == null || b == null) null else Link.of(a, b, LinkKind.ROUTE, null) },
+            trails = if (hops == null) emptyList() else knownPartsOf(way + own),
             others = listOfNotNull(last?.facts()?.copy(heardAt = nowMillis, hops = 0, snr = heard.snr)),
         ),
     )

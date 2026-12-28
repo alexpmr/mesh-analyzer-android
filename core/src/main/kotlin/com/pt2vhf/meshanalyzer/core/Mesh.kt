@@ -116,6 +116,8 @@ data class Contents(
     val told: Ask? = null,
     /** The hops of a traceroute. */
     val route: List<Link> = emptyList(),
+    /** The ways it is known to have gone, one after the other, each by the nodes along it in their order. */
+    val trails: List<List<Int>> = emptyList(),
     /** What it tells of nodes other than its sender. */
     val others: List<NodeFacts> = emptyList(),
 )
@@ -158,6 +160,7 @@ fun contentsOf(packet: MeshPacket, ownNode: Int, nowMillis: Long): Contents {
         mark = data?.takeIf { it.portnum == PortNum.WAYPOINT_APP }?.payload?.read(Waypoint.ADAPTER::decode)?.let { markOf(it, packet.from) },
         told = told?.takeIf { data.payload.size > 0 },
         route = data?.takeIf { it.portnum == PortNum.TRACEROUTE_APP }?.let { linksIn(it, packet, viaMqtt) }.orEmpty(),
+        trails = if (viaMqtt) emptyList() else data?.let { tracedIn(it, packet) }?.ifEmpty { null } ?: if (isDirect) listOf(listOf(packet.from, ownNode)) else emptyList(),
     )
 }
 
@@ -218,6 +221,27 @@ private fun linksIn(data: Data, packet: MeshPacket, viaMqtt: Boolean): List<Link
     }.orEmpty()
 
     else -> emptyList()
+}
+
+/** The ways there and back that the answer to a traceroute tells. */
+private fun tracedIn(data: Data, packet: MeshPacket): List<List<Int>> {
+    if (data.portnum != PortNum.TRACEROUTE_APP || data.request_id == 0) return emptyList()
+    val found = data.payload.read(RouteDiscovery.ADAPTER::decode) ?: return emptyList()
+    fun made(from: Int, through: List<Int>, to: Int, snrs: List<Int>) = (listOf(from) + through + to).take(snrs.size + 1)
+    return knownPartsOf(made(packet.to, found.route, packet.from, found.snr_towards)) + knownPartsOf(made(packet.from, found.route_back, packet.to, found.snr_back))
+}
+
+/** The stretches of [way] between nodes that are known, null being one that is not. Nothing is drawn across what is not known. */
+internal fun knownPartsOf(way: List<Int?>): List<List<Int>> {
+    val parts = mutableListOf(mutableListOf<Int>())
+    for (node in way) if (node == null || !node.isNode()) parts += mutableListOf<Int>() else if (node != parts.last().lastOrNull()) parts.last() += node
+    return parts.filter { it.size > 1 }
+}
+
+/** The one among [nodes] that transmitted [packet] last, by the only byte of its number that comes along; null when several may be. */
+fun relayerOf(packet: MeshPacket, nodes: Collection<Int>, ownNode: Int): Int? {
+    if (packet.via_mqtt || packet.relay_node == 0 || packet.hops() == 0) return null
+    return nodes.filter { it != ownNode && (it and 0xff).let { last -> if (last == 0) 0xff else last } == packet.relay_node }.singleOrNull()
 }
 
 /**

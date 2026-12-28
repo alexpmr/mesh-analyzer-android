@@ -123,51 +123,17 @@ class CoreTest {
     }
 
     @Test
-    fun `ten quiet minutes in one place are a silence`() {
-        /** Feeds a fix every 10 s from [from] to [to] and returns when silences were reported, in seconds. */
-        fun SilenceWatch.stay(from: Int, to: Int, listening: Boolean = true, at: Fix = FIX) =
-            (from..to step 10).filter { onFix(at.copy(timeMillis = NOW + it * 1000L), listening) }
-
-        assertEquals(listOf(600, 1200), SilenceWatch().stay(0, 1500))
-
-        val interrupted = SilenceWatch()
-        interrupted.stay(0, 500)
-        interrupted.onReception()
-        assertEquals(listOf(1110), interrupted.stay(510, 1200))
-
-        val moved = SilenceWatch()
-        moved.stay(0, 500)
-        assertEquals(emptyList<Int>(), moved.stay(510, 1000, at = FIX.copy(lat = FIX.lat + 0.001)))
-
-        val offline = SilenceWatch()
-        offline.stay(0, 500)
-        offline.stay(510, 510, listening = false)
-        assertEquals(emptyList<Int>(), offline.stay(520, 1000))
-
-        val noGps = SilenceWatch()
-        noGps.stay(0, 500)
-        assertEquals("gap without a fix", emptyList<Int>(), noGps.stay(600, 1100))
-        assertEquals("vague fix", emptyList<Int>(), SilenceWatch().stay(0, 900, at = FIX.copy(accuracyM = 60f)))
-    }
-
-    @Test
     fun `nearby readings share a spot where the clearest was heard`() {
         val grid = CoverageGrid()
         grid.add(-15.79390, -47.88280, 2f)
-        grid.add(-15.79391, -47.88281, 20f)
-        grid.add(-15.79392, -47.88282, 6f)
+        grid.add(-15.79391, -47.88281, 20f, begins = false)
+        grid.add(-15.79392, -47.88282, 6f, begins = false)
         assertEquals(1, grid.size)
-        assertTrue(grid.toGeoJson().contains("\"STRONG\""))
+        assertTrue(grid.toGeoJson().contains("\"signal\":1.00"))
         assertTrue(grid.toGeoJson().contains("[-47.882810,-15.793910]"))
         grid.add(-15.80000, -47.88280, 2f)
         assertEquals(2, grid.size)
-        assertTrue(grid.toGeoJson().contains("\"WEAK\""))
-
-        grid.add(-15.79390, -47.88280, null)
-        grid.add(-15.81000, -47.88280, null)
-        assertEquals(1, Regex("SILENT").findAll(grid.toGeoJson()).count())
-        grid.add(-15.81000, -47.88280, -3f)
-        assertEquals(0, Regex("SILENT").findAll(grid.toGeoJson()).count())
+        assertTrue(grid.toGeoJson().contains("\"signal\":0.30"))
     }
 
     @Test
@@ -218,9 +184,8 @@ class CoreTest {
     }
 
     @Test
-    fun `the covered area leaves out places where nothing was heard`() {
+    fun `the covered area has every place where something was heard`() {
         val grid = CoverageGrid()
-        grid.add(-15.0, -47.0, null)
         assertNull(grid.covered())
         grid.add(-15.8, -47.9, 3f)
         assertEquals(Area(-15.8, -47.9, -15.8, -47.9), grid.covered())
@@ -242,21 +207,12 @@ class CoreTest {
     }
 
     @Test
-    fun `the public coverage draws the clearest areas last`() {
-        val geoJson = publicCoverageGeoJson(
-            """{"cells":[[-15.8,-47.9,-73.8,5.8],[-15.7,-47.8,-120,-16]],"silent":[[-15.6,-47.7]],"truncated":false}""",
-        )!!
-        val drawn = Regex("\"quality\":\"(\\w+)\".*?\\[(.*?)]").findAll(geoJson).map { it.groupValues.drop(1) }.toList()
-        assertEquals(
-            listOf(
-                listOf("SILENT", "-47.700000,-15.600000"),
-                listOf("WEAK", "-47.800000,-15.700000"),
-                listOf("STRONG", "-47.900000,-15.800000"),
-            ),
-            drawn,
-        )
+    fun `the public coverage draws the most confirmed areas last`() {
+        val geoJson = publicCoverageGeoJson("""{"cells":[[-15.8,-47.9,-73.8,5.8],[-15.7,-47.8,-120,-16]],"heat":[4,1],"silent":[[-15.6,-47.7]]}""")!!
+        val drawn = Regex("\"intensity\":([\\d.]+).*?\\[(.*?)]").findAll(geoJson).map { it.groupValues.drop(1) }.toList()
+        assertEquals(listOf(listOf("0.15", "-47.800000,-15.700000"), listOf("1.00", "-47.900000,-15.800000")), drawn)
         val heard = publicCoverageGeoJson("""{"cells":[[-15.8,-47.9,-73.8,5.8],[-15.7,-47.8,-120,-16]],"silent":[],"back":[[-15.7,-47.8]]}""")!!
-        assertEquals(listOf("true", "false"), Regex("\"heard\":(\\w+)").findAll(heard).map { it.groupValues[1] }.toList())
+        assertEquals(listOf("false", "true"), Regex("\"heard\":(\\w+)").findAll(heard).map { it.groupValues[1] }.toList())
         assertNull(publicCoverageGeoJson("""{"error":"bbox"}"""))
         assertNull(publicCoverageGeoJson("<html>"))
     }
@@ -360,24 +316,51 @@ class CoreTest {
     }
 
     @Test
-    fun `test signals wait for movement, a new place and a minute`() {
-        val active = ActiveMode(setOf(testPlaceOf(north(3_000).lat, FIX.lon)))
+    fun `test signals wait for movement and half a minute, and test a place again on the next pass`() {
+        val active = ActiveMode()
         assertEquals(false, active.wants(FIX, 0))
         assertEquals(false, active.wants(north(50), 1_000))
         assertEquals(false, active.wants(north(500).copy(accuracyM = 80f), 1_000))
         assertTrue(active.wants(north(500), 2_000))
         active.onSent(1, north(500), 2_000)
-        assertEquals(false, active.wants(north(1_000), 61_000))
-        assertTrue(active.wants(north(1_000), 62_000))
-        // Tested before, in this recording or in another.
-        active.onSent(2, north(1_000), 62_000)
+        assertEquals(false, active.wants(north(1_100), 31_000))
+        assertTrue(active.wants(north(1_100), 32_000))
+        active.onSent(2, north(1_100), 32_000)
+        // Back to the first place, which it left, but only a moment ago.
         assertEquals(false, active.wants(north(500), 500_000))
-        assertEquals(false, active.wants(north(3_000), 500_000))
+        assertTrue(active.wants(north(500), 602_000))
+        // Without leaving a place, it is not tested again however long it takes.
+        active.onSent(3, north(500), 602_000)
+        assertEquals(false, active.wants(north(800), 5_000_000) && active.wants(north(500), 5_000_000))
+        assertEquals(false, active.wants(north(500), 5_000_000))
+    }
+
+    @Test
+    fun `a parked phone confirms a place once, and coming back confirms it again`() {
+        val passes = PassWatch(mapOf(testPlaceOf(north(3_000).lat, FIX.lon) to (north(3_000).lat to FIX.lon)))
+        fun begins(at: Fix) = passes.onFix(at).let { passes.begins(at.lat, at.lon) }
+        assertEquals("heard there just before", false, begins(north(3_000)))
+        assertEquals(listOf(true, false, false), List(3) { begins(FIX) })
+        assertEquals("other squares near do not begin it again", false, begins(north(490)).let { begins(FIX) })
+        passes.onFix(north(510))
+        assertTrue(begins(FIX))
+    }
+
+    @Test
+    fun `the coverage is red only after several passes with a good signal`() {
+        fun intensity(passes: Int, margin: Float) = CoverageGrid().run {
+            repeat(passes) { repeat(3) { i -> add(FIX.lat, FIX.lon, margin, begins = i == 0) } }
+            Regex("\"intensity\":([\\d.]+)").find(toGeoJson())!!.groupValues[1].toFloat()
+        }
+        assertEquals(listOf(0.2f, 1f, 1f, 0.3f, 0.65f), listOf(intensity(1, 20f), intensity(5, 20f), intensity(9, 20f), intensity(5, 0f), intensity(5, 6f)))
+        val old = CoverageGrid()
+        for (hour in listOf(0, 1, 24)) old.add(FIX.lat, FIX.lon, 20f, begins = null, timeMillis = NOW + hour * 3_600_000L)
+        assertTrue("a day counts as one pass", "\"passes\":2" in old.toGeoJson())
     }
 
     @Test
     fun `test signals wait while the channel is busy, and longer on slow presets`() {
-        val active = ActiveMode(emptySet())
+        val active = ActiveMode()
         active.wants(FIX, 0)
         for (line in listOf("Packet RX: 6000ms", "Packet RX (noise?) : 5000ms", "Packet TX: 4000ms\n")) active.onLine(line, 1_000)
         active.onLine("Received text msg from=0x1, msg=Packet RX: 60000ms", 1_000)
@@ -392,7 +375,7 @@ class CoreTest {
 
     @Test
     fun `the repetition of a test signal proves that this radio was heard`() {
-        val active = ActiveMode(emptySet())
+        val active = ActiveMode()
         active.onSent(0x1a2b3c4d, FIX, 0)
         val line = "Lora RX (id=0x1a2b3c4d fr=0x11111111 to=0xffffffff, transport = 1, WantAck=0, HopLim=0 Ch=8 " +
             "encrypted len=33 rxSNR=-7.25 rxRSSI=-104 hopStart=1 relay=0x54)"
@@ -415,9 +398,9 @@ class CoreTest {
         val grid = CoverageGrid()
         grid.add(FIX.lat, FIX.lon, 20f)
         assertTrue("\"heard\":false" in grid.toGeoJson())
-        grid.add(FIX.lat, FIX.lon, 2f, heardBack = true)
-        grid.add(FIX.lat, FIX.lon, 25f)
-        assertTrue("\"quality\":\"STRONG\",\"heard\":true" in grid.toGeoJson())
+        grid.add(FIX.lat, FIX.lon, 2f, heardBack = true, begins = false)
+        grid.add(FIX.lat, FIX.lon, 25f, begins = false)
+        assertTrue("\"signal\":1.00,\"heard\":true" in grid.toGeoJson())
         assertEquals(1, grid.size)
     }
 

@@ -113,7 +113,7 @@ private fun PacketRow(heard: HeardPacket, names: Map<Int, NodeFacts>, time: Date
         )
         val summary = LocalContext.current.describe(packet.decoded, names).firstOrNull()
         Text(
-            listOfNotNull(portText(packet), summary).joinToString(": "),
+            listOfNotNull(LocalContext.current.portText(packet), summary).joinToString(": "),
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
             style = MaterialTheme.typography.bodyMedium,
@@ -131,7 +131,7 @@ private fun PacketDialog(heard: HeardPacket, names: Map<Int, NodeFacts>, time: D
     val packet = heard.packet
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(portText(packet)) },
+        title = { Text(LocalContext.current.portText(packet)) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 for (line in LocalContext.current.describe(packet.decoded, names)) Text(line)
@@ -182,19 +182,24 @@ internal fun signalText(packet: MeshPacket): String? {
     }
 }
 
-@Composable
-private fun portText(packet: MeshPacket): String = when (packet.decoded?.portnum) {
-    null -> stringResource(R.string.port_encrypted)
-    PortNum.TEXT_MESSAGE_APP -> stringResource(R.string.port_text)
-    PortNum.POSITION_APP -> stringResource(R.string.port_position)
-    PortNum.NODEINFO_APP -> stringResource(R.string.port_node)
-    PortNum.TELEMETRY_APP -> stringResource(R.string.port_telemetry)
-    PortNum.TRACEROUTE_APP -> stringResource(R.string.port_traceroute)
-    PortNum.NEIGHBORINFO_APP -> stringResource(R.string.port_neighbors)
-    PortNum.ROUTING_APP -> stringResource(R.string.port_routing)
-    PortNum.WAYPOINT_APP -> stringResource(R.string.port_waypoint)
-    else -> if (isCoreRaw(packet.decoded)) stringResource(R.string.port_mesh_core, corePacketIn(packet.decoded)?.kind?.label ?: "?")
+private fun Context.portText(packet: MeshPacket): String = when (packet.decoded?.portnum) {
+    null -> getString(R.string.port_encrypted)
+    PortNum.TEXT_MESSAGE_APP -> getString(R.string.port_text)
+    PortNum.POSITION_APP -> getString(R.string.port_position)
+    PortNum.NODEINFO_APP -> getString(R.string.port_node)
+    PortNum.TELEMETRY_APP -> getString(R.string.port_telemetry)
+    PortNum.TRACEROUTE_APP -> getString(R.string.port_traceroute)
+    PortNum.NEIGHBORINFO_APP -> getString(R.string.port_neighbors)
+    PortNum.ROUTING_APP -> getString(R.string.port_routing)
+    PortNum.WAYPOINT_APP -> getString(R.string.port_waypoint)
+    else -> if (isCoreRaw(packet.decoded)) getString(R.string.port_mesh_core, corePacketIn(packet.decoded)?.kind?.label ?: "?")
     else packet.decoded!!.portnum.name.removeSuffix("_APP")
+}
+
+/** What was just heard, in a line. */
+fun Context.seenText(packet: MeshPacket, names: Map<Int, NodeFacts>): String {
+    val to = if (packet.to == EVERYONE) getString(R.string.everyone) else if (packet.to == 0) getString(R.string.unknown_party) else names.titleOf(packet.to)
+    return getString(R.string.traffic_seen, portText(packet), names.titleOf(packet.from), to)
 }
 
 /** What [data] says, one fact to a line and the main one first. */
