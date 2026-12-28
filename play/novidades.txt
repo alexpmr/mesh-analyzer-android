@@ -1,5 +1,4 @@
-Mapa de calor como em um radar de chuva: vermelho onde a cobertura foi mais confirmada. Mapeamento mais constante e pacotes animados.
-Descubra quem ouve seu rádio com um toque no mapa. Beacon automático, se você aceitar.
-Mensagens insistem por horas, e as guardadas no rádio chegam ao conectar.
-Apague nós, um ou vários. Configurações prontas para o rádio e precisão da posição em metros.
+Bloqueie um nó: o que ele escreve deixa de aparecer, em particular e nos canais.
+Denuncie um nó ou uma mensagem por e-mail, com o texto já preparado.
+Regras de uso das mensagens, para ler e aceitar antes de escrever.
 Ainda sem teste com rádios de verdade: conte o que encontrar.

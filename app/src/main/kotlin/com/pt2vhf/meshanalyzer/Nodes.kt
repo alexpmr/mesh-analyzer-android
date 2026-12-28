@@ -101,14 +101,14 @@ private fun wayText(node: NodeFacts): String? {
     }
 }
 
-private class NodeDetails(val node: NodeFacts?, val links: List<SeenLink>, val names: Map<Int, NodeFacts>)
+private class NodeDetails(val node: NodeFacts?, val links: List<SeenLink>, val names: Map<Int, NodeFacts>, val isBlocked: Boolean)
 
 @Composable
 fun NodeDialog(app: AnalyzerApp, num: Int, onShow: (lat: Double, lon: Double) -> Unit, onWrite: () -> Unit, onRoute: (FoundRoute) -> Unit, onDismiss: () -> Unit) {
     val details by remember(num) {
         app.mesh.watch {
             val all = nodes().associateBy { it.num }
-            NodeDetails(all[num], links(0).filter { it.link.a == num || it.link.b == num }, all)
+            NodeDetails(all[num], links(0).filter { it.link.a == num || it.link.b == num }, all, num in hidden())
         }
     }.collectAsStateWithLifecycle(null)
     val own by app.settings.ownNode.collectAsStateWithLifecycle()
@@ -120,9 +120,13 @@ fun NodeDialog(app: AnalyzerApp, num: Int, onShow: (lat: Double, lon: Double) ->
     var charts by rememberSaveable(num) { mutableStateOf(false) }
     var analyzing by rememberSaveable(num) { mutableStateOf(false) }
     var managing by rememberSaveable(num) { mutableStateOf(false) }
+    var blocking by rememberSaveable(num) { mutableStateOf(false) }
+    var reporting by rememberSaveable(num) { mutableStateOf(false) }
     val radio by RecorderService.mesh.collectAsStateWithLifecycle()
     val core = radio as? MeshCoreRadio
     if (managing && core != null) return RemoteDialog(core, num, shown.names) { managing = false }
+    if (blocking) return BlockDialog(app, num, node?.title ?: nodeId(num)) { blocking = false }
+    if (reporting) return ReportDialog(app, num, node?.title ?: nodeId(num), message = null) { reporting = false }
     if (naming) return NicknameDialog(app, num, node?.nickname) { naming = false }
     if (charts) return ChartsDialog(app, num, node?.title ?: nodeId(num)) { charts = false }
     if (analyzing && node != null) return LinkAnalysisDialog(app, node, shown.names[own]) { analyzing = false }
@@ -142,7 +146,14 @@ fun NodeDialog(app: AnalyzerApp, num: Int, onShow: (lat: Double, lon: Double) ->
                     TextButton(onClick = { charts = true }) { Text(stringResource(R.string.charts)) }
                     if (num != own && lat != null) TextButton(onClick = { analyzing = true }) { Text(stringResource(R.string.link_analysis)) }
                     if (num != own && core != null && node?.takesOrders == true) TextButton(onClick = { managing = true }) { Text(stringResource(R.string.remote)) }
+                    if (num != own) {
+                        TextButton(onClick = { if (shown.isBlocked) RecorderService.setBlocked(app, num, false) else blocking = true }) {
+                            Text(stringResource(if (shown.isBlocked) R.string.unblock else R.string.block))
+                        }
+                        TextButton(onClick = { reporting = true }) { Text(stringResource(R.string.report)) }
+                    }
                 }
+                if (shown.isBlocked) Text(stringResource(R.string.blocked_node), color = MaterialTheme.colorScheme.error)
                 Fact(R.string.column_long_name, node?.longName?.takeIf { node.nickname != null })
                 Fact(R.string.fact_id, nodeId(num))
                 Fact(R.string.fact_short, node?.shortName)
@@ -185,7 +196,7 @@ fun NodeDialog(app: AnalyzerApp, num: Int, onShow: (lat: Double, lon: Double) ->
         confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.close)) } },
         dismissButton = {
             Row {
-                if (num != own && canWrite(shown.names[own], node)) TextButton(onClick = onWrite) { Text(stringResource(if (node?.isRoom == true) R.string.room_open else R.string.write)) }
+                if (num != own && !shown.isBlocked && canWrite(shown.names[own], node)) TextButton(onClick = onWrite) { Text(stringResource(if (node?.isRoom == true) R.string.room_open else R.string.write)) }
                 if (lat != null && lon != null) TextButton(onClick = { onShow(lat, lon) }) { Text(stringResource(R.string.see_on_map)) }
             }
         },

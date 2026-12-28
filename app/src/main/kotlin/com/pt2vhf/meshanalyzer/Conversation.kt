@@ -164,6 +164,10 @@ fun ConversationScreen(
     var repeating by remember { mutableStateOf<Message?>(null) }
     var reacting by remember { mutableStateOf<Message?>(null) }
     var reacted by remember { mutableStateOf<Long?>(null) }
+    var blocking by remember { mutableStateOf<Message?>(null) }
+    var reporting by remember { mutableStateOf<Message?>(null) }
+    val mayWrite by app.settings.rulesAccepted.on.collectAsStateWithLifecycle()
+    var reading by rememberSaveable { mutableStateOf(false) }
     val sender = connected?.takeIf { it.ownNode == radio }
     Column(Modifier.fillMaxSize().navigationBarsPadding().imePadding()) {
         Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -206,11 +210,13 @@ fun ConversationScreen(
                             canSend = sender != null,
                             canReply = sender != null || room == null,
                             canReact = sender?.canReact(message) == true && message.delivery !in unsent && (room == null || access?.canPost == true),
-                            onReact = act { reacting = message },
+                            onReact = act { if (mayWrite) reacting = message else reading = true },
                             onReply = act { quote = quoteOf(names.publicName(message.from), message.text) },
                             onAgain = act { repeating = message },
                             onNow = act { sender?.let { RecorderService.sendAgain(app, it, message) } },
                             onStop = act { RecorderService.stopWaiting(app, message) },
+                            onBlock = act { blocking = message },
+                            onReport = act { reporting = message },
                             onNode = act { onMenu(message.from) },
                             onDetails = act { detailed = message },
                             onCopied = dismiss,
@@ -229,6 +235,13 @@ fun ConversationScreen(
             Text(said, Modifier.padding(horizontal = 16.dp, vertical = 8.dp), style = MaterialTheme.typography.bodySmall)
         }
         if (room == null || sender != null && (sender !is MeshCoreRadio || RoomEntrance(app, sender, room, access))) {
+            if (!mayWrite) {
+                Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
+                    Text(stringResource(R.string.rules_first), style = MaterialTheme.typography.bodySmall)
+                    Button(onClick = { reading = true }) { Text(stringResource(R.string.rules_read)) }
+                }
+                return@Column
+            }
             val maxBytes = sender?.maxTextBytes(talk) ?: maxTextBytesOf(names[radio], talk)
             Writer(talk, maxBytes, quote, names, { quote = null }) { pieces ->
                 if (sender != null) RecorderService.send(app, sender, talk, pieces) else RecorderService.sendLater(app, radio, talk, pieces)
@@ -236,6 +249,17 @@ fun ConversationScreen(
             }
         }
     }
+    if (reading) {
+        RulesDialog(
+            onAccept = {
+                app.settings.rulesAccepted.set(true)
+                reading = false
+            },
+            onDismiss = { reading = false },
+        )
+    }
+    blocking?.let { BlockDialog(app, it.from, names.titleOf(it.from)) { blocking = null } }
+    reporting?.let { ReportDialog(app, it.from, names.titleOf(it.from), it) { reporting = null } }
     reacting?.let { message ->
         EmojiDialog({ reacting = null }) { emoji ->
             reacting = null
@@ -280,6 +304,8 @@ private fun MessageActions(
     onAgain: () -> Unit,
     onNow: () -> Unit,
     onStop: () -> Unit,
+    onBlock: () -> Unit,
+    onReport: () -> Unit,
     onNode: () -> Unit,
     onDetails: () -> Unit,
     onCopied: () -> Unit,
@@ -301,7 +327,11 @@ private fun MessageActions(
         Action(R.string.send_now, canSend, onNow)
         Action(R.string.stop_waiting, onClick = onStop)
     }
-    if (message.delivery == Delivery.RECEIVED) Action(R.string.node_actions, onClick = onNode)
+    if (message.delivery == Delivery.RECEIVED) {
+        Action(R.string.report, onClick = onReport)
+        Action(R.string.block, onClick = onBlock)
+        Action(R.string.node_actions, onClick = onNode)
+    }
     Action(R.string.delivery_details, onClick = onDetails)
 }
 

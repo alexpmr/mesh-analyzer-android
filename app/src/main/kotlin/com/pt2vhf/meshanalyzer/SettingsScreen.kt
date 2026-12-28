@@ -61,6 +61,7 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pt2vhf.meshanalyzer.core.Check
 import com.pt2vhf.meshanalyzer.core.Trouble
+import com.pt2vhf.meshanalyzer.core.nodeId
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -326,6 +327,18 @@ private fun MessagesPage(app: AnalyzerApp) {
     HorizontalDivider()
     AskedOption(R.string.auto_reply, app.settings.autoReply, R.string.checks_notice_title, R.string.auto_reply_notice)
     Small(R.string.auto_reply_text)
+    HorizontalDivider()
+    val blocked by remember { app.mesh.watch { blocked() } }.collectAsStateWithLifecycle(emptyMap())
+    Section(R.string.blocked_title)
+    if (blocked.isEmpty()) Small(R.string.blocked_none)
+    for ((num, name) in blocked) Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(listOfNotNull(name, nodeId(num)).joinToString(" · "), Modifier.weight(1f))
+        TextButton(onClick = { RecorderService.setBlocked(app, num, false) }) { Text(stringResource(R.string.unblock)) }
+    }
+    HorizontalDivider()
+    var reading by rememberSaveable { mutableStateOf(false) }
+    TextButton(onClick = { reading = true }) { Text(stringResource(R.string.rules)) }
+    if (reading) RulesDialog(onAccept = null) { reading = false }
 }
 
 @Composable

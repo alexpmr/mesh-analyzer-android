@@ -76,7 +76,7 @@ def open_app(theme):
 <string name="known_radios">{RADIO} Meu rádio</string><int name="log_node_{RADIO}" value="{OWN}" /><int name="log_sf_{RADIO}" value="11" />
 <string name="log_preset_{RADIO}">LONG_FAST</string><int name="own_node" value="{OWN}" /><string name="map_theme">{theme}</string>
 <boolean name="accepted" value="true" /><boolean name="active_mode" value="false" /><boolean name="share" value="false" />
-<boolean name="show_public" value="false" /><boolean name="heat_told" value="true" /></map>"""
+<boolean name="show_public" value="false" /><boolean name="heat_told" value="true" /><boolean name="rules_accepted" value="true" /></map>"""
     pathlib.Path("prefs.xml").write_text(prefs, encoding="utf-8")
     shell(f"mkdir -p {DATA}/shared_prefs")
     adb("push", "prefs.xml", f"{DATA}/shared_prefs/settings.xml")
