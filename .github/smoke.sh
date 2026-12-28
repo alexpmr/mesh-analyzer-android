@@ -230,6 +230,15 @@ tap 'Fechar'
 tap 'Repetidor Teste'
 adb exec-out screencap -p > smoke/node.png
 screen_has 'Perguntar ao nó'
+tap 'Denunciar'
+adb exec-out screencap -p > smoke/report.png
+screen_has 'Bloquear também'
+tap 'Cancelar'
+tap 'Bloquear'
+adb exec-out screencap -p > smoke/block.png
+tap 'Bloquear'
+screen_has 'Bloqueado: o que'
+tap 'Desbloquear'
 tap 'Gráficos'
 adb exec-out screencap -p > smoke/charts.png
 tap 'Fechar'
@@ -247,6 +256,10 @@ tap 'Nova conversa'
 tap 'Outro nó'
 adb exec-out screencap -p > smoke/conversation.png
 screen_has 'O rádio desta conversa não está conectado'
+tap 'Ler as regras'
+adb exec-out screencap -p > smoke/rules.png
+tap 'Aceitar'
+screen_has '0 de '
 tap 'Voltar'
 tap 'Configurações'
 screen_has 'Conexões'

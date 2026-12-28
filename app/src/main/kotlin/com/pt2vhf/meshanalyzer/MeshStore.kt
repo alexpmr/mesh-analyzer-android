@@ -36,6 +36,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import org.meshtastic.proto.MeshPacket
+import org.meshtastic.proto.PortNum
 import org.meshtastic.proto.Routing
 
 /** A channel of the radio, or a node written to in private. */
@@ -130,7 +131,8 @@ data class Message(
 /** The latest message of a conversation, and how many were not seen yet. */
 data class Conversation(val latest: Message, val unread: Int)
 
-data class HeardPacket(val id: Long, val time: Long, val packet: MeshPacket)
+/** [isBlocked] is one with what a blocked node wrote, which is not to be shown. */
+data class HeardPacket(val id: Long, val time: Long, val packet: MeshPacket, val isBlocked: Boolean = false)
 
 /** [seenAt] is when it was last known to work. */
 data class SeenLink(val link: Link, val seenAt: Long, val times: Int)
@@ -184,6 +186,12 @@ class MeshStore(private val context: Context, @Volatile var keptPackets: Int = 1
         if (oldVersion < 2) upgradeTo2(db)
         if (oldVersion < 3) upgradeTo3(db)
         if (oldVersion < 4) upgradeTo4(db)
+        if (oldVersion < 5) upgradeTo5(db)
+        // Those the person does not want to read, with the name each had then.
+        db.execSQL("CREATE TABLE blocked (num INTEGER PRIMARY KEY, name TEXT, core INTEGER NOT NULL)")
+    }
+
+    private fun upgradeTo5(db: SQLiteDatabase) {
         // When it was first sent, leaving out the time without the radio since; when the person last asked for it, if not when it
         // was written; whether the radio took it at least once; and how many sends were only because someone was heard.
         db.execSQL("ALTER TABLE message ADD COLUMN first INTEGER")
@@ -240,7 +248,7 @@ class MeshStore(private val context: Context, @Volatile var keptPackets: Int = 1
         )
     }
 
-    /** Stores what the radio [own] received. Returns the message in it, if it has one that is new. */
+    /** Stores what the radio [own] received. Returns the message in it, if it has one that is new and not from someone blocked. */
     fun add(packet: MeshPacket, contents: Contents, own: Int, nowMillis: Long): Message? {
         val time = heardAt(packet, nowMillis)
         val message = change {
@@ -282,7 +290,7 @@ class MeshStore(private val context: Context, @Volatile var keptPackets: Int = 1
                 stamp = text.stamp, target = target,
             )
             // Whoever does not know that it arrived may react again.
-            if (target != null && reaction(target, new.from, new.text) != null) null else new.copy(id = put(new, own, packet.id))
+            if (target != null && reaction(target, new.from, new.text) != null) null else new.copy(id = put(new, own, packet.id)).takeIf { longIn("SELECT 1 WHERE ${new.from} IN ($BLOCKED) OR ${packet.from} IN ($BLOCKED)") == null }
         }
         return message
     }
@@ -471,7 +479,7 @@ class MeshStore(private val context: Context, @Volatile var keptPackets: Int = 1
 
     /** The marked places that still stand, told from [since] on. */
     fun marks(since: Long, nowMillis: Long): List<Mark> =
-        query("SELECT id, sender, name, description, lat, lon, expires FROM waypoint WHERE seen >= $since AND (expires IS NULL OR expires > $nowMillis)") {
+        query("SELECT id, sender, name, description, lat, lon, expires FROM waypoint WHERE seen >= $since AND (expires IS NULL OR expires > $nowMillis) AND sender NOT IN ($BLOCKED)") {
             Mark(getInt(0), getInt(1), getString(2), getString(3), getDouble(4), getDouble(5), longOrNull(6))
         }
 
@@ -486,6 +494,27 @@ class MeshStore(private val context: Context, @Volatile var keptPackets: Int = 1
     }
 
     fun setFavorite(node: Int, favorite: Boolean) = change { putFavorite(node, favorite) }
+
+    /**
+     * What [node] writes, and has written, is hidden until it is unblocked. It goes on in the map and in the lists, and what
+     * waited to be sent to it stops waiting.
+     */
+    fun setBlocked(node: Int, blocked: Boolean) = change {
+        if (blocked) {
+            execSQL(
+                "INSERT OR IGNORE INTO blocked SELECT ids.num, long_name, COALESCE(hardware LIKE 'MeshCore%', 0) FROM (SELECT $node AS num) AS ids LEFT JOIN node ON node.num = ids.num",
+            )
+            stopWaiting("peer = $node")
+        } else {
+            execSQL("DELETE FROM blocked WHERE num = $node OR core = 1 AND name = (SELECT long_name FROM node WHERE num = $node AND hardware LIKE 'MeshCore%')")
+        }
+    }
+
+    /** The nodes that the person blocked, with the name each had then. */
+    fun blocked(): Map<Int, String?> = query("SELECT num, name FROM blocked ORDER BY name, num") { getInt(0) to getString(1) }.toMap()
+
+    /** Every number that those in [blocked] go by. */
+    fun hidden(): Set<Int> = query(BLOCKED) { getInt(0) }.toSet()
 
     private fun SQLiteDatabase.putFavorite(node: Int, favorite: Boolean) {
         execSQL("INSERT OR IGNORE INTO note (num) VALUES ($node)")
@@ -661,8 +690,12 @@ class MeshStore(private val context: Context, @Volatile var keptPackets: Int = 1
     }.filterNotNull()
 
     /** The latest [limit] packets, the newest first. */
-    fun packets(limit: Int): List<HeardPacket> = query("SELECT id, time, raw FROM packet ORDER BY id DESC LIMIT $limit") {
-        HeardPacket(getLong(0), getLong(1), MeshPacket.ADAPTER.decode(getBlob(2)))
+    fun packets(limit: Int): List<HeardPacket> = query(
+        """SELECT id, time, raw, sender IN ($BLOCKED) OR packet_id <> 0 AND packet_id IN (SELECT packet_id FROM message WHERE sender IN ($BLOCKED))
+            FROM packet ORDER BY id DESC LIMIT $limit""",
+    ) {
+        val packet = MeshPacket.ADAPTER.decode(getBlob(2))
+        HeardPacket(getLong(0), getLong(1), packet, getInt(3) == 1 && packet.decoded?.portnum in written)
     }
 
     /** What [node] told of itself and how it was heard from [since] on, as long as its packets are kept. */
@@ -696,7 +729,7 @@ class MeshStore(private val context: Context, @Volatile var keptPackets: Int = 1
      * that is still here is not among them, but in [reactions].
      */
     fun messages(radio: Int, talk: Talk, limit: Int, from: Long? = null): List<Message> {
-        val where = "radio = $radio AND ${talk.condition()} AND (target IS NULL OR target NOT IN (SELECT id FROM message))"
+        val where = "radio = $radio AND ${talk.condition()} AND $SHOWN AND (target IS NULL OR target NOT IN (SELECT id FROM message))"
         val latest = "SELECT id FROM message WHERE $where ORDER BY id DESC LIMIT $limit"
         val older = from?.let { " OR id >= $it" }.orEmpty()
         return query("SELECT $MESSAGE FROM message WHERE $where AND (id IN ($latest)$older) ORDER BY id") { message() }
@@ -704,21 +737,21 @@ class MeshStore(private val context: Context, @Volatile var keptPackets: Int = 1
 
     /** The reactions in a conversation, by the message each is to. */
     fun reactions(radio: Int, talk: Talk): Map<Long, List<Message>> =
-        query("SELECT $MESSAGE FROM message WHERE radio = $radio AND ${talk.condition()} AND target IS NOT NULL ORDER BY id") { message() }.groupBy { it.target!! }
+        query("SELECT $MESSAGE FROM message WHERE radio = $radio AND ${talk.condition()} AND $SHOWN AND target IS NOT NULL ORDER BY id") { message() }.groupBy { it.target!! }
 
     fun message(id: Long): Message? = query("SELECT $MESSAGE FROM message WHERE id = $id") { message() }.firstOrNull()
 
     /** The latest messages of [radio] since [since] that [matches] accepts, the newest first. */
     fun search(radio: Int, since: Long, limit: Int, matches: (Message) -> Boolean): List<Message> =
-        readableDatabase.rawQuery("SELECT $MESSAGE FROM message WHERE radio = $radio AND time >= $since AND reaction = 0 ORDER BY id DESC", null).use { c ->
+        readableDatabase.rawQuery("SELECT $MESSAGE FROM message WHERE radio = $radio AND time >= $since AND reaction = 0 AND $SHOWN ORDER BY id DESC", null).use { c ->
             buildList { while (size < limit && c.moveToNext()) c.message().takeIf(matches)?.let(::add) }
         }
 
     /** The conversations of [radio] that have messages, the latest first. */
     fun conversations(radio: Int): List<Conversation> = query(
         """SELECT $MESSAGE, (SELECT SUM(unread) FROM message AS other
-                WHERE other.radio = message.radio AND other.peer IS message.peer AND other.channel = message.channel)
-            FROM message WHERE id IN (SELECT MAX(id) FROM message WHERE radio = $radio GROUP BY peer, channel) ORDER BY id DESC""",
+                WHERE other.radio = message.radio AND other.peer IS message.peer AND other.channel = message.channel AND other.sender NOT IN ($BLOCKED))
+            FROM message WHERE id IN (SELECT MAX(id) FROM message WHERE radio = $radio AND $SHOWN GROUP BY peer, channel) ORDER BY id DESC""",
     ) { Conversation(message(), getInt(14)) }
 
     fun setSeen(radio: Int, talk: Talk) {
@@ -727,7 +760,7 @@ class MeshStore(private val context: Context, @Volatile var keptPackets: Int = 1
         change { execSQL("UPDATE message SET unread = 0 WHERE radio = $radio AND ${talk.condition()}") }
     }
 
-    /** Forgets the whole network, except the names and stars the person gave. */
+    /** Forgets the whole network, except the names and stars the person gave, and whom they blocked. */
     fun clear() = change {
         for (kept in Kept.entries) delete(kept.table, null, null)
         for (table in listOf("sent", "asked", "sign", "room", "removal")) delete(table, null, null)
@@ -780,7 +813,14 @@ class MeshStore(private val context: Context, @Volatile var keptPackets: Int = 1
     }
 
     companion object {
-        const val VERSION = 5
+        const val VERSION = 6
+
+        /** In a MeshCore channel only the name tells who writes, so there whoever has the name of someone blocked is blocked too. */
+        private const val BLOCKED = "SELECT num FROM blocked UNION SELECT node.num FROM node JOIN blocked ON core = 1 AND long_name = name WHERE hardware LIKE 'MeshCore%'"
+        private const val SHOWN = "sender NOT IN ($BLOCKED) AND (peer IS NULL OR peer NOT IN ($BLOCKED))"
+
+        /** The kinds of packets with what a person wrote. */
+        private val written = setOf(PortNum.TEXT_MESSAGE_APP, PortNum.TEXT_MESSAGE_COMPRESSED_APP, PortNum.WAYPOINT_APP)
         private const val MESSAGE = "id, time, channel, peer, sender, text, reaction, delivery, packet_id, receipt, tries + chances, due, stamp, target"
     }
 }

@@ -436,11 +436,67 @@ class MeshStoreTest {
             for (column in listOf("first", "began", "aired", "chances")) execSQL("ALTER TABLE message DROP COLUMN $column")
             execSQL("ALTER TABLE node DROP COLUMN gone")
             execSQL("DROP TABLE removal")
+            execSQL("DROP TABLE blocked")
             version = 4
         }
         store.close()
         assertEquals("Oi", store.messages(OWN, Talk.Channel(0), 9).single().text)
         assertEquals(1, store.conversations(OWN).single().unread)
+    }
+
+    @Test
+    fun `what a blocked node writes is hidden until it is unblocked`() {
+        val talk = Talk.Channel(0)
+        val mine = store.addOutgoing(OWN, talk, 50, "Oi", NOW)
+        hear(1, from = BOB, payload = "Ruim".encodeUtf8())
+        hear(2, from = BOB, payload = "👎".encodeUtf8(), reactsTo = 50)
+        hear(3, from = BOB, to = OWN)
+        val waiting = store.addUnsent(OWN, Talk.Private(BOB), "Olá", NOW)
+        store.setBlocked(BOB, true)
+        assertEquals(Delivery.FAILED, store.delivery(waiting))
+        assertNull("nobody is told of it", hear(4, from = BOB, to = OWN))
+        assertNull(hear(5, from = BOB))
+        assertEquals(listOf(mine), store.messages(OWN, talk, 9).map { it.id })
+        assertTrue(store.reactions(OWN, talk).isEmpty())
+        assertTrue(store.search(OWN, 0, 9) { "Ruim" in it.text }.isEmpty())
+        assertEquals(listOf(talk to 0), store.conversations(OWN).map { it.latest.talk to it.unread })
+        assertTrue(store.packets(9).all { it.isBlocked })
+        assertEquals("the others go on", ANA, hear(6)!!.from)
+        assertFalse(store.packets(1).single().isBlocked)
+        store.setBlocked(BOB, false)
+        assertEquals(setOf(Talk.Private(BOB), talk), store.conversations(OWN).map { it.latest.talk }.toSet())
+        assertEquals(1, store.reactions(OWN, talk).size)
+        assertTrue(store.packets(9).none { it.isBlocked })
+    }
+
+    @Test
+    fun `places marked by a blocked node are hidden, even once it is erased`() {
+        val place = Waypoint.Builder().id(7).name("Ruim").latitude_i(-157000000).longitude_i(-478000000).build()
+        hear(1, port = PortNum.WAYPOINT_APP, payload = Waypoint.ADAPTER.encode(place).toByteString())
+        assertEquals(1, store.marks(0, NOW).size)
+        store.setBlocked(ANA, true)
+        store.erase(listOf(ANA), null, withTalks = false, NOW)
+        store.clear(Kept.NODES, null)
+        assertEquals(0, store.marks(0, NOW).size)
+        assertEquals(setOf(ANA), store.hidden())
+    }
+
+    @Test
+    fun `in MeshCore whoever has the name of someone blocked is blocked too`() {
+        store.addNodes(listOf(NodeFacts(1, NOW, "Bia", hardware = "MeshCore (canal)"), NodeFacts(2, NOW, "Bia", hardware = "RAK4631")))
+        store.setBlocked(1, true)
+        assertEquals(mapOf(1 to "Bia"), store.blocked())
+        store.addNodes(listOf(NodeFacts(3, NOW, "Bia", hardware = "MeshCore")))
+        assertEquals(setOf(1, 3), store.hidden())
+        store.setBlocked(3, false)
+        assertTrue(store.hidden().isEmpty())
+    }
+
+    @Test
+    fun `a report has what was written and by whom`() {
+        val message = hear(1, from = BOB, payload = "Ruim".encodeUtf8())!!
+        val text = app.reportOf(BOB, "Bob", message, Reason.SPAM, "")
+        for (part in listOf("Bob (!a1b2c3d4)", "Spam", "Ruim")) assertTrue(part, part in text)
     }
 
     @Test

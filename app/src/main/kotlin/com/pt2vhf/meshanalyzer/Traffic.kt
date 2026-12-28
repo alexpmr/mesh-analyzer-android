@@ -111,7 +111,7 @@ private fun PacketRow(heard: HeardPacket, names: Map<Int, NodeFacts>, time: Date
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
-        val summary = LocalContext.current.describe(packet.decoded, names).firstOrNull()
+        val summary = if (heard.isBlocked) stringResource(R.string.blocked_text) else LocalContext.current.describe(packet.decoded, names).firstOrNull()
         Text(
             listOfNotNull(LocalContext.current.portText(packet), summary).joinToString(": "),
             maxLines = 2,
@@ -134,7 +134,7 @@ private fun PacketDialog(heard: HeardPacket, names: Map<Int, NodeFacts>, time: D
         title = { Text(LocalContext.current.portText(packet)) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                for (line in LocalContext.current.describe(packet.decoded, names)) Text(line)
+                if (heard.isBlocked) Text(stringResource(R.string.blocked_text)) else for (line in LocalContext.current.describe(packet.decoded, names)) Text(line)
                 HorizontalDivider()
                 Fact(R.string.fact_time, time.format(Instant.ofEpochMilli(heard.time)))
                 Fact(R.string.fact_from, party(packet.from, names) + if (packet.from == 0) "" else " (${nodeId(packet.from)})")

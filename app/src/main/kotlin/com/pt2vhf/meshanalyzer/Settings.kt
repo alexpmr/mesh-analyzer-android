@@ -137,6 +137,9 @@ class Settings(context: Context, name: String = "settings") {
     /** Whether a call of "teste" gets an answer. It makes the radio transmit, so it is off until accepted. */
     val autoReply = Option(prefs, "auto_reply")
 
+    /** Whether the person agreed with the rules for what is written to others. Nothing can be written before. */
+    val rulesAccepted = Option(prefs, "rules_accepted")
+
     /** For how many days each kind is kept, 0 being for ever. */
     val keptDays = Kept.entries.associateWith { prefs.number("kept_days_${it.name}", 0) }
     val keptPackets = prefs.number("kept_packets", 100_000)

@@ -518,7 +518,7 @@
     <string name="page_mapping">Mapeamento</string>
     <string name="page_mapping_about">Modo ativo, envio ao mapa público, áreas privadas, sons</string>
     <string name="page_nodes_about">Colunas da lista, completar dados, presença</string>
-    <string name="page_messages_about">Mensagens que não chegam, resposta a “teste”</string>
+    <string name="page_messages_about">Mensagens que não chegam, resposta a “teste”, nós bloqueados, regras</string>
     <string name="page_notices">Notificações</string>
     <string name="page_notices_about">Avisos da rede, som das mensagens</string>
     <string name="page_kept">Retenções</string>
@@ -802,4 +802,38 @@
     <string name="restore_newer">Esta cópia foi feita por uma versão mais nova do app. Atualize o app e tente de novo.</string>
     <string name="restore_damaged">A cópia está danificada. Nada mudou no app.</string>
     <string name="restore_failed">Não foi possível ler a cópia. Nada mudou no app.</string>
+
+    <string name="block">Bloquear</string>
+    <string name="unblock">Desbloquear</string>
+    <string name="block_title">Bloquear %1$s?</string>
+    <string name="block_text">As mensagens, as reações e os pontos marcados deste nó deixam de aparecer, os que já chegaram e os que vierem, em particular e nos canais. Você não recebe avisos dele e o app não responde a ele sozinho. O que esperava para ser enviado a ele não vai mais.\n\nO nó continua no mapa e na lista, porque faz parte da rede, e não fica sabendo do bloqueio. Os outros continuam recebendo o que ele transmite.\n\nPara desfazer, use as opções do nó ou Configurações, em Mensagens.</string>
+    <string name="blocked_node">Bloqueado: o que este nó escreve não aparece.</string>
+    <string name="blocked_text">texto de um nó bloqueado</string>
+    <string name="blocked_title">Nós bloqueados</string>
+    <string name="blocked_none">Nenhum. Para bloquear alguém, segure o dedo em uma mensagem ou em um nó.</string>
+    <string name="report">Denunciar</string>
+    <string name="report_title">Denunciar %1$s?</string>
+    <string name="report_details">O que aconteceu (opcional)</string>
+    <string name="report_block">Bloquear também</string>
+    <string name="report_text">O app prepara um e-mail para %1$s com o nome e o número do nó, a mensagem, se você denunciou uma, e o motivo. Nada é enviado antes de você tocar em enviar no seu app de e-mail. As mensagens passam de rádio em rádio, sem servidor, então não dá para apagá-las dos outros aparelhos.</string>
+    <string name="report_write">Escrever o e-mail</string>
+    <string name="report_subject">Denúncia no PT2VHF Mesh Analyzer</string>
+    <string name="report_node">Nó: %1$s (%2$s)</string>
+    <string name="report_reason">Motivo: %1$s</string>
+    <string name="report_in_channel">Mensagem de canal, em %1$s</string>
+    <string name="report_in_private">Mensagem particular ou de sala, em %1$s</string>
+    <string name="report_message">Texto: %1$s</string>
+    <string name="report_said">O que aconteceu: %1$s</string>
+    <string name="report_version">Mesh Analyzer para Android %1$s</string>
+    <string name="report_copied">Nenhum app de e-mail encontrado. A denúncia foi copiada: cole-a em um e-mail para %1$s.</string>
+    <string name="reason_harassment">Ofensa ou assédio</string>
+    <string name="reason_hate">Ódio ou ameaça</string>
+    <string name="reason_sexual">Conteúdo sexual</string>
+    <string name="reason_illegal">Algo ilegal</string>
+    <string name="reason_spam">Spam ou golpe</string>
+    <string name="reason_other">Outro</string>
+    <string name="rules">Regras de uso</string>
+    <string name="rules_first">Antes de escrever, leia e aceite as regras de uso.</string>
+    <string name="rules_read">Ler as regras</string>
+    <string name="rules_text">O que você escreve vai pelo ar e chega a outras pessoas, pela rede de rádio. Para usar as mensagens, você concorda em não enviar, nem usar em nomes e reações:\n\n• ofensas, assédio, ameaças ou perseguição;\n• ódio ou discriminação contra pessoas ou grupos;\n• conteúdo sexual, e qualquer coisa que explore ou ponha em risco crianças e adolescentes;\n• incentivo à violência, ao terrorismo, ao suicídio ou à automutilação;\n• golpes, spam, ou se passar por outra pessoa;\n• dados pessoais de alguém sem autorização;\n• qualquer coisa ilegal onde você está, também pelas regras de uso do rádio.\n\nVocê pode bloquear e denunciar um nó ou uma mensagem: segure o dedo em um deles. As denúncias chegam ao responsável pelo app e são analisadas. Quem escreve responde pelo que envia.</string>
 </resources>

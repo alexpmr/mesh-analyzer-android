@@ -32,6 +32,16 @@ Falta testar com rádio real:
 - Mensagem longa em conversa direta e em canal: ordem, ritmo e o que acontece se o rádio cai no meio.
 - A lista de Conexões: rádio que liga, desliga ou está em uso por outro app, e a procura com o app já conectado.
 
+## 0.5.1
+
+Pedida pelo mantenedor em 28/12/2026 para o teste fechado: a política do Google Play sobre conteúdo gerado por usuários exige bloquear, denunciar e aceitar regras em apps com mensagens. No código:
+
+- **Bloquear um nó**, no menu da mensagem, no menu do nó e nos detalhes dele. Mensagens, reações, pontos marcados e textos na aba Tráfego deixam de aparecer, sem aviso e sem resposta automática. Continuam guardados e voltam ao desbloquear, também em Configurações > Mensagens. Em canal do MeshCore, em que só o nome identifica quem escreve, vale para quem tiver o mesmo nome.
+- **Denunciar um nó ou uma mensagem**: o app prepara um e-mail para o contato público, e quem envia é a pessoa.
+- **Regras de uso**, aceitas antes de escrever ou reagir, também por quem já usava o app. Ficam em Configurações > Mensagens.
+
+Falta testar com rádio real: bloquear em conversa direta, canal e sala, nas duas redes.
+
 ## Depois da 0.5.0
 
 Só registro. Itens ditados pelo mantenedor:

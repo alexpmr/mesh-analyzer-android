@@ -56,7 +56,7 @@ private const val DAY_MS = 24 * 60 * 60_000L
 private val WIDE = 600.dp
 
 /** [everyone] there is to write to, each with the conversation had, if any. */
-class Inbox(val everyone: List<Pair<Talk, Conversation?>>, val channels: Map<Int, String>, val names: Map<Int, NodeFacts>) {
+class Inbox(val everyone: List<Pair<Talk, Conversation?>>, val channels: Map<Int, String>, val names: Map<Int, NodeFacts>, val blocked: Set<Int>) {
     /** Those with messages. */
     val talks = everyone.filter { (_, had) -> had != null }
 
@@ -81,18 +81,19 @@ fun MeshStore.inbox(own: Int): Inbox {
     val nodes = nodes(withErased = true).associateBy { it.num }
     val listed = nodes()
     val channels = channels(own)
+    val blocked = hidden()
     val had = conversations(own).associateBy { it.latest.talk }
-    val reachable = listed.filter { it.num != own && it.num.isNode() && canWrite(nodes[own], it) }
+    val reachable = listed.filter { it.num != own && it.num.isNode() && it.num !in blocked && canWrite(nodes[own], it) }
     val stars = reachable.filter { it.isFavorite }.map { Talk.Private(it.num) }.sortedByDescending { had[it]?.latest?.id ?: 0 }
     val main = listOf(Talk.Channel(0)).filter { it.index in channels || it in had }
     val others = reachable.map { Talk.Private(it.num) }
     val order: Set<Talk> = LinkedHashSet<Talk>() + main + stars + had.keys + channels.keys.map(Talk::Channel) + others
-    return Inbox(order.map { it to had[it] }, channels, nodes)
+    return Inbox(order.map { it to had[it] }, channels, nodes, blocked)
 }
 
-/** The conversations of the radio. [onOpen] gets the one tapped, [onNode] a node to see and [onMenu] one to do something with. */
+/** The conversations of the radio, with the one [asked] for open. [onOpen] gets the one tapped, [onNode] a node to see and [onMenu] one to do something with. */
 @Composable
-fun MessagesScreen(app: AnalyzerApp, open: Talk?, onOpen: (Talk?) -> Unit, onSettings: () -> Unit, onMenu: (Int) -> Unit, onNode: (Int) -> Unit) {
+fun MessagesScreen(app: AnalyzerApp, asked: Talk?, onOpen: (Talk?) -> Unit, onSettings: () -> Unit, onMenu: (Int) -> Unit, onNode: (Int) -> Unit) {
     val own by app.settings.ownNode.collectAsStateWithLifecycle()
     val radio = own
     if (radio == null) {
@@ -103,6 +104,8 @@ fun MessagesScreen(app: AnalyzerApp, open: Talk?, onOpen: (Talk?) -> Unit, onSet
     }
     val inbox by remember(radio) { app.mesh.watch { inbox(radio) } }.collectAsStateWithLifecycle(null)
     val shown = inbox ?: return
+    // Blocking someone leaves the conversation with them.
+    val open = asked?.takeIf { it !is Talk.Private || it.node !in shown.blocked }
     // An old message found in the search, to open the conversation at.
     var target by rememberSaveable { mutableStateOf<Long?>(null) }
     fun open(talk: Talk?, at: Long? = null) {

@@ -31,7 +31,7 @@ private const val PREFS = "settings"
 private const val PROBE = "settings_probe"
 
 /** They belong to this installation: who it is, and that its owner accepted what it does. */
-private val ownKeys = setOf("install_id", "accepted")
+private val ownKeys = setOf("install_id", "accepted", "rules_accepted")
 
 /** What makes the phone or the radio send something. A copy may turn these off, but only the person turns them on. */
 private val consents = setOf("share", "share_heard", "active_mode", "check_presence", "fill_in", "auto_reply")
