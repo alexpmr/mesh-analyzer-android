@@ -16,6 +16,9 @@ import okio.ByteString.Companion.toByteString
 /** The longest text a packet carries, in bytes. In a channel the name of the sender takes part of it. */
 const val CORE_TEXT_BYTES = 160
 
+private const val SEARCH = 0x80
+private const val FOUND = 0x90
+
 /** The longest text that a room server keeps. */
 const val CORE_POST_BYTES = 151
 
@@ -183,6 +186,9 @@ sealed interface CoreFrame {
 
     /** The ways found to a node and back from it. */
     data class PathFound(val sender: ByteString, val there: CorePath, val back: CorePath) : Push
+
+    /** The repeater with [key] answered the search [tag], which it heard with the SNR [there]. Its answer was heard with [back]. */
+    data class Found(val tag: Int, val key: ByteString, val there: Float, val back: Float, val rssi: Int) : Push
     data class Other(val code: Int) : CoreFrame
     data class OtherPush(val code: Int) : Push
 }
@@ -253,8 +259,7 @@ private fun frameOf(code: Int, rest: Buffer): CoreFrame = with(rest) {
             skip(1)
             CoreFrame.Status(readByteString(6), readByteString())
         }
-        // A signal weaker than -128 dBm does not fit in its byte, and comes back as a positive number.
-        0x88 -> CoreFrame.Heard(readByte() / 4f, readByte().let { if (it > 0) it - 256 else it.toInt() }, readByteString())
+        0x88 -> CoreFrame.Heard(readByte() / 4f, rssi(), readByteString())
         0x89 -> traced()
         0x8A -> CoreFrame.Met(contact())
         0x8B -> {
@@ -265,11 +270,24 @@ private fun frameOf(code: Int, rest: Buffer): CoreFrame = with(rest) {
             skip(1)
             CoreFrame.PathFound(readByteString(6), path(), path())
         }
+        0x8E -> found()
         0x8F -> CoreFrame.Dropped(key())
         else -> if (code >= 0x80) CoreFrame.OtherPush(code) else CoreFrame.Other(code)
     }
 }
 
+private fun Buffer.found(): CoreFrame {
+    val back = readByte() / 4f
+    val rssi = rssi()
+    skip(1)
+    // Other things that nodes tell those around come in the same frame.
+    if (size < 6 + KEY_SIZE || byte() != FOUND or CoreKind.REPEATER.code) return CoreFrame.OtherPush(0x8E)
+    val there = readByte() / 4f
+    return CoreFrame.Found(readIntLe(), key(), there, back, rssi)
+}
+
+/** A signal weaker than -128 dBm does not fit in its byte, and comes back as a positive number. */
+private fun BufferedSource.rssi() = readByte().let { if (it > 0) it - 256 else it.toInt() }
 private fun BufferedSource.byte() = readByte().toInt() and 0xFF
 private fun BufferedSource.unsigned() = readIntLe().toLong() and 0xFFFFFFFFL
 private fun BufferedSource.key() = readByteString(KEY_SIZE.toLong())
@@ -407,6 +425,8 @@ object CoreCommand {
         write(channel.secret)
     }
 
+    /** Asks the repeaters that hear this radio directly to say so. Each answers with [tag]. */
+    fun search(tag: Int) = of(55) { writeByte(SEARCH).writeByte(1 shl CoreKind.REPEATER.code).writeIntLe(tag).writeIntLe(0) }
     fun findPath(key: ByteString) = of(52) { writeByte(0).write(key) }
 
     /** The same [time] in each try of a message lets the other end see that it is one. */

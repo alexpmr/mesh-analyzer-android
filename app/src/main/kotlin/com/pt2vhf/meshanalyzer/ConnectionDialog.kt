@@ -40,6 +40,8 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pt2vhf.meshanalyzer.core.Mark
 import com.pt2vhf.meshanalyzer.core.Reading
+import java.text.DateFormat
+import java.util.Date
 import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -94,6 +96,10 @@ fun ConnectionDialog(
             }
             conditionsText(state)?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
             state.tests?.takeIf { state.phase == Phase.CONNECTED }?.let { Text(testsText(it)) }
+            state.beacon?.takeIf { state.phase == Phase.CONNECTED }?.let { beacon ->
+                val at = { time: Long -> DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(time)) }
+                Text(beacon.lastAt?.let { stringResource(R.string.beacon_times, at(it), at(beacon.nextAt)) } ?: stringResource(R.string.beacon_next, at(beacon.nextAt)))
+            }
             if (state.phase == Phase.CONNECTED && !state.isPrivate) stallText(state)?.let { Text(it) }
             if (state.running) BatteryOption()
             if (!state.isPrivate && (state.phase == Phase.CONNECTED || state.last != null)) Text(lastText(state.last))

@@ -83,6 +83,19 @@ class MeshCoreTest {
     }
 
     @Test
+    fun `a repeater that hears the radio says how well`() {
+        assertEquals("37" + "80" + "04" + "78563412" + "00000000", CoreCommand.search(0x12345678).hex())
+        val frame = bytes { writeByte(0x8E).writeByte(21).writeByte(-97).writeByte(0).writeByte(0x92).writeByte(-10).writeIntLe(0x12345678).write(repeaterA.key) }
+        val found = coreFrameOf(frame) as CoreFrame.Found
+        assertEquals(CoreFrame.Found(0x12345678, repeaterA.key, there = -2.5f, back = 5.25f, rssi = -97), found)
+        val packet = coreFound(found, NOW)
+        val reading = readingOf(packet, OWN, LoraSettings(8, "MESHCORE_SF8_BW62.5"), Fix(-22.9, -43.2, 5f, NOW), NOW) as Reading.Placed
+        assertEquals(-97, reading.sample.signal!!.rssi)
+        // Others may use the same frame for something else.
+        assertEquals(CoreFrame.OtherPush(0x8E), coreFrameOf(bytes { writeByte(0x8E).writeByte(21).writeByte(-97).writeByte(0).writeByte(0x92) }))
+    }
+
+    @Test
     fun `frames are found in the cable among the log and in pieces`() {
         val frames = CableFrames()
         val one = bytes { writeByte('>'.code).writeShortLe(2).writeByte(1).writeByte(2) }.toByteArray()

@@ -186,13 +186,14 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-/** What the person accepts before the first use, in this order. Google Play wants the location one on its own. HEARD is only for who accepted an older one. */
-private enum class Notice { RADIO, ACTIVE, LOCATION, HEARD, HEAT }
+/** What the person accepts before the first use, in this order. Google Play wants the location one on its own. The ones after it are only for who accepted an older one. */
+private enum class Notice { RADIO, ACTIVE, LOCATION, BEACON, HEARD, HEAT }
 
 /** What is still to be told to, or asked of, who has used an older version. */
 private fun Settings.nextNotice(): Notice? = when {
     // Who used the app before the test signals were usual has not been asked about them.
     !activeAnswered -> Notice.ACTIVE
+    asksBeacon -> Notice.BEACON
     asksShareHeard -> Notice.HEARD
     !heatTold.on.value -> Notice.HEAT
     else -> null
@@ -382,6 +383,7 @@ private fun MainScreen(
     LaunchedEffect(Unit) { lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { keepRadar(app.settings, camera) } }
     LaunchedEffect(Unit) { lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { context.showNetwork(app, camera) } }
     val ownNode by app.settings.ownNode.collectAsStateWithLifecycle()
+    val discovery by RecorderService.discovery.collectAsStateWithLifecycle()
     val unread by remember(ownNode) { app.mesh.watch { ownNode?.let { conversations(it).sumOf(Conversation::unread) } ?: 0 } }.collectAsStateWithLifecycle(0)
 
     Column(Modifier.fillMaxSize()) {
@@ -399,6 +401,7 @@ private fun MainScreen(
                     MapButton(R.drawable.ic_settings, R.string.settings) { configuring = true }
                     (camera.route?.mesh ?: camera.mesh)?.area?.let { area -> MapButton(R.drawable.ic_frame, R.string.frame) { frame(area) } }
                     if (recorder.hasFix) MapButton(R.drawable.ic_my_location, R.string.my_location) { camera.follow() }
+                    DiscoverButton(discovery)
                 }
                 Column(Modifier.align(Alignment.TopStart).safeDrawingPadding().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Box {
@@ -431,7 +434,10 @@ private fun MainScreen(
                 camera.route?.takeIf { !recorder.needsPerson || recorder.phase == hidden }?.let {
                     RouteNote(it, routeNames, { camera.route = null }, Modifier.align(Alignment.BottomCenter).padding(12.dp))
                 }
-                if (camera.route == null && (!recorder.needsPerson || recorder.phase == hidden)) {
+                discovery?.takeIf { camera.route == null && (!recorder.needsPerson || recorder.phase == hidden) }?.let { search ->
+                    DiscoveryNote(app, search, { node = it }, RecorderService::endSearch, Modifier.align(Alignment.BottomCenter).padding(12.dp))
+                }
+                if (camera.route == null && discovery == null && (!recorder.needsPerson || recorder.phase == hidden)) {
                     // Above what the map has to say of its makers.
                     MapNote(app, camera, hasLegend = showOwn || showPublic, Modifier.align(Alignment.BottomCenter).padding(start = 12.dp, end = 12.dp, bottom = 32.dp))
                 }
@@ -582,7 +588,9 @@ private fun MainScreen(
         // Closing it without an answer asks again the next time.
         Notice.ACTIVE -> {
             val answer = { on: Boolean ->
+                // One question about everything that the radio transmits by itself.
                 app.settings.active.set(on)
+                app.settings.beacon.set(on)
                 notice = if (accepted) app.settings.nextNotice() else Notice.LOCATION
             }
             NoticeDialog(
@@ -607,6 +615,21 @@ private fun MainScreen(
             },
             onDismiss = { notice = null },
         )
+
+        Notice.BEACON -> {
+            val answer = { on: Boolean ->
+                app.settings.beacon.set(on)
+                notice = app.settings.nextNotice()
+            }
+            NoticeDialog(
+                R.string.beacon_notice_title,
+                R.string.beacon_notice_text,
+                R.string.active_accept_best,
+                onAccept = { answer(true) },
+                onDismiss = { notice = null },
+                onRefuse = { answer(false) },
+            )
+        }
 
         Notice.HEARD -> {
             val answer = { on: Boolean ->

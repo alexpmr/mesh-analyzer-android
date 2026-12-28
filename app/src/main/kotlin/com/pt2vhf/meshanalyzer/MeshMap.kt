@@ -250,6 +250,7 @@ internal fun addMesh(style: Style) {
             PropertyFactory.circleStrokeWidth(2f),
         ),
     )
+    addFound(style)
     addRouteLines(style)
     style.addLayer(
         SymbolLayer(NODES, NODES).withProperties(

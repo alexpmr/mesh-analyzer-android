@@ -7,6 +7,7 @@ import com.pt2vhf.meshanalyzer.core.CoreCommand
 import com.pt2vhf.meshanalyzer.core.CoreContact
 import com.pt2vhf.meshanalyzer.core.CoreKind
 import com.pt2vhf.meshanalyzer.core.CorePath
+import com.pt2vhf.meshanalyzer.core.Neighbour
 import com.pt2vhf.meshanalyzer.core.NodeFacts
 import com.pt2vhf.meshanalyzer.core.Outcome
 import com.pt2vhf.meshanalyzer.core.SettingGroup
@@ -39,6 +40,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.meshtastic.proto.MeshPacket
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
@@ -131,6 +133,10 @@ private class FakeRadio {
                 if (attempt + 1 == arrivesAt) say(0x82) { writeIntLe(500 + attempt).writeIntLe(900) }
             }
             3 -> say(0)
+            55 -> {
+                say(0)
+                say(0x8E) { writeByte(20).writeByte(-90).writeByte(0).writeByte(0x92).writeByte(8).write(frame, 3, 4).write(key("aa01")) }
+            }
             36 -> {
                 say(6) { writeByte(0).write(frame, 1, 4).writeIntLe(1000) }
                 say(0x89) { writeByte(0).writeByte(1).writeByte(0).write(frame, 1, 8).write(frame, 10, 1).writeByte(20).writeByte(-8) }
@@ -159,7 +165,13 @@ class MeshCoreRadioTest {
     private val own = coreNumber(key("01020304"))
     private val receptions = mutableListOf<Translated>()
 
+    private val found = mutableListOf<Pair<Int, Neighbour>>()
+
     private val listener = object : CoreListener {
+        override suspend fun onFound(id: Int, neighbour: Neighbour, answer: MeshPacket) {
+            found += id to neighbour
+        }
+
         override suspend fun onTold(told: Translated) {
             questions.onPacket(told.packet)
             store.add(told.packet, told.contents, own, NOW)
@@ -183,6 +195,13 @@ class MeshCoreRadioTest {
 
     private suspend fun awaitDelivery(talk: Talk, wanted: Delivery) = withTimeout(20_000) {
         store.version.map { store.messages(own, talk, 1).lastOrNull()?.delivery }.first { it == wanted }
+    }
+
+    @Test
+    fun `a search finds the repeaters that hear the radio`() = with(repeater) { radio ->
+        assertTrue(radio.search(77))
+        withTimeout(5_000) { while (found.isEmpty()) delay(10) }
+        assertEquals(listOf(77 to Neighbour(repeater.num, 2f, 5f)), found)
     }
 
     @Test

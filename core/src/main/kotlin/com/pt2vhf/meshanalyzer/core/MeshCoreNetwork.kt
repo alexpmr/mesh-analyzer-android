@@ -135,6 +135,16 @@ private fun MeshPacket.Builder.hops(hops: Int?) = apply {
 private fun data(port: PortNum, payload: ByteArray, request: Int = 0) =
     Data.Builder().portnum(port).payload(payload.toByteString()).request_id(request).build()
 
+/** The answer of a repeater to a search, as a packet straight from it. */
+fun coreFound(found: CoreFrame.Found, nowMillis: Long): MeshPacket = MeshPacket.Builder()
+    .from(coreNumber(found.key))
+    .rx_time((nowMillis / 1000).toInt())
+    .rx_snr(found.back)
+    .rx_rssi(found.rssi)
+    .hops(0)
+    .transport_mechanism(MeshPacket.TransportMechanism.TRANSPORT_LORA)
+    .build()
+
 /** The packet that the radio [own] picked up from the air. Most are sealed, so it is the way it came that tells something. */
 fun translate(heard: CoreFrame.Heard, own: Int, book: CoreBook, nowMillis: Long): Translated {
     val core = corePacketOf(heard.raw)

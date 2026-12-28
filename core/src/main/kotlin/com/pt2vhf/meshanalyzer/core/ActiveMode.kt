@@ -79,14 +79,15 @@ class ActiveMode {
         return sentAt?.let { now - it < rest } != true && !isBusy(now)
     }
 
+    /** [fix] is null for a signal sent wherever the phone is, which stands for no place. */
     @Synchronized
-    fun onSent(id: Int, fix: Fix, now: Long) {
-        from = fix
+    fun onSent(id: Int, fix: Fix?, now: Long) {
+        if (fix != null) from = fix
         sentAt = now
         sentId = id
         airtimeMs = 0
         answered = false
-        tested[testPlaceOf(fix.lat, fix.lon)] = Test(fix, now)
+        if (fix != null) tested[testPlaceOf(fix.lat, fix.lon)] = Test(fix, now)
     }
 
     /** Whether [packet] is the latest test signal, on its way back through someone who heard it. */

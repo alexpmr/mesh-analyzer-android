@@ -9,6 +9,8 @@ import com.pt2vhf.meshanalyzer.core.Outcome
 import com.pt2vhf.meshanalyzer.core.PathRadio
 import com.pt2vhf.meshanalyzer.core.RadioSetup
 import com.pt2vhf.meshanalyzer.core.SettingGroup
+import com.pt2vhf.meshanalyzer.core.announcePacket
+import com.pt2vhf.meshanalyzer.core.searchPacket
 import com.pt2vhf.meshanalyzer.core.settings
 import java.io.IOException
 import kotlinx.coroutines.CoroutineStart
@@ -41,6 +43,8 @@ import org.meshtastic.sdk.SendState
 
 private const val HANDING_TIMEOUT_MS = 30_000L
 private const val CANCEL_TIMEOUT_MS = 2_000L
+
+private const val USUAL_HOPS = 3
 
 /** How many numbers of packets from the app the firmware keeps. */
 private const val REMEMBERED_BY_RADIO = 20
@@ -86,6 +90,12 @@ interface MeshRadio {
 
     /** Whether the radio took the change to its own list. Nothing is transmitted. */
     suspend fun setFavorite(node: Int, favorite: Boolean): Boolean
+
+    /** Calls whoever hears this radio directly, by the number [id] that the answers have. Whether the radio took it. */
+    suspend fun search(id: Int): Boolean
+
+    /** Tells the whole network who this radio is. Whether it did. */
+    suspend fun announce(): Boolean
 
     /** The longest text that can go to [talk]. */
     fun maxTextBytes(talk: Talk): Int
@@ -197,6 +207,20 @@ class MeshtasticRadio(private val client: RadioClient, override val ownNode: Int
         client.admin.setFavorite(NodeId(node), favorite) is AdminResult.Success
     } catch (e: MeshtasticException) {
         Log.i("MeshRadio", "The favorite did not reach the radio", e)
+        false
+    }
+
+    override suspend fun search(id: Int) = isTaken { searchPacket(id) }
+
+    override suspend fun announce() = isTaken {
+        val me = client.ownNode.value?.user?.takeIf { it.long_name.isNotBlank() }
+        me?.let { announcePacket(client.nextPacketId().raw, it, config?.hop_limit?.takeIf { hops -> hops > 0 } ?: USUAL_HOPS) }
+    }
+
+    private suspend fun isTaken(packet: () -> MeshPacket?): Boolean = try {
+        packet()?.let { hand(it) !is SendState.Failed } == true
+    } catch (e: MeshtasticException) {
+        Log.i("MeshRadio", "The radio did not transmit it", e)
         false
     }
 

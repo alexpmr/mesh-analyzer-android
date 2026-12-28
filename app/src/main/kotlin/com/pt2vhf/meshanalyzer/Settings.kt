@@ -103,6 +103,13 @@ class Settings(context: Context, name: String = "settings") {
     /** Whether the person has already said yes or no to the test signals. */
     val activeAnswered get() = prefs.contains("active_mode")
 
+    /** Whether the radio transmits a signal now and then also with the phone still, and every how many minutes. It is another yes than that of [active]. */
+    val beacon = Option(prefs, "beacon")
+    val beaconMinutes = prefs.number("beacon_minutes", 15)
+
+    /** Up to 0.4.0 there was no beacon, so whoever accepted the test signals then is asked. */
+    val asksBeacon get() = accepted.value && active.on.value && !prefs.contains("beacon")
+
     /** Whether the public map is told where the network heard this radio. Up to 0.1.3 that stayed on the phone, so whoever used the app then is asked. */
     val shareHeard = Option(prefs, "share_heard")
 

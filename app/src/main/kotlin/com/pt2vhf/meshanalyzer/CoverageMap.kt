@@ -17,6 +17,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import com.pt2vhf.meshanalyzer.core.Area
 import com.pt2vhf.meshanalyzer.core.PrivateArea
@@ -264,6 +265,11 @@ fun CoverageMap(
         val (_, style) = loaded ?: return@LaunchedEffect
         (camera.route?.mesh ?: camera.mesh)?.let { showMesh(style, it) }
         showRoute(style, camera.route)
+    }
+    val discovery by RecorderService.discovery.collectAsStateWithLifecycle()
+    LaunchedEffect(loaded, camera.mesh, discovery) {
+        val (_, style) = loaded ?: return@LaunchedEffect
+        showFound(style, foundFeatures(discovery, camera.mesh?.places.orEmpty(), RecorderService.place.value))
     }
     LaunchedEffect(loaded, camera.picked) {
         val (_, style) = loaded ?: return@LaunchedEffect

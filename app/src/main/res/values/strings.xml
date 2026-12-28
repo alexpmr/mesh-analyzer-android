@@ -174,9 +174,34 @@
 
     <string name="active_mode">Modo ativo</string>
     <string name="active_switch">Testar se a rede me ouve</string>
-    <string name="active_text">Ligado, o rádio transmite sinais curtos de teste enquanto você se move, no máximo um por minuto, e o mapa marca com um ponto branco onde alguém ouviu você. Desligado, o app só escuta.</string>
+    <string name="active_text">Ligado, o rádio transmite sinais curtos de teste enquanto você se move, no máximo um a cada 30 segundos, também em lugares por onde você já passou. O mapa marca com um ponto branco onde alguém ouviu você. Desligado, o app só escuta.</string>
     <string name="active_notice_title">O rádio vai transmitir</string>
-    <string name="active_notice_text">No modo ativo, o app faz seu rádio transmitir um sinal curto de teste, uma telemetria vazia, no canal principal. O sinal não leva sua localização nem mensagens, mas leva o número do seu rádio, como toda transmissão do Meshtastic, e outros podem ouvi-lo.\n\nQuem ouve o sinal o repete uma vez. Quando seu rádio escuta essa repetição, o app sabe que você foi ouvido ali. Sem repetição não dá para concluir nada: o lugar fica sem marca.\n\nHá no máximo um sinal por minuto, depois de você andar pelo menos 100 m e só em lugares ainda não testados. O app espera quando o canal está ocupado e não transmite em áreas privadas.\n\nCom o envio ao mapa público ligado, ele mostra os lugares onde a rede ouviu um rádio, sem dizer qual. Dá para desligar só isso em Configurações. Use o modo ativo com a antena conectada.</string>
+    <string name="active_notice_text">O app pode fazer seu rádio transmitir sinais curtos de teste, para saber se a rede ouve você. No Meshtastic é uma telemetria vazia no canal principal, sem localização nem mensagens, mas com o número do seu rádio, como toda transmissão. Outros podem ouvi-lo.\n\nQuem ouve o sinal o repete uma vez. Quando seu rádio escuta essa repetição, o app sabe que você foi ouvido ali. Sem repetição, nada é registrado.\n\nHá dois momentos:\n• Modo ativo: enquanto você se move, no máximo um sinal a cada 30 segundos, também em lugares já testados, para confirmar a cobertura a cada passagem.\n• Beacon automático: a cada 15 minutos sem outro sinal, mesmo parado. No MeshCore ele é um anúncio aos vizinhos, com o nome do rádio e, se você a colocou no anúncio do rádio, a posição dele.\n\nO app espera quando o canal está ocupado e não transmite sozinho em áreas privadas. Cada parte se desliga em Configurações, Mapeamento, onde também se escolhe o intervalo.\n\nCom o envio ao mapa público ligado, ele mostra os lugares onde a rede ouviu um rádio, sem dizer qual. Use com a antena conectada.</string>
+    <string name="beacon">Beacon automático</string>
+    <string name="beacon_switch">Transmitir de tempos em tempos</string>
+    <string name="beacon_text">O rádio transmite um sinal curto mesmo com você parado, depois desse tempo sem outro sinal do app. Se o canal estiver ocupado, ele perde a vez. Não transmite em áreas privadas.</string>
+    <string name="beacon_notice_title">Beacon automático</string>
+    <string name="beacon_notice_text">Além dos testes enquanto você se move, seu rádio pode transmitir um sinal curto a cada 15 minutos, mesmo parado. Assim o app continua sabendo se a rede ouve você.\n\nNo Meshtastic é o mesmo sinal de teste, sem localização nem mensagens, com o número do seu rádio. No MeshCore é um anúncio aos vizinhos, com o nome do rádio e, se você a colocou no anúncio do rádio, a posição dele.\n\nO app pula a vez quando o canal está ocupado e não transmite sozinho em áreas privadas. Em Configurações, Mapeamento, você muda o intervalo ou desliga.</string>
+    <string name="beacon_times">Último sinal às %1$s. Próximo beacon às %2$s.</string>
+    <string name="beacon_next">Próximo beacon às %1$s.</string>
+    <string name="minutes">%1$d min</string>
+    <string name="discover">Descobrir quem me ouve</string>
+    <string name="announce">Anunciar meu rádio à rede</string>
+    <string name="announced">Seu rádio se anunciou à rede.</string>
+    <string name="not_transmitted">O rádio não transmitiu.</string>
+    <string name="air_busy">O canal está ocupado. Tente daqui a pouco.</string>
+    <string name="discover_rest">Espere %1$d s para procurar de novo.</string>
+    <string name="announce_rest">Seu rádio se anunciou há pouco. Espere %1$d min.</string>
+    <string name="discover_waiting">Procurando quem ouve você…</string>
+    <string name="discover_none">Ninguém respondeu</string>
+    <string name="discover_none_text">Pode não haver ninguém ao alcance direto, ou o canal estava ocupado. No MeshCore só os repetidores com firmware recente respondem. Tente de novo daqui a pouco.</string>
+    <string name="discover_there">ouviu você com SNR %1$.1f dB</string>
+    <string name="discover_back">você o ouviu com %1$.1f dB</string>
+    <plurals name="discover_found">
+        <item quantity="one">Ouviu você agora: %1$d nó</item>
+        <item quantity="many">Ouviram você agora: %1$d nós</item>
+        <item quantity="other">Ouviram você agora: %1$d nós</item>
+    </plurals>
     <string name="active_accept">Ligar</string>
     <string name="active_accept_best">Ligar (recomendado)</string>
     <string name="stall">Última gravação: %1$s. %2$s</string>
