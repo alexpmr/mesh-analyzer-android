@@ -45,6 +45,13 @@ Só registro. Itens ditados pelo mantenedor:
   - **Modelo desconhecido ou sem figura:** um desenho neutro de rádio, com o nome do modelo ao lado, sem chutar um parecido.
   - **MeshCore:** o anúncio de um nó diz a função, não o modelo da placa, então não há foto a mostrar para os outros nós. Só o rádio conectado informa o modelo, como texto livre. Para os demais, o desenho da função. O `flasher.meshcore.dev` (MIT) tem algumas figuras próprias, mas isso não resolve a falta do modelo.
   - A lista envelhece: atualizar as figuras a cada versão do app, com um script no repositório.
+- **Mostrar todos os canais do rádio em Mensagens, também os que têm chave** (28/12/2026, relato que o mantenedor passou: "sinto falta no app de consultar e receber mensagem dos canais da rede que tem chave de criptografia [...] vem canal 0, canal 1 etc mas só vai aparecer se você receber uma mensagem direta").
+  - **Como está na 0.5.0, visto no código:** o app lê do rádio todos os canais ligados, com chave ou sem. A lista de Mensagens só mostra conversa que já tem mensagem (`Inbox.talks`, em `Messages.kt`), por pedido da 0.4.0 ("só mostrar os nós e canais que tiveram mensagens"). O canal vazio só aparece em "Nova conversa", onde já dá para abrir e escrever.
+  - **Proposta:** a lista mostra sempre os canais ligados no rádio, no alto, mesmo vazios, com "Nenhuma mensagem ainda". Os nós continuam só com mensagem. Isso muda, só para os canais, o pedido da 0.4.0.
+  - **Nomes:** "Canal 0" e "Canal 1" aparecem quando o app não tem o nome do canal guardado para aquele rádio. No Meshtastic, todo canal sem nome recebe o nome da predefinição (`channelNames`, em `MeshRadio.kt`), então dois canais sem nome ficam iguais. Mostrar o nome e o número, e um cadeado em quem tem chave própria. A chave não aparece na lista.
+  - **MeshCore:** `readChannels` para no primeiro canal que o rádio não responde, e os seguintes somem. Pedir de novo antes de desistir e seguir para o próximo.
+  - **Limite:** quem abre a mensagem é o rádio. Canal cuja chave não está gravada nele não pode ser lido pelo app; dizer isso na tela, com atalho para os canais em Configurar o rádio.
+  - **A confirmar com quem relatou:** rede (Meshtastic ou MeshCore), versão do app e se o canal já está gravado no rádio.
 
 ## 0.5.0
 
