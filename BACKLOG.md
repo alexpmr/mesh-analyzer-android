@@ -32,6 +32,20 @@ Falta testar com rádio real:
 - Mensagem longa em conversa direta e em canal: ordem, ritmo e o que acontece se o rádio cai no meio.
 - A lista de Conexões: rádio que liga, desliga ou está em uso por outro app, e a procura com o app já conectado.
 
+## Depois da 0.5.0
+
+Só registro. Itens ditados pelo mantenedor:
+
+- **Foto pequena do rádio junto com o modelo de cada nó** (28/12/2026: "mostrar uma foto pequena junto com o modelo do rádio dos nós", "só que menor", com uma tela do Web Flasher do Meshtastic como exemplo). Vale também para a versão do PC, registrada no `BACKLOG.md` de lá.
+  - **Onde (proposta):** 24 dp ao lado do modelo na tabela da aba Nós, 56 dp nos detalhes do nó, 32 dp no cartão que abre ao tocar em um nó no mapa. O exemplo tem cerca de 130 pontos de largura. Os marcadores do mapa continuam com o desenho da função.
+  - **Origem:** desenhos SVG do repositório `meshtastic/web-flasher`, em `public/img/devices`, e a lista `public/data/hardware-list.json`, que liga o modelo (`hwModelSlug`, o mesmo nome que o app já guarda) à figura.
+  - **Licença:** o repositório é GPL-3.0, compatível com a do app. Não há licença à parte para as figuras. Incluir o crédito e a origem no app e no repositório. O código não cede marcas: algumas figuras trazem o logotipo do fabricante, e o app só as mostra para identificar o rádio. Deixar de fora `meshtasticd_tux.svg` (rádio em Linux), que diz "All rights reserved" no próprio arquivo e traz o logotipo do Meshtastic; usar o desenho neutro.
+  - **Cobertura, medida em 28/12/2026:** 113 modelos na lista, 92 com figura. Ficam sem, entre outros, Heltec V1 e V2, T-LoRa V1 e V2, Nano G1 e Station G1. Sete modelos têm mais de uma figura, conforme a caixa ou a versão, e o nó só informa o modelo: usar a primeira. Uma figura citada na lista não existe no repositório.
+  - **Peso:** os 101 SVG somam 6,9 MB. Convertidos para WebP de 144 pontos, cerca de 0,3 MB. Levar dentro do app, sem baixar nada pela internet, para funcionar sem rede e não contar a ninguém que rádios a pessoa vê.
+  - **Modelo desconhecido ou sem figura:** um desenho neutro de rádio, com o nome do modelo ao lado, sem chutar um parecido.
+  - **MeshCore:** o anúncio de um nó diz a função, não o modelo da placa, então não há foto a mostrar para os outros nós. Só o rádio conectado informa o modelo, como texto livre. Para os demais, o desenho da função. O `flasher.meshcore.dev` (MIT) tem algumas figuras próprias, mas isso não resolve a falta do modelo.
+  - A lista envelhece: atualizar as figuras a cada versão do app, com um script no repositório.
+
 ## 0.5.0
 
 Itens ditados pelo mantenedor em 27/12/2026 e versão pedida no mesmo dia ("gere nova versão android"). No código, PR 17. O levantamento de cada item está no histórico deste arquivo, antes deste texto.
