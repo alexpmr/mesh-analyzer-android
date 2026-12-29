@@ -27,6 +27,8 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import okio.ByteString
+import okio.ByteString.Companion.decodeHex
 import okio.ByteString.Companion.encodeUtf8
 import org.meshtastic.proto.Channel
 import org.meshtastic.proto.Config.LoRaConfig
@@ -261,9 +263,16 @@ internal fun textPacket(id: Int, talk: Talk, text: String, reactsTo: Int = 0): M
         .apply { if (reactsTo != 0) reply_id(reactsTo).emoji(1) }.build()
 }.build()
 
-/** The names of the channels in use. One without a name is called after the radio's [preset], as in the official app. */
-fun channelNames(channels: List<Channel>, preset: String?): Map<Int, String> =
+/** What a channel of the radio is called, which may be nothing, and whether only those who were given its key can read it. */
+data class ChannelFacts(val name: String, val hasOwnKey: Boolean = false)
+
+// One byte, or none, stands for a key that every radio knows, and this is the one that they do.
+private val usualKey = "d4f1bb3a20290759f0bcffabcf4e6901".decodeHex()
+
+/** The channels in use. One without a name is called after the radio's [preset], as in the official app. */
+fun channelsIn(channels: List<Channel>, preset: String?): Map<Int, ChannelFacts> =
     channels.filter { it.role != Channel.Role.DISABLED }.associate { channel ->
         val usual = preset.orEmpty().split('_').joinToString("") { word -> word.lowercase().replaceFirstChar(Char::uppercase) }
-        channel.index to channel.settings?.name.orEmpty().ifEmpty { usual.ifEmpty { "Canal ${channel.index}" } }
+        val key = channel.settings?.psk ?: ByteString.EMPTY
+        channel.index to ChannelFacts(channel.settings?.name.orEmpty().ifEmpty { usual }, key.size > 1 && key != usualKey)
     }

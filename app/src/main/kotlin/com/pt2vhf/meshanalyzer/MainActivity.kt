@@ -59,6 +59,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -74,6 +75,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -91,6 +93,7 @@ import androidx.lifecycle.withResumed
 import com.pt2vhf.meshanalyzer.core.Area
 import com.pt2vhf.meshanalyzer.core.CoverageGrid
 import com.pt2vhf.meshanalyzer.core.NodeFacts
+import com.pt2vhf.meshanalyzer.core.Spot
 import com.pt2vhf.meshanalyzer.core.isNode
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -240,6 +243,8 @@ private fun MainScreen(
     var checkedAt by rememberSaveable { mutableStateOf<Long?>(null) }
     var newer by rememberSaveable { mutableStateOf<String?>(null) }
     var configuring by rememberSaveable { mutableStateOf(false) }
+    // Where the settings open; null is the list of pages.
+    var settingsPage by rememberSaveable { mutableStateOf<Page?>(null) }
     var insight by rememberSaveable { mutableStateOf<Insight?>(null) }
     var denied by rememberSaveable { mutableStateOf(false) }
     var quitting by rememberSaveable { mutableStateOf(false) }
@@ -352,6 +357,7 @@ private fun MainScreen(
             tab == Tab.MESSAGES && talk != null -> talk = null
             tab == Tab.NODES && picked != null -> picked = null
             tab != Tab.MAP -> tab = Tab.MAP
+            app.tools.isOpen -> app.tools.close()
             else -> quitting = true
         }
     }
@@ -376,13 +382,40 @@ private fun MainScreen(
     }
     val coverageOnly by app.settings.coverageOnly.on.collectAsStateWithLifecycle()
     val showOwn by app.settings.showCoverage.on.collectAsStateWithLifecycle()
+    val look by app.settings.mapLook.value.collectAsStateWithLifecycle()
+    val showRelief by app.settings.showRelief.on.collectAsStateWithLifecycle()
+    val reliefCut by app.settings.reliefCut.value.collectAsStateWithLifecycle()
+    val reliefOpacity by app.settings.reliefOpacity.value.collectAsStateWithLifecycle()
+    val reliefColor by app.settings.reliefColor.value.collectAsStateWithLifecycle()
     val showPublic by app.settings.showPublic.on.collectAsStateWithLifecycle()
     val radioLinks by app.settings.radioLinks.value.collectAsStateWithLifecycle()
     val mqttLinks by app.settings.mqttLinks.value.collectAsStateWithLifecycle()
+    val tools = app.tools
+    var choosingTool by rememberSaveable { mutableStateOf(false) }
+    val phoneName = stringResource(R.string.link_phone)
+    // From a place to this radio, or to this phone while the radio has none; when neither is known, the person says to where.
+    fun analyzeFrom(end: LinkEnd) = scope.launch {
+        val ownRadio = withContext(Dispatchers.IO) { app.mesh.nodes().find { it.num == app.settings.ownNode.value } }?.end
+        val phone = RecorderService.place.value?.let { LinkEnd(Spot(it.lat, it.lon), phoneName) }
+        val here = ownRadio?.takeIf { it.node != end.node } ?: phone
+        tab = Tab.MAP
+        camera.route = null
+        tools.openLink(here, end, usualSetup())
+        val spots = listOfNotNull(here, end).map { it.spot }
+        if (spots.size == 2) frame(Area(spots.minOf { it.lat }, spots.minOf { it.lon }, spots.maxOf { it.lat }, spots.maxOf { it.lon })) else camera.show(end.spot.lat, end.spot.lon)
+    }
+    SideEffect {
+        camera.tool = tools.picture(palette)
+        camera.relief = if (showRelief) ReliefLook(reliefCut, reliefOpacity, reliefColor) else null
+        camera.onDrag = tools::drag
+        camera.onTool = if (!tools.takesTaps) null else { spot, num ->
+            scope.launch { tools.tap(spot, num?.let { withContext(Dispatchers.IO) { app.mesh.nodes().find { node -> node.num == it } } }?.end) }
+        }
+    }
     camera.onNode = { node = it }
     camera.onMark = { mark = it }
     camera.onMenu = { menu = it }
-    camera.onPlace = { passes, signal, heardBack -> Toast.makeText(context, context.placeText(passes, signal, heardBack), Toast.LENGTH_LONG).show() }
+    camera.onPlace = { passes, signal, heardBack, noise -> Toast.makeText(context, context.placeText(passes, signal, heardBack, noise), Toast.LENGTH_LONG).show() }
     LaunchedEffect(Unit) { lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { keepRadar(app.settings, camera) } }
     LaunchedEffect(Unit) { lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { context.showNetwork(app, camera) } }
     val ownNode by app.settings.ownNode.collectAsStateWithLifecycle()
@@ -394,7 +427,7 @@ private fun MainScreen(
             // The map stays under the other tabs, so that it does not load again.
             Box(Modifier.fillMaxSize().then(if (tab == Tab.MAP) Modifier else Modifier.clearAndSetSemantics {})) {
                 CoverageMap(
-                    camera, coverage.geoJson, privateAreas, darkMap, headingUp, located, recorder.hasFix, showOwn, showPublic,
+                    camera, coverage.geoJson, privateAreas, darkMap, headingUp, located, recorder.hasFix, showOwn, showPublic, look,
                     LinkLooks(radioLinks, mqttLinks), Modifier.fillMaxSize(),
                 )
                 Column(
@@ -416,6 +449,7 @@ private fun MainScreen(
                         )
                     }
                     MapButton(R.drawable.ic_layers, R.string.layers) { layers = true }
+                    MapButton(R.drawable.ic_tools, R.string.tools) { choosingTool = true }
                     MapButton(
                         if (headingUp) R.drawable.ic_heading_up else R.drawable.ic_north_up,
                         if (headingUp) R.string.turn_north_up else R.string.turn_heading_up,
@@ -434,17 +468,24 @@ private fun MainScreen(
                 }
                 var hidden by rememberSaveable { mutableStateOf<Phase?>(null) }
                 LaunchedEffect(recorder.phase) { if (recorder.phase != hidden) hidden = null }
-                camera.route?.takeIf { !recorder.needsPerson || recorder.phase == hidden }?.let {
+                if (tools.isOpen) ToolPanel(app, tools, camera, { camera.show(it.lat, it.lon) }, { analyzeFrom(it) }, Modifier.align(Alignment.BottomCenter).padding(12.dp))
+                camera.route?.takeIf { !tools.isOpen && !recorder.needsPerson || recorder.phase == hidden }?.let {
                     RouteNote(it, routeNames, { camera.route = null }, Modifier.align(Alignment.BottomCenter).padding(12.dp))
                 }
-                discovery?.takeIf { camera.route == null && (!recorder.needsPerson || recorder.phase == hidden) }?.let { search ->
+                discovery?.takeIf { !tools.isOpen && camera.route == null && (!recorder.needsPerson || recorder.phase == hidden) }?.let { search ->
                     DiscoveryNote(app, search, { node = it }, RecorderService::endSearch, Modifier.align(Alignment.BottomCenter).padding(12.dp))
                 }
-                if (camera.route == null && discovery == null && (!recorder.needsPerson || recorder.phase == hidden)) {
+                if (!tools.isOpen && camera.route == null && discovery == null && (!recorder.needsPerson || recorder.phase == hidden)) {
                     // Above what the map has to say of its makers.
-                    MapNote(app, camera, hasLegend = showOwn || showPublic, Modifier.align(Alignment.BottomCenter).padding(start = 12.dp, end = 12.dp, bottom = 32.dp))
+                    Column(
+                        Modifier.align(Alignment.BottomCenter).padding(start = 12.dp, end = 12.dp, bottom = 32.dp),
+                        Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally,
+                    ) {
+                        if (camera.relief != null) ReliefBar(app.settings, camera.isReliefMissing)
+                        MapNote(app, camera, hasLegend = showOwn || showPublic, Modifier)
+                    }
                 }
-                if (recorder.needsPerson && recorder.phase != hidden) {
+                if (!tools.isOpen && recorder.needsPerson && recorder.phase != hidden) {
                     Surface(
                         Modifier.align(Alignment.BottomCenter).padding(12.dp),
                         RoundedCornerShape(12.dp),
@@ -467,7 +508,18 @@ private fun MainScreen(
                         when (tab) {
                             Tab.MAP -> Unit
                             Tab.NODES -> NodesScreen(app, picked?.toSet(), { picked = it?.toList() }, { configuring = true }, { menu = it }) { node = it }
-                            Tab.MESSAGES -> MessagesScreen(app, talk, { talk = it }, { configuring = true }, { menu = it }) { node = it }
+                            Tab.MESSAGES -> MessagesScreen(
+                                app,
+                                talk,
+                                onOpen = { talk = it },
+                                onSettings = { configuring = true },
+                                onChannels = {
+                                    settingsPage = Page.DEVICE
+                                    configuring = true
+                                },
+                                onMenu = { menu = it },
+                                onNode = { node = it },
+                            )
                             Tab.TRAFFIC -> TrafficScreen(app) { configuring = true }
                         }
                     }
@@ -532,6 +584,10 @@ private fun MainScreen(
                 tab = Tab.MESSAGES
             },
             onRoute = ::showRoute,
+            onAnalyze = {
+                node = null
+                analyzeFrom(it)
+            },
             onDismiss = { node = null },
         )
     }
@@ -548,6 +604,19 @@ private fun MainScreen(
             onDismiss = { answer = null },
         )
     }
+    if (choosingTool) {
+        ToolsDialog(
+            app.settings,
+            onLink = {
+                camera.route = null
+                tools.openLink(null, null, usualSetup())
+            },
+            onPlaces = {
+                camera.route = null
+                tools.openArea()
+            },
+        ) { choosingTool = false }
+    }
     if (layers) LayersDialog(app.settings, camera.mesh?.counts ?: MapCounts()) { layers = false }
     mark?.let { MarkDialog(app, it) { mark = null } }
     if (connecting) {
@@ -555,9 +624,13 @@ private fun MainScreen(
             recorder,
             coverageOnly,
             coverage.counts,
+            look,
             radio,
             onStart = { request(Next.RECORD) },
-            onStop = { RecorderService.stop(context) },
+            onStop = {
+                RecorderService.stop(context)
+                RecorderService.tellWaiting(context)
+            },
             onChoose = {
                 connecting = false
                 request(Next.RADIOS)
@@ -720,7 +793,11 @@ private fun MainScreen(
             ),
             setShare,
             latest,
-        ) { configuring = false }
+            settingsPage,
+        ) {
+            configuring = false
+            settingsPage = null
+        }
     }
     newer?.takeIf { accepted && !covered }?.let { version ->
         val fromPlay = remember { context.isFromPlay() }
@@ -749,7 +826,11 @@ private fun MainScreen(
         AlertDialog(
             onDismissRequest = { quitting = false },
             title = { Text(stringResource(R.string.quit_title)) },
-            text = { Text(stringResource(if (recorder.running) R.string.quit_recording else R.string.quit_text)) },
+            text = {
+                val waiting by remember(ownNode) { app.mesh.watch { ownNode?.let(::countWaiting) ?: 0 } }.collectAsStateWithLifecycle(0)
+                val said = stringResource(if (recorder.running) R.string.quit_recording else R.string.quit_text)
+                Text(if (waiting == 0) said else said + "\n\n" + pluralStringResource(R.plurals.left_waiting, waiting, waiting))
+            },
             confirmButton = { TextButton(onClick = quit) { Text(stringResource(R.string.quit)) } },
             dismissButton = { TextButton(onClick = { quitting = false }) { Text(stringResource(R.string.cancel)) } },
         )
@@ -781,17 +862,19 @@ private fun MapButton(@DrawableRes icon: Int, @StringRes label: Int, onClick: ()
     }
 }
 
-private fun Context.placeText(passes: Int, signal: Float, heardBack: Boolean) = listOfNotNull(
+private fun Context.placeText(passes: Int, signal: Float, heardBack: Boolean, noise: Float?) = listOfNotNull(
     resources.getQuantityString(
         R.plurals.place_passes, passes, passes,
         getString(if (signal >= 0.8f) R.string.place_strong else if (signal >= 0.5f) R.string.place_fair else R.string.place_weak),
     ),
     if (heardBack) getString(R.string.place_heard) else null,
+    noise?.let { getString(R.string.place_noise, it) },
 ).joinToString(" ")
 
 /** What the colours mean, and the latest packet heard while the map shows the traffic. */
 @Composable
 private fun MapNote(app: AnalyzerApp, camera: MapCamera, hasLegend: Boolean, modifier: Modifier) {
+    val look by app.settings.mapLook.value.collectAsStateWithLifecycle()
     var seen by remember { mutableStateOf<String?>(null) }
     val isShown = camera.traffic != null
     val context = LocalContext.current
@@ -814,7 +897,7 @@ private fun MapNote(app: AnalyzerApp, camera: MapCamera, hasLegend: Boolean, mod
     Surface(modifier, RoundedCornerShape(12.dp), MaterialTheme.colorScheme.surface.copy(alpha = 0.85f)) {
         Column(Modifier.padding(horizontal = 12.dp, vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             seen?.let { Text(it, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-            if (hasLegend) Legend()
+            if (hasLegend) Legend(look)
         }
     }
 }

@@ -73,7 +73,7 @@ private const val PRIVACY_URL = "https://www.pt2vhf.com/privacidade-meshanalyzer
 private val keptDays = listOf(1, 7, 30, 90, 180, 365, 730, 1825, 0)
 private val keptPackets = listOf(20_000, 50_000, 100_000, 500_000)
 
-private enum class Page(@param:StringRes val label: Int, @param:StringRes val about: Int) {
+internal enum class Page(@param:StringRes val label: Int, @param:StringRes val about: Int) {
     CONNECTIONS(R.string.page_connections, R.string.page_connections_about),
     DEVICE(R.string.page_device, R.string.page_device_about),
     MAP(R.string.map, R.string.page_map_about),
@@ -103,8 +103,16 @@ class RadioChoices(
 )
 
 @Composable
-fun SettingsScreen(app: AnalyzerApp, camera: MapCamera, radios: RadioChoices, setShare: (Boolean) -> Unit, latest: Latest?, onDismiss: () -> Unit) {
-    var page by rememberSaveable { mutableStateOf<Page?>(null) }
+internal fun SettingsScreen(
+    app: AnalyzerApp,
+    camera: MapCamera,
+    radios: RadioChoices,
+    setShare: (Boolean) -> Unit,
+    latest: Latest?,
+    start: Page?,
+    onDismiss: () -> Unit,
+) {
+    var page by rememberSaveable { mutableStateOf(start) }
     // It starts as soon as the settings open, so that the radios are there when their page is.
     var round by rememberSaveable { mutableIntStateOf(0) }
     val search = rememberRadioSearch(radios.known.map { it.address }.toSet(), radios.canSearch && (page == null || page == Page.CONNECTIONS), round)

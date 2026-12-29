@@ -244,8 +244,34 @@ adb exec-out screencap -p > smoke/charts.png
 tap 'Fechar'
 tap 'Análise de enlace'
 adb exec-out screencap -p > smoke/link.png
-screen_has 'Consultar o relevo'
+tap 'Consultar o relevo e analisar'
+# The ground comes from the internet.
+sleep 10
+adb exec-out screencap -p > smoke/link-map.png
+tap 'Ver o resultado'
+adb exec-out screencap -p > smoke/link-result.png
+screen_has 'Azimute'
 tap 'Fechar'
+tap 'Fechar'
+tap 'Ferramentas'
+adb exec-out screencap -p > smoke/tools.png
+tap 'Melhor lugar para um nó'
+tap 'Usar a área da tela'
+tap 'Procurar os pontos altos'
+sleep 10
+adb exec-out screencap -p > smoke/places.png
+tap 'Ver a lista'
+adb exec-out screencap -p > smoke/places-list.png
+screen_has 'de altitude'
+tap 'Fechar'
+tap 'Fechar'
+tap 'Ferramentas'
+tap 'Relevo com corte'
+sleep 5
+adb exec-out screencap -p > smoke/relief.png
+screen_has 'Relevo acima de 1000 m'
+tap 'Nós'
+tap 'Repetidor Teste'
 tap 'Ver no mapa'
 adb exec-out screencap -p > smoke/node-on-map.png
 tap 'Mensagens'

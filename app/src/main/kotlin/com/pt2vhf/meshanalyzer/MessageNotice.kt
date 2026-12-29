@@ -47,7 +47,7 @@ suspend fun Context.notifyMessage(message: Message, own: Int) {
     val (names, channel) = withContext(Dispatchers.IO) {
         val nodes = store.nodes().associateBy { it.num }
         nodes to when (val talk = message.talk) {
-            is Talk.Channel -> store.channels(own)[talk.index] ?: talk.index.toString()
+            is Talk.Channel -> store.channels(own)[talk.index]?.name?.ifEmpty { null } ?: talk.index.toString()
             // In a room it is someone else who writes.
             is Talk.Private -> talk.node.takeIf { it != message.from }?.let(nodes::titleOf)
         }

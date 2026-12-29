@@ -50,6 +50,9 @@ enum class MapTheme { AUTO, LIGHT, DARK }
 /** Which of the two kinds of network the map shows. */
 enum class MapNetwork { ALL, MESHTASTIC, MESHCORE }
 
+/** How the map shows the coverage: from the most confirmed to the least, by the signal of each place, or by the noise under it. */
+enum class MapLook { HEAT, POINTS, NOISE }
+
 enum class LineKind { SOLID, DASHED, DOTTED }
 
 /** How links are drawn on the map. */
@@ -153,6 +156,7 @@ class Settings(context: Context, name: String = "settings") {
     val coverageOnly = Option(prefs, "coverage_only")
 
     val showCoverage = Option(prefs, "show_coverage", usual = true)
+    val mapLook = prefs.oneOf("map_look", MapLook.HEAT)
     val showPublic = Option(prefs, "show_public", usual = true)
     val showNodes = Option(prefs, "show_nodes", usual = true)
     val showLinks = Option(prefs, "show_links", usual = true)
@@ -166,6 +170,15 @@ class Settings(context: Context, name: String = "settings") {
     val trafficSpeed = prefs.number("traffic_speed", 100)
     val showRoutes = Option(prefs, "show_routes", usual = true)
     val showRadar = Option(prefs, "show_radar")
+    /** The ground above a height, painted over the map. In metres and in percent. */
+    val showRelief = Option(prefs, "show_relief")
+    val reliefCut = prefs.number("relief_cut", 1_000)
+    val reliefTop = prefs.number("relief_top", 3_000)
+    val reliefOpacity = prefs.number("relief_opacity", 65)
+    val reliefColor = prefs.number("relief_color", RELIEF_COLOR)
+
+    /** Whether the person knows where the heights of the ground come from, and what is told to have them. */
+    val terrainTold = Option(prefs, "terrain_told")
     val mapNetwork = prefs.oneOf("map_network", MapNetwork.ALL)
 
     /** In percent. */

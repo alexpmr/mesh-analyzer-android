@@ -13,6 +13,7 @@ import com.pt2vhf.meshanalyzer.core.CoreReaction
 import com.pt2vhf.meshanalyzer.core.EVERYONE
 import com.pt2vhf.meshanalyzer.core.Link
 import com.pt2vhf.meshanalyzer.core.LinkKind
+import com.pt2vhf.meshanalyzer.core.KEEP_AWAY_MS
 import com.pt2vhf.meshanalyzer.core.KEEP_CHANNEL_MS
 import com.pt2vhf.meshanalyzer.core.KEEP_MS
 import com.pt2vhf.meshanalyzer.core.MAX_CHANNEL_TRIES
@@ -23,6 +24,7 @@ import com.pt2vhf.meshanalyzer.core.Receipt
 import com.pt2vhf.meshanalyzer.core.RepeaterHealth
 import com.pt2vhf.meshanalyzer.core.Vital
 import com.pt2vhf.meshanalyzer.core.coreHash
+import com.pt2vhf.meshanalyzer.core.directSignal
 import com.pt2vhf.meshanalyzer.core.heardAt
 import com.pt2vhf.meshanalyzer.core.mergeFavorites
 import com.pt2vhf.meshanalyzer.core.repeatersIn
@@ -132,6 +134,11 @@ data class Message(
 data class Conversation(val latest: Message, val unread: Int)
 
 /** [isBlocked] is one with what a blocked node wrote, which is not to be shown. */
+/** The middle SNR and RSSI of [count] packets heard straight from a node. */
+data class HeardLink(val count: Int, val snr: Float, val rssi: Int)
+
+private const val MAX_HEARD = 5_000
+
 data class HeardPacket(val id: Long, val time: Long, val packet: MeshPacket, val isBlocked: Boolean = false)
 
 /** [seenAt] is when it was last known to work. */
@@ -188,7 +195,9 @@ class MeshStore(private val context: Context, @Volatile var keptPackets: Int = 1
         if (oldVersion < 4) upgradeTo4(db)
         if (oldVersion < 5) upgradeTo5(db)
         // Those the person does not want to read, with the name each had then.
-        db.execSQL("CREATE TABLE blocked (num INTEGER PRIMARY KEY, name TEXT, core INTEGER NOT NULL)")
+        if (oldVersion < 6) db.execSQL("CREATE TABLE blocked (num INTEGER PRIMARY KEY, name TEXT, core INTEGER NOT NULL)")
+        // Whether only those who were given the key can read the channel.
+        db.execSQL("ALTER TABLE channel ADD COLUMN own_key INTEGER NOT NULL DEFAULT 0")
     }
 
     private fun upgradeTo5(db: SQLiteDatabase) {
@@ -391,22 +400,33 @@ class MeshStore(private val context: Context, @Volatile var keptPackets: Int = 1
 
     /**
      * The messages that meet [condition] did not arrive: those that still can are sent again later, and the others become
-     * [end]. In a channel that is when nobody was heard repeating them.
+     * [end]. In a channel that is when nobody was heard repeating them. For [counts], see [tooLate].
      */
-    private fun SQLiteDatabase.giveUp(end: Delivery, nowMillis: Long, condition: String) {
+    private fun SQLiteDatabase.giveUp(end: Delivery, nowMillis: Long, condition: String, counts: String = "1") {
         if (!keepsUndelivered) return execSQL("UPDATE message SET delivery = '${end.name}' WHERE $condition")
-        val canWait = "reaction = 0 AND once = 0 AND tries < CASE WHEN peer IS NULL THEN $MAX_CHANNEL_TRIES ELSE $MAX_TRIES END AND NOT ${tooLate(nowMillis)}"
+        val canWait = "reaction = 0 AND once = 0 AND tries < CASE WHEN peer IS NULL THEN $MAX_CHANNEL_TRIES ELSE $MAX_TRIES END AND NOT ${tooLate(nowMillis, counts)}"
         fun after(inChannel: Boolean, tries: Int) = (1..<tries).joinToString(" ", "CASE tries ", " END") { "WHEN $it THEN ${nowMillis + resendAfter(it, inChannel)}" }
         val due = "CASE WHEN peer IS NULL THEN ${after(true, MAX_CHANNEL_TRIES)} ELSE ${after(false, MAX_TRIES)} END"
         execSQL("UPDATE message SET due = $due, delivery = CASE WHEN $canWait THEN 'WAITING' ELSE '${end.name}' END WHERE $condition")
     }
 
-    private fun tooLate(nowMillis: Long) =
-        "(COALESCE(began, time) < ${nowMillis - KEEP_MS} OR peer IS NULL AND COALESCE(first, $nowMillis) < ${nowMillis - KEEP_CHANNEL_MS})"
+    /** Whether it has been long enough: the time with its radio, for the messages where that [counts], and all of it for any. */
+    private fun tooLate(nowMillis: Long, counts: String = "1") =
+        "($counts AND COALESCE(first, $nowMillis) < CASE WHEN peer IS NULL THEN ${nowMillis - KEEP_CHANNEL_MS} ELSE ${nowMillis - KEEP_MS} END " +
+            "OR COALESCE(began, time) < ${nowMillis - KEEP_AWAY_MS})"
 
-    /** Leaves out of the time that the messages of [radio] have waited the [away] that it was not here. */
-    fun waitLonger(radio: Int, away: Long, nowMillis: Long) =
-        change { execSQL("UPDATE message SET first = MIN(first + $away, $nowMillis) WHERE radio = $radio AND delivery = 'WAITING'") }
+    /** Leaves out of the time that the messages of [radio] have waited the [away] that it was not here, also of one cut short on its way. */
+    fun waitLonger(radio: Int, away: Long, nowMillis: Long) = change {
+        execSQL("UPDATE message SET first = MIN(first + $away, $nowMillis) WHERE radio = $radio AND delivery IN ('WAITING', 'SENDING', 'SENT', 'REPEATED')")
+    }
+
+    /** Makes everything that waits for [radio] due, as after a long time without it there is no reason to wait more. */
+    fun bringForward(radio: Int, nowMillis: Long) =
+        change { execSQL("UPDATE message SET due = $nowMillis WHERE radio = $radio AND delivery = 'WAITING' AND due > $nowMillis") }
+
+    /** How many messages still wait to go through [radio], or are on their way with nothing heard of them. */
+    fun countWaiting(radio: Int): Int =
+        query("SELECT COUNT(*) FROM message WHERE radio = $radio AND reaction = 0 AND once = 0 AND delivery IN ('WAITING', 'SENDING')") { getInt(0) }.single()
 
     /**
      * Gives up on answers to what was sent before [before], and on what has waited for too long. The time only counts for the
@@ -414,12 +434,13 @@ class MeshStore(private val context: Context, @Volatile var keptPackets: Int = 1
      */
     fun expire(before: Long, nowMillis: Long, connected: Int?) = change {
         val old = "COALESCE(tried, time) < $before"
-        giveUp(Delivery.UNCONFIRMED, nowMillis, "$old AND delivery = 'SENT'")
-        giveUp(Delivery.FAILED, nowMillis, "$old AND delivery = 'SENDING'")
+        val counts = "radio IS ${connected ?: "NULL"}"
+        giveUp(Delivery.UNCONFIRMED, nowMillis, "$old AND delivery = 'SENT'", counts)
+        giveUp(Delivery.FAILED, nowMillis, "$old AND delivery = 'SENDING'", counts)
         // Someone repeated it, but the one it is for did not confirm. In a channel that is all there is to know.
-        if (keepsUndelivered) giveUp(Delivery.UNCONFIRMED, nowMillis, "$old AND delivery = 'REPEATED' AND peer IS NOT NULL AND NOT ${tooLate(nowMillis)}")
+        if (keepsUndelivered) giveUp(Delivery.UNCONFIRMED, nowMillis, "$old AND delivery = 'REPEATED' AND peer IS NOT NULL AND NOT ${tooLate(nowMillis, counts)}", counts)
         // One that still waits for its radio was never sent, so it does not count as sent again.
-        val isOver = "(${tooLate(nowMillis)} AND (radio = ${connected ?: "NULL"} OR COALESCE(began, time) < ${nowMillis - KEEP_MS}))"
+        val isOver = tooLate(nowMillis, counts)
         stopWaiting(if (keepsUndelivered) isOver else "(tries > 0 OR $isOver)")
     }
 
@@ -622,12 +643,13 @@ class MeshStore(private val context: Context, @Volatile var keptPackets: Int = 1
         },
     )
 
-    fun setChannels(radio: Int, names: Map<Int, String>) = change {
+    fun setChannels(radio: Int, channels: Map<Int, ChannelFacts>) = change {
         delete("channel", "radio = $radio", null)
-        for ((index, name) in names) execSQL("INSERT INTO channel VALUES (?, ?, ?)", arrayOf<Any?>(radio, index, name))
+        for ((index, channel) in channels) execSQL("INSERT INTO channel VALUES (?, ?, ?, ?)", arrayOf<Any?>(radio, index, channel.name, if (channel.hasOwnKey) 1 else 0))
     }
 
-    fun channels(radio: Int): Map<Int, String> = query("SELECT idx, name FROM channel WHERE radio = $radio ORDER BY idx") { getInt(0) to getString(1) }.toMap()
+    fun channels(radio: Int): Map<Int, ChannelFacts> =
+        query("SELECT idx, name, own_key FROM channel WHERE radio = $radio ORDER BY idx") { getInt(0) to ChannelFacts(getString(1), getInt(2) == 1) }.toMap()
 
     /** The rooms that the person is in with [radio]. */
     fun rooms(radio: Int): Map<Int, CoreAccess> = query("SELECT num, access FROM room WHERE radio = $radio") { getInt(0) to CoreAccess.valueOf(getString(1)) }.toMap()
@@ -702,6 +724,13 @@ class MeshStore(private val context: Context, @Volatile var keptPackets: Int = 1
     fun vitals(node: Int, own: Int, since: Long): Map<Vital, List<Pair<Long, Float>>> =
         query("SELECT time, raw FROM packet WHERE sender = $node AND time >= $since ORDER BY time") { getLong(0) to vitalsIn(MeshPacket.ADAPTER.decode(getBlob(1)), own) }
             .flatMap { (time, told) -> told.map { (vital, value) -> vital to (time to value) } }.groupBy({ it.first }, { it.second })
+
+    /** How this radio has heard [node], with nobody in between, from [since] on: the middle of what was heard, as long as its packets are kept. */
+    fun heardLink(node: Int, since: Long): HeardLink {
+        val signals = query("SELECT raw FROM packet WHERE sender = $node AND time >= $since ORDER BY id DESC LIMIT $MAX_HEARD") { directSignal(MeshPacket.ADAPTER.decode(getBlob(0))) }.filterNotNull()
+        if (signals.isEmpty()) return HeardLink(0, 0f, 0)
+        return HeardLink(signals.size, signals.map { it.first }.sorted()[signals.size / 2], signals.map { it.second }.sorted()[signals.size / 2])
+    }
 
     /** How the repeaters have done from [since] on. */
     fun repeaters(since: Long): List<RepeaterHealth> {
@@ -813,7 +842,7 @@ class MeshStore(private val context: Context, @Volatile var keptPackets: Int = 1
     }
 
     companion object {
-        const val VERSION = 6
+        const val VERSION = 7
 
         /** In a MeshCore channel only the name tells who writes, so there whoever has the name of someone blocked is blocked too. */
         private const val BLOCKED = "SELECT num FROM blocked UNION SELECT node.num FROM node JOIN blocked ON core = 1 AND long_name = name WHERE hardware LIKE 'MeshCore%'"

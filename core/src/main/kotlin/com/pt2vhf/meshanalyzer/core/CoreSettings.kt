@@ -37,6 +37,12 @@ private fun slotKeys(index: Int) = listOf("core.channel$index.name", "core.chann
 /** A channel whose name starts with # is open to who knows the name, as the key comes from it. */
 fun openChannelKey(name: String): ByteString = name.encodeUtf8().sha256().substring(0, SECRET_SIZE)
 
+/** The key of the channel that every MeshCore radio comes with. */
+private val publicKey = "8b3387e9c5cdea6ac9e5edbaa115cd72".decodeHex()
+
+/** Whether anyone may have the key of the channel, instead of only those it was given to. */
+val CoreFrame.Channel.isOpen get() = secret == publicKey || secret == noSecret || name.startsWith('#') && secret == openChannelKey(name)
+
 private fun channelKeyOf(text: String): ByteString? {
     val typed = text.trim()
     val isHex = typed.length == 2 * SECRET_SIZE && typed.all { it.isDigit() || it.lowercaseChar() in 'a'..'f' }

@@ -196,14 +196,14 @@ class CoreTest {
     @Test
     fun `the public map is asked for whole blocks around what is on screen`() {
         assertEquals(
-            "z=15&bbox=-47.900,-15.850,-47.850,-15.750",
+            "noise=1&z=15&bbox=-47.900,-15.850,-47.850,-15.750",
             publicCoverageQuery(Area(-15.81, -47.89, -15.79, -47.87), 14.0),
         )
         assertEquals(
             publicCoverageQuery(Area(-15.81, -47.89, -15.79, -47.87), 14.0),
             publicCoverageQuery(Area(-15.812, -47.888, -15.792, -47.868), 14.2),
         )
-        assertEquals("z=1&bbox=-180.000,-90.000,179.999,89.999", publicCoverageQuery(Area(-85.0, -200.0, 85.0, 200.0), 0.0))
+        assertEquals("noise=1&z=1&bbox=-180.000,-90.000,179.999,89.999", publicCoverageQuery(Area(-85.0, -200.0, 85.0, 200.0), 0.0))
     }
 
     @Test
@@ -412,5 +412,12 @@ class CoreTest {
         val outline = area.outline()
         assertEquals(outline.first(), outline.last())
         for ((lat, lon) in outline) assertEquals(500.0, distanceM(FIX.lat, FIX.lon, lat, lon), 1.0)
+    }
+
+    @Test
+    fun `a typed place is read with points or commas`() {
+        assertEquals(Spot(-15.7939, -47.8828), placeIn("-15.7939, -47.8828"))
+        assertEquals(Spot(-15.7939, -47.8828), placeIn(" -15,7939 -47,8828 "))
+        for (text in listOf("", "-15.7939", "Repetidor 15 47", "95, 10", "10, 200", "1 2 3")) assertNull(text, placeIn(text))
     }
 }

@@ -92,6 +92,10 @@ fun readingOf(packet: MeshPacket, ownNode: Int, lora: LoraSettings, fix: Fix?, n
     )
 }
 
+/** The SNR and the RSSI of [packet] when it came by radio straight from its sender; null when not. */
+fun directSignal(packet: MeshPacket): Pair<Float, Int>? =
+    packet.rx_rssi?.takeIf { it != 0 && packet.hops() == 0 && packet.cameOverLora() && !packet.via_mqtt }?.let { packet.rx_snr to it }
+
 internal fun MeshPacket.hops(): Int? {
     // Firmware older than 2.3 sends no hop_start.
     if (hop_start == 0 || hop_limit > hop_start) return null

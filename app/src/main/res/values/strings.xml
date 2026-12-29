@@ -223,6 +223,20 @@
     <string name="place_strong">Sinal médio bom.</string>
     <string name="place_fair">Sinal médio regular.</string>
     <string name="place_weak">Sinal médio fraco.</string>
+    <string name="place_noise">Ruído estimado: %1$.0f dBm.</string>
+    <string name="look">Como mostrar o mapeamento</string>
+    <string name="look_heat">Mapa de calor</string>
+    <string name="look_points">Pontos</string>
+    <string name="look_noise">Ruído de fundo (estimativa)</string>
+    <string name="look_heat_text">Vermelho é a cobertura mais confirmada e com sinal bom; verde, a menos confirmada.</string>
+    <string name="look_points_text">Um ponto por lugar, com a cor da melhor leitura feita ali. Aqui a cor diz só a força do sinal, então vermelho é sinal fraco, ao contrário do mapa de calor. No mapa público, a cor é a do sinal médio da área.</string>
+    <string name="look_noise_text">Quanto mais escuro, mais ruído. É uma estimativa tirada do RSSI e do SNR, e só existe onde chegou algum sinal mais fraco.</string>
+    <string name="look_weak">Fraco</string>
+    <string name="look_fair">Médio</string>
+    <string name="look_strong">Forte</string>
+    <string name="noise_low">Baixo</string>
+    <string name="noise_mid">Moderado</string>
+    <string name="noise_high">Alto</string>
     <string name="place_heard">A rede também ouviu seu rádio.</string>
     <string name="tests">Modo ativo: %1$d sinais enviados, %2$d ouvidos pela rede</string>
     <string name="tests_busy">. Canal ocupado, aguardando.</string>
@@ -324,10 +338,22 @@
     <string name="messages">Mensagens</string>
     <string name="messages_none">As conversas aparecem depois que um rádio conecta.</string>
     <string name="talk_empty">Nenhuma mensagem</string>
-    <string name="channel_title">Canal %1$s</string>
+    <string name="channel_title">Canal %1$d</string>
+    <string name="channel_named">Canal %1$d · %2$s</string>
+    <string name="channel_locked">Canal com chave própria</string>
+    <string name="channel_empty">Nenhuma mensagem ainda. O que chegar neste canal aparece aqui, e você já pode escrever.</string>
+    <string name="channels_from_radio">Aparecem aqui os canais gravados no rádio. É ele que abre as mensagens, então um canal com chave só funciona depois de gravado nele, com o mesmo nome e a mesma chave.</string>
+    <string name="channels_of_radio">Ver os canais do rádio</string>
     <string name="sender_in_channel">%1$s em %2$s</string>
     <string name="cannot_send">Conecte o rádio desta conversa para enviar mensagens.</string>
-    <string name="will_send_later">O rádio desta conversa não está conectado. A mensagem fica na fila e sai quando ele conectar, em até 24 horas.</string>
+    <string name="will_send_later">O rádio desta conversa não está conectado. A mensagem fica na fila, mesmo com o app fechado, e sai quando ele conectar, em até 3 dias.</string>
+    <string name="will_send_other_radio">Há outro rádio conectado. A mensagem fica na fila e sai quando o rádio desta conversa conectar, em até 3 dias.</string>
+    <string name="will_send_coverage_only">Com “Só cobertura” ligado, o app não envia mensagens. A sua fica na fila e sai depois que você desligar essa opção em Configurações > Conexões, em até 3 dias.</string>
+    <plurals name="left_waiting">
+        <item quantity="one">%1$d mensagem ainda não saiu. Ela fica guardada e o app volta a tentar quando for aberto e conectar ao rádio, em até 3 dias.</item>
+        <item quantity="many">%1$d de mensagens ainda não saíram. Elas ficam guardadas e o app volta a tentar quando for aberto e conectar ao rádio, em até 3 dias.</item>
+        <item quantity="other">%1$d mensagens ainda não saíram. Elas ficam guardadas e o app volta a tentar quando for aberto e conectar ao rádio, em até 3 dias.</item>
+    </plurals>
     <string name="write_here">Mensagem</string>
     <string name="pieces_of">Texto longo: vai em %1$d mensagens (%2$d bytes)</string>
     <string name="pieces_too_many">Não cabe em %1$d mensagens. Encurte o texto.</string>
@@ -593,7 +619,7 @@
     <string name="fact_tries">Envios</string>
     <string name="see_route">Ver o nó e a rota</string>
     <string name="keep_undelivered">Insistir quando a mensagem não chega</string>
-    <string name="keep_undelivered_text">Uma mensagem particular sem confirmação vai de novo sozinha: em 2 minutos, depois em intervalos cada vez maiores, e também quando o nó é ouvido. O app insiste por até 24 horas. Se só a confirmação se perdeu, quem recebe pode ver a mensagem repetida.\n\nEm canais, vai de novo quando nenhum nó foi ouvido repetindo a mensagem, por até 6 horas. Quem já recebeu quase sempre não a vê outra vez.\n\nCom o canal ocupado, ele espera. O tempo com o rádio desconectado não conta, até o limite de 24 horas.</string>
+    <string name="keep_undelivered_text">Uma mensagem particular sem confirmação vai de novo sozinha: em 2 minutos, depois em intervalos cada vez maiores, e também quando o nó é ouvido. O app insiste por até 24 horas. Se só a confirmação se perdeu, quem recebe pode ver a mensagem repetida.\n\nEm canais, vai de novo quando nenhum nó foi ouvido repetindo a mensagem, por até 6 horas. Quem já recebeu quase sempre não a vê outra vez.\n\nCom o canal ocupado, ele espera. O tempo com o app fechado ou o rádio desconectado não conta, até o limite de 3 dias desde que a mensagem foi escrita. Ao reabrir o app, ele tenta de novo assim que o rádio conecta.</string>
     <string name="sound_private">Som nas mensagens particulares</string>
     <string name="sound_channel">Som nas mensagens de canais</string>
     <string name="sound_messages_text">Desligado, o aviso aparece sem tocar. Se você mudou o som nas configurações do Android, vale o que está lá.</string>
@@ -712,16 +738,128 @@
     <string name="repeater_routes">rotas: %1$d</string>
     <string name="repeater_battery">bateria: %1$s</string>
 
+    <string name="link_legend_paper">Marrom: relevo. Linha preta: visada. Azul claro: zona de Fresnel; o traço azul forte marca os 60% que devem ficar livres. Ponto vermelho: trecho mais apertado.</string>
+    <string name="tools">Ferramentas</string>
+    <string name="tool_link_text">Vê se um sinal iria de um ponto a outro por cima do relevo.</string>
+    <string name="tool_places">Melhor lugar para um nó</string>
+    <string name="tool_places_text">Procura os pontos mais altos dentro de uma área.</string>
+    <string name="layer_relief">Relevo com corte</string>
+    <string name="relief_hide">Desligar o relevo com corte</string>
+    <string name="relief_text">Pinta no mapa só o terreno acima da altitude escolhida.</string>
+    <string name="relief_cut">Relevo acima de %1$d m</string>
+    <string name="relief_missing">Parte do relevo não foi baixada. Veja a internet e mova o mapa.</string>
+    <string name="relief_top">Altitude máxima do controle do relevo</string>
+    <string name="relief_opacity">Opacidade do relevo: %1$d%%</string>
+    <string name="terrain_notice">O relevo vem de blocos públicos guardados na Amazon. Ela fica sabendo a região consultada e o endereço de internet deste celular. Se ela não responder, as coordenadas do caminho do enlace vão para o Open-Meteo. Nada mais vai junto. O que foi baixado fica no celular, para funcionar sem internet.</string>
+    <string name="link_phone">Este celular</string>
+    <string name="link_end">Ponto %1$s</string>
+    <string name="link_end_at">%1$s: %2$s</string>
+    <string name="link_end_none">Ainda não escolhido</string>
+    <string name="link_end_choose">Escolher</string>
+    <string name="link_end_tap">Tocar no mapa</string>
+    <string name="link_end_search">Nome do nó ou coordenadas</string>
+    <string name="link_end_typed">Usar %1$.5f, %2$.5f</string>
+    <string name="link_end_nobody">Nenhum nó com posição tem esse nome. Coordenadas são assim: -15.7939, -47.8828</string>
+    <string name="link_tap">Toque no mapa ou em um nó para marcar o ponto %1$s.</string>
+    <string name="link_short">%1$s: %2$.1f km, folga de %3$.0f dB</string>
+    <string name="link_see">Ver o resultado</string>
+    <string name="link_analyze">Analisar enlace</string>
+    <string name="link_setup">Antenas e rádio</string>
+    <string name="link_setup_text">A transmite e B recebe. A altura é da antena acima do chão.</string>
+    <string name="link_height_a">Altura A (m)</string>
+    <string name="link_height_b">Altura B (m)</string>
+    <string name="link_frequency">Frequência (MHz)</string>
+    <string name="link_power">Potência (dBm)</string>
+    <string name="link_gain_a">Ganho A (dBi)</string>
+    <string name="link_gain_b">Ganho B (dBi)</string>
+    <string name="link_cable_a">Cabo A (dB)</string>
+    <string name="link_cable_b">Cabo B (dB)</string>
+    <string name="link_device_a">Aparelho em A</string>
+    <string name="link_device_b">Aparelho em B</string>
+    <string name="link_preset">Predefinição: %1$s</string>
+    <string name="link_modem">SF%1$d, %2$s kHz</string>
+    <string name="link_as_radio">Usar os valores do rádio conectado</string>
+    <string name="link_way">Azimute</string>
+    <string name="link_ways">A para B: %1$s. B para A: %2$s</string>
+    <string name="bearing">%1$.1f° %2$s</string>
+    <string name="link_ground">Altitude do chão</string>
+    <string name="link_grounds">A: %1$.0f m. B: %2$.0f m</string>
+    <string name="link_limit">Sensibilidade</string>
+    <string name="link_free_loss">Perda pela distância</string>
+    <string name="link_ground_loss">Perda pelo relevo</string>
+    <string name="link_worst">Trecho mais apertado</string>
+    <string name="link_worst_text">A %1$.1f km de A: linha a %2$.0f m do relevo, %3$.0f%% da zona de Fresnel livre</string>
+    <string name="link_antennas">Antenas</string>
+    <string name="link_antennas_text">A: %1$.1f m, %2$.1f dBi, cabo %3$.1f dB. B: %4$.1f m, %5$.1f dBi, cabo %6$.1f dB</string>
+    <string name="link_needed">Altura para liberar 60%</string>
+    <string name="link_needed_text">Só em A: %1$s. Só em B: %2$s. Nas duas: %3$s</string>
+    <string name="link_height">%1$.1f m</string>
+    <string name="link_height_none">mais de %1$.0f m</string>
+    <string name="link_heard">Já recebido</string>
+    <string name="link_heard_text">SNR %1$.1f dB e RSSI %2$d dBm no meio de %3$d pacotes diretos, em %4$d dias</string>
+    <string name="link_heard_none">Nenhum pacote direto em %1$d dias</string>
+    <string name="link_pdf">Salvar em PDF</string>
+    <string name="copy_places">Copiar coordenadas</string>
+    <string name="copied">Copiado</string>
+    <string name="saved">Arquivo salvo</string>
+    <string name="not_saved">Não foi possível salvar o arquivo</string>
+    <string name="place_at">%1$.5f, %2$.5f</string>
+    <string name="kilometres_fine">%1$.2f km</string>
+    <string name="dbm_fine">%1$.1f dBm</string>
+    <string name="db_fine">%1$.1f dB</string>
+    <string name="undo">Desfazer</string>
+    <string name="open_maps">Abrir no app de mapas</string>
+    <string name="no_maps">Nenhum app de mapas neste celular</string>
+    <string name="area_start">Toque no mapa para desenhar a área, um canto por vez. Depois dá para arrastar os cantos.</string>
+    <plurals name="area_drawn">
+        <item quantity="one">%1$d canto, %2$,.1f km²</item>
+        <item quantity="many">%1$d cantos, %2$,.1f km²</item>
+        <item quantity="other">%1$d cantos, %2$,.1f km²</item>
+    </plurals>
+    <plurals name="area_count">
+        <item quantity="one">%1$d lugar</item>
+        <item quantity="many">%1$d lugares</item>
+        <item quantity="other">%1$d lugares</item>
+    </plurals>
+    <plurals name="area_found">
+        <item quantity="one">%1$d lugar encontrado, a %2$,.0f m de altitude</item>
+        <item quantity="many">%1$d lugares encontrados, o mais alto a %2$,.0f m de altitude</item>
+        <item quantity="other">%1$d lugares encontrados, o mais alto a %2$,.0f m de altitude</item>
+    </plurals>
+    <string name="area_screen">Usar a área da tela</string>
+    <string name="area_search">Procurar os pontos altos</string>
+    <string name="area_asking">Procurando os pontos altos…</string>
+    <string name="area_list">Ver a lista</string>
+    <string name="area_redraw">Mudar a área</string>
+    <string name="area_too_large">A área passa de %1$,.0f km². Diminua ou divida em partes.</string>
+    <string name="area_too_small">A área é pequena demais.</string>
+    <string name="area_flat">Nenhum topo dentro da área. Tente uma área maior.</string>
+    <string name="area_caution">“Melhor” aqui é o mais alto. A conta não conhece prédios nem árvores, e o app não sabe se há acesso, energia ou permissão no lugar.</string>
+    <string name="area_place">Lugar %1$d</string>
+    <string name="area_height">%1$d. %2$,.0f m de altitude</string>
+    <string name="area_from_middle">%1$+.0f m em relação ao centro da área, a %2$.1f km dele, %3$s</string>
+    <string name="area_edge">Fica na borda: o terreno pode continuar subindo fora da área.</string>
+    <string-array name="winds">
+        <item>N</item>
+        <item>NNE</item>
+        <item>NE</item>
+        <item>ENE</item>
+        <item>L</item>
+        <item>ESE</item>
+        <item>SE</item>
+        <item>SSE</item>
+        <item>S</item>
+        <item>SSO</item>
+        <item>SO</item>
+        <item>OSO</item>
+        <item>O</item>
+        <item>ONO</item>
+        <item>NO</item>
+        <item>NNO</item>
+    </string-array>
     <string name="link_analysis">Análise de enlace</string>
-    <string name="link_to">Até %1$s</string>
-    <string name="link_from_phone">Deste celular</string>
-    <string name="link_from_radio">Do seu rádio</string>
-    <string name="link_nowhere">Falta saber onde você está. Conecte o rádio e espere o GPS.</string>
     <string name="link_too_close">Os dois pontos estão praticamente no mesmo lugar.</string>
     <string name="link_too_far">A distância passa de 300 km, fora do alcance de um enlace por terra.</string>
-    <string name="link_height_here">Antena aqui (m)</string>
-    <string name="link_height_there">Antena lá (m)</string>
-    <string name="link_notice">Para saber o relevo, o app envia ao serviço Open-Meteo as coordenadas do caminho, do seu ponto até o nó. Nada mais vai junto. Só acontece quando você toca no botão.</string>
     <string name="link_ask">Consultar o relevo e analisar</string>
     <string name="link_asking">Consultando o relevo…</string>
     <string name="link_failed">Não foi possível consultar o relevo. Veja a internet e tente de novo.</string>
@@ -729,17 +867,17 @@
     <string name="link_maybe">Pode funcionar, com falhas</string>
     <string name="link_no">Não deve funcionar direto</string>
     <string name="sight_clear">Caminho livre: o relevo não atrapalha.</string>
-    <string name="sight_partial">Há visada, mas o relevo chega perto da linha a %1$.1f km daqui e enfraquece o sinal.</string>
-    <string name="sight_blocked">O relevo bloqueia a visada a %1$.1f km daqui, %2$.0f m acima da linha.</string>
+    <string name="sight_partial">Há visada, mas o relevo chega perto da linha a %1$.1f km de A e enfraquece o sinal.</string>
+    <string name="sight_blocked">O relevo bloqueia a visada a %1$.1f km de A, %2$.0f m acima da linha.</string>
     <string name="link_signal">Sinal estimado</string>
     <string name="link_margin">Folga</string>
     <string name="link_margin_text">%1$.0f dB sobre o mínimo do rádio</string>
     <string name="link_radio">Considerado</string>
-    <string name="link_radio_text">%1$.1f MHz, %2$.0f dBm, antenas de %3$.0f dBi, SF%4$d</string>
+    <string name="link_radio_text">%1$.3f MHz, %2$.0f dBm, SF%3$d, %4$.4g kHz</string>
     <string name="link_assumed">Sem rádio conectado, foram usados valores comuns.</string>
-    <string name="link_caution">É uma estimativa: árvores, prédios e a antena real não entram na conta. Relevo: Open-Meteo, com dados Copernicus.</string>
+    <string name="link_caution">É uma estimativa: árvores, prédios e a antena real não entram na conta. Relevo: blocos Terrarium (SRTM e outros), com pontos a cada 40 m, mais ou menos.</string>
     <string name="link_chart">Altura de %1$.0f a %2$.0f m, com a curvatura da Terra</string>
-    <string name="link_legend">Marrom: relevo. Linha branca: visada. Azul: zona de Fresnel. Ponto vermelho: trecho mais apertado.</string>
+    <string name="link_legend">Marrom: relevo. Linha branca: visada. Azul claro: zona de Fresnel; o traço azul forte marca os 60% que devem ficar livres. Ponto vermelho: trecho mais apertado.</string>
 
     <string name="official_app_text">Pode ser o app Meshtastic, instalado neste celular. O Android não deixa um app fechar outro, mas você pode: toque abaixo e escolha “Forçar parada”. Ao voltar, o Mesh Analyzer conecta sozinho.</string>
     <string name="official_app_open">Abrir a tela do Meshtastic</string>

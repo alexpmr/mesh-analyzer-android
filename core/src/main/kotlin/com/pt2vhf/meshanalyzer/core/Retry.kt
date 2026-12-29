@@ -3,11 +3,14 @@ package com.pt2vhf.meshanalyzer.core
 private const val MINUTE_MS = 60_000L
 private const val HOUR_MS = 60 * MINUTE_MS
 
-/** How long a message that did not arrive keeps being sent, and how long one waits for its radio. */
+/** How long a message that did not arrive keeps being sent. The time without the radio does not count, up to [KEEP_AWAY_MS]. */
 const val KEEP_MS = 24 * HOUR_MS
 
-/** The same in a channel, where what is said is soon out of place. The time without the radio does not count, up to [KEEP_MS]. */
+/** The same in a channel, where what is said is soon out of place. */
 const val KEEP_CHANNEL_MS = 6 * HOUR_MS
+
+/** How long a message goes on after it was written, or last sent by hand, whatever happens. After that it would be too old. */
+const val KEEP_AWAY_MS = 72 * HOUR_MS
 
 // From a moment ago to most of a day, so that a short silence costs little and a long one is waited for.
 private val waits = listOf(2 * MINUTE_MS, 5 * MINUTE_MS, 15 * MINUTE_MS, 45 * MINUTE_MS, 2 * HOUR_MS, 4 * HOUR_MS, 8 * HOUR_MS)

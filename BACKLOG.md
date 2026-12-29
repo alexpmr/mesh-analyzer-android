@@ -44,69 +44,27 @@ Falta testar com rádio real: bloquear em conversa direta, canal e sala, nas dua
 
 ## Depois da 0.5.0
 
-Só registro. Itens ditados pelo mantenedor:
+Itens ditados pelo mantenedor em 28 e 29/12/2026 e pedidos em 29/12/2026 ("de acordo. Implemente e suba para o play", "sim, immplemente todo o backlog android"). No código, PR 20. O levantamento de cada item está no histórico deste arquivo, antes deste texto.
 
-- **Foto pequena do rádio junto com o modelo de cada nó** (28/12/2026: "mostrar uma foto pequena junto com o modelo do rádio dos nós", "só que menor", com uma tela do Web Flasher do Meshtastic como exemplo). Vale também para a versão do PC, registrada no `BACKLOG.md` de lá.
-  - **Onde (proposta):** 24 dp ao lado do modelo na tabela da aba Nós, 56 dp nos detalhes do nó, 32 dp no cartão que abre ao tocar em um nó no mapa. O exemplo tem cerca de 130 pontos de largura. Os marcadores do mapa continuam com o desenho da função.
-  - **Origem:** desenhos SVG do repositório `meshtastic/web-flasher`, em `public/img/devices`, e a lista `public/data/hardware-list.json`, que liga o modelo (`hwModelSlug`, o mesmo nome que o app já guarda) à figura.
-  - **Licença:** o repositório é GPL-3.0, compatível com a do app. Não há licença à parte para as figuras. Incluir o crédito e a origem no app e no repositório. O código não cede marcas: algumas figuras trazem o logotipo do fabricante, e o app só as mostra para identificar o rádio. Deixar de fora `meshtasticd_tux.svg` (rádio em Linux), que diz "All rights reserved" no próprio arquivo e traz o logotipo do Meshtastic; usar o desenho neutro.
-  - **Cobertura, medida em 28/12/2026:** 113 modelos na lista, 92 com figura. Ficam sem, entre outros, Heltec V1 e V2, T-LoRa V1 e V2, Nano G1 e Station G1. Sete modelos têm mais de uma figura, conforme a caixa ou a versão, e o nó só informa o modelo: usar a primeira. Uma figura citada na lista não existe no repositório.
-  - **Peso:** os 101 SVG somam 6,9 MB. Convertidos para WebP de 144 pontos, cerca de 0,3 MB. Levar dentro do app, sem baixar nada pela internet, para funcionar sem rede e não contar a ninguém que rádios a pessoa vê.
-  - **Modelo desconhecido ou sem figura:** um desenho neutro de rádio, com o nome do modelo ao lado, sem chutar um parecido.
-  - **MeshCore:** o anúncio de um nó diz a função, não o modelo da placa, então não há foto a mostrar para os outros nós. Só o rádio conectado informa o modelo, como texto livre. Para os demais, o desenho da função. O `flasher.meshcore.dev` (MIT) tem algumas figuras próprias, mas isso não resolve a falta do modelo.
-  - A lista envelhece: atualizar as figuras a cada versão do app, com um script no repositório.
-- **Mostrar todos os canais do rádio em Mensagens, também os que têm chave** (28/12/2026, relato que o mantenedor passou: "sinto falta no app de consultar e receber mensagem dos canais da rede que tem chave de criptografia [...] vem canal 0, canal 1 etc mas só vai aparecer se você receber uma mensagem direta").
-  - **Como está na 0.5.0, visto no código:** o app lê do rádio todos os canais ligados, com chave ou sem. A lista de Mensagens só mostra conversa que já tem mensagem (`Inbox.talks`, em `Messages.kt`), por pedido da 0.4.0 ("só mostrar os nós e canais que tiveram mensagens"). O canal vazio só aparece em "Nova conversa", onde já dá para abrir e escrever.
-  - **Proposta:** a lista mostra sempre os canais ligados no rádio, no alto, mesmo vazios, com "Nenhuma mensagem ainda". Os nós continuam só com mensagem. Isso muda, só para os canais, o pedido da 0.4.0.
-  - **Nomes:** "Canal 0" e "Canal 1" aparecem quando o app não tem o nome do canal guardado para aquele rádio. No Meshtastic, todo canal sem nome recebe o nome da predefinição (`channelNames`, em `MeshRadio.kt`), então dois canais sem nome ficam iguais. Mostrar o nome e o número, e um cadeado em quem tem chave própria. A chave não aparece na lista.
-  - **MeshCore:** `readChannels` para no primeiro canal que o rádio não responde, e os seguintes somem. Pedir de novo antes de desistir e seguir para o próximo.
-  - **Limite:** quem abre a mensagem é o rádio. Canal cuja chave não está gravada nele não pode ser lido pelo app; dizer isso na tela, com atalho para os canais em Configurar o rádio.
-  - **A confirmar com quem relatou:** rede (Meshtastic ou MeshCore), versão do app e se o canal já está gravado no rádio.
-- **Mensagem pendente continua depois de fechar e reabrir o app** (28/12/2026: "ao enviar uma mensagem ficar como pendente para sair, se fechar o app e voltar, ele não guarda msg pendente para continuar a insistir..", "e precisa.", dito do PC; "android também."). O mesmo item está sendo tratado no PC.
-  - **Como está na 0.5.1, visto no código, sem teste em aparelho:** a mensagem pendente fica gravada no celular (tabela `message`, estado `WAITING`, com tentativas e hora da próxima). Ao reabrir, o app conecta e `tend` (`RecorderService.kt`) volta a enviar. Fechar a tela não para o serviço; só "Desconectar" na notificação, forçar parada ou reiniciar o celular param.
-  - **Onde ainda se perde:**
-    - Com mais de 24 horas desde que foi escrita, o app desiste ao reabrir, sem tentar de novo, mesmo que tenha ficado fechado o tempo todo (`tooLate`, em `MeshStore.kt`).
-    - Em canal, `waitLonger` desconta o tempo fechado só do que está em `WAITING`. A que estava saindo na hora de fechar (`SENDING` ou `SENT`) e fica mais de 6 horas assim é dada como perdida ao reabrir.
-    - Depois de parado, o serviço não volta sozinho (`START_NOT_STICKY`), nem ao ligar o celular. Nada avisa que ficou mensagem para trás.
-    - Em "Só cobertura", ou com outro rádio conectado, a mensagem espera sem dizer por quê. Reações não são reenviadas.
-  - **Proposta:** contar o prazo só com o rádio conectado, também nas particulares, e sempre tentar ao menos uma vez ao reabrir, com um limite total de 3 dias para não sair mensagem velha demais. Descontar o tempo fechado também do que estava saindo. Ao desconectar com mensagem pendente, avisar quantas ficaram e que saem na próxima conexão. Mostrar na conversa o motivo da espera.
-  - **Testes a incluir:** fechar e reabrir o banco com mensagem em cada estado, em canal e particular, depois de 1, 7 e 30 horas; e fechar o app no meio do envio, no emulador.
-  - **O que o Android não permite:** iniciar sozinho, em segundo plano, um serviço que usa a localização. Depois de reiniciar o celular é preciso abrir o app.
-- **Mapa de calor como o da página de mapeamento, e escolha da forma de ver em Configurações** (29/12/2026: "mapa de calor como na página de mapeamento. Permitir alterar a forma de ver o mapeamento em configurações. padrão mapa de calor."). Leitura: a página é `www.pt2vhf.com/meshmapper`.
-  - **Como está na 0.5.1:** já há um mapa de calor, com as mesmas cores e a mesma conta de intensidade, mas pintado de outro jeito. No app (`addCoverage`, em `CoverageMap.kt`), cada leitura é um círculo de uma cor só, que fica transparente na borda, e um cobre o outro. No site (`pintaCalor`, em `assets/js/meshmapper.js`), a intensidade é pintada em cinza, em que o mais forte vence, e só depois vira cor. Por isso lá a mancha é contínua e passa do vermelho ao laranja, amarelo e verde até a borda, como em um radar.
-  - **Proposta, desenho:** fazer no app a mesma conta do site: pintar a área visível em uma imagem e pôr essa imagem no mapa (`ImageSource`), refeita quando o mapa para e quando chega leitura nova. A camada `HeatmapLayer` pronta do MapLibre não serve, porque soma pontos vizinhos: ficaria vermelho onde há muitas leituras juntas, e não onde a cobertura é melhor.
-  - **Proposta, escolha:** em Configurações, "Como mostrar o mapeamento", com o mesmo ajuste repetido no botão de camadas do mapa:
-    1. **Mapa de calor** (padrão).
-    2. **Pontos:** um ponto por leitura, com a cor pela qualidade do sinal: verde forte, amarelo médio, vermelho fraco. Aqui o vermelho é o contrário do mapa de calor, e a legenda precisa dizer isso.
-    3. **Ruído de fundo (estimativa)**, que a página já oferece em "Cor do mapa". Opcional: o mantenedor não pediu.
-  - Vale para a cobertura deste celular e a de todos. Do mapa público só chega a faixa de 1 a 4 e o sinal de cada área, então nele um ponto é uma área.
-  - A legenda, o texto ao tocar em um lugar e as cores para daltônicos acompanham a escolha. Pontos brancos (a rede ouviu o rádio) ficam nas duas formas. "Nada ouvido" continua fora, como decidido em 27/12/2026.
-  - **A conferir ao fazer:** fluidez em celular real com muitas leituras, com o mapa girado e no modo de seguir a direção.
-- **Análise de enlace como na versão PC** (29/12/2026: "Análise de enlace como na versão pc").
-  - **Já existe na 0.5.1** (`LinkAnalysis.kt`, `Terrain.kt`): perfil do terreno com a curvatura da Terra, linha de visada e zona de Fresnel, sinal estimado, SNR, margem, conclusão e pior ponto, com a mesma conta de difração do PC (Deygout). Só parte do celular ou do próprio rádio e vai até um nó. Só a altura das duas antenas pode ser mudada.
-  - **Falta, no PC em Ferramentas > Analisar enlace entre 2 pontos** (`survey.py` e `ui.html`):
-    1. Escolher os pontos A e B: qualquer nó, um toque no mapa ou coordenadas digitadas, com os pontos arrastáveis e a conta refeita ao soltar.
-    2. A linha no mapa com a cor do resultado e o pior obstáculo marcado nela.
-    3. Mudar frequência, potência, ganho e perda de cabo de cada antena e a predefinição LoRa, com lista de aparelhos que já preenche potência e ganho.
-    4. Resultado completo: azimute nos dois sentidos, altitude nas pontas, perda no espaço livre, perda por obstrução, sensibilidade, folga e parte livre da zona de Fresnel, com a faixa de 60% no gráfico.
-    5. A altura de antena que libera 60% da zona de Fresnel, em A, em B ou nas duas.
-    6. SNR e RSSI medianos já recebidos do outro nó em 30 dias, quando uma ponta é o próprio rádio.
-    7. Exportar em PDF e copiar as coordenadas.
-  - **Origem do relevo:** o app pede 100 altitudes ao Open-Meteo a cada análise. O PC usa os blocos Terrarium (AWS Open Data), com cerca de 30 a 40 m por ponto, guardados para uso sem internet, e deixa o Open-Meteo de reserva. Também corrige altitudes impossíveis (`despike`). Fazer igual, com os mesmos blocos do item seguinte.
-  - Manter a abertura pelo nó, já com A e B preenchidos.
-- **Relevo com corte, como na versão PC** (29/12/2026: "Corte de relevo como na versão PC"). Leitura: a camada "Relevo com corte" do mapa do PC, não o perfil da análise de enlace, que o app já tem.
-  - **No PC** (`getTerrainClass`, em `ui.html`): pinta no mapa só o terreno acima da altitude escolhida em um controle deslizante, de 0 a 3000 m em passos de 50 m, mais escuro perto do corte e mais claro no alto. A altitude máxima do controle (100 a 9000 m), a opacidade (65%) e a cor (#41905b) podem ser mudadas e ficam guardadas.
-  - **No app:** não existe.
-  - **Proposta:** "Relevo com corte" no botão de camadas, com o controle de corte na lateral do mapa enquanto estiver ligado, e máximo, opacidade e cor nas opções da camada. Desligado por padrão, como o radar, porque baixa dados e cobre o mapa.
-  - **Desenho:** a versão do MapLibre em uso (13.8.1) já tem a camada de cor por altitude (`ColorReliefLayer`, com `RasterDemSource`), que deve fazer o corte sem pintar bloco por bloco. Conferir o desenho e a leitura dos blocos Terrarium; se não servir, pintar os blocos no celular, como o PC faz. Mudar o corte não pode baixar os blocos de novo.
-- **Melhor lugar para instalar um nó, como na versão PC** (29/12/2026: "melhor lugar para instalar nó como na versão pc").
-  - **No PC** (Ferramentas > Melhor ponto para instalar nó; `best_points`, em `survey.py`): a pessoa desenha uma área no mapa, de 3 a 100 vértices e até 5.000 km². O PC examina cerca de 2.500 lugares dentro dela, refina em volta de cada topo e numera topos de morros diferentes, do mais alto para o mais baixo, de 1 a 50 (10 por padrão). Marca os que ficam na borda, onde o terreno pode continuar subindo para fora da área.
-  - Para cada ponto: altitude, desnível, distância e direção até uma referência (centro da área, ponto do mapa ou nó), coordenadas para copiar e análise de enlace até a referência ou um nó. Áreas salvas com nome, CSV e PDF.
-  - **No app:** não existe.
-  - **Proposta:** a mesma busca, com desenho por toques no mapa: tocar cria um vértice, botões "Desfazer" e "Concluir", e vértices que podem ser arrastados. Atalho "Usar a área da tela" para não precisar desenhar. Resultado numerado no mapa e em lista, com "Analisar enlace" e "Abrir no app de mapas" em cada ponto. Áreas salvas, CSV e PDF numa segunda etapa.
-  - **Limite a dizer na tela:** "melhor" quer dizer mais alto, sem prédios e árvores, e o app não sabe se há acesso, energia ou permissão no lugar.
-- **Onde abrir e em que ordem fazer:** um menu "Ferramentas" no mapa, como no PC, com análise de enlace, melhor lugar e relevo com corte. Os três usam os mesmos blocos de relevo. Fazer primeiro os blocos, depois o relevo com corte, a análise de enlace e o melhor lugar, que depende dela.
-- **Para os três itens de relevo:** baixar blocos conta ao servidor da Amazon a área vista e o endereço de internet do celular. Avisar no app, atualizar a política de privacidade e as declarações do Google Play antes do envio, e limitar o espaço guardado no celular.
+- **Desenho do rádio junto com o modelo**, de 24 dp na tabela de nós e 56 dp nos detalhes. São 11 desenhos próprios, um por tipo de aparelho, e um neutro para modelo desconhecido e MeshCore.
+  - **Correção de licença:** o texto anterior dizia que as figuras do `meshtastic/web-flasher` eram GPL-3.0. Não são: o `README.md` da pasta `public/img/devices` diz que elas são propriedade da Meshtastic LLC e não podem ser reproduzidas sem permissão por escrito. Nenhuma foi usada. Com essa permissão, dá para trocar pelos desenhos de cada modelo.
+- **Todos os canais do rádio em Mensagens**, mesmo vazios, com cadeado em quem tem chave própria. O MeshCore não perde mais os canais seguintes quando um não responde.
+- **Mensagem pendente depois de fechar e reabrir**: o prazo só conta com o rádio conectado, até 3 dias no total; também para a que estava saindo. A conversa diz o motivo da espera, e um aviso conta quantas ficaram ao desconectar.
+- **Mapa de calor desenhado como o de `/meshmapper`** e "Como mostrar o mapeamento": mapa de calor (padrão), pontos ou ruído de fundo.
+- **Análise de enlace como no PC**: pontos A e B livres e arrastáveis, antenas e rádio, resultado completo, altura necessária, sinal já recebido e PDF.
+- **Relevo com corte**, desligado por padrão. É pintado no celular, e o controle fica ao pé do mapa, não na lateral.
+- **Melhor lugar para um nó**, com área desenhada por toques ou a da tela.
+
+Antes de publicar: a política de privacidade no pt2vhf-site, por causa dos blocos de relevo da Amazon, e as declarações do Google Play.
+
+Falta conferir em celular e com rádio real:
+- Canais com chave própria, sem nome, e um canal MeshCore que não responde.
+- Fechar e reabrir o app com mensagem em cada estado, em canal e particular, depois de 1, 7 e 30 horas.
+- Fluidez do mapa de calor e do relevo em celular simples, com o mapa girado e no modo de seguir a direção.
+- Arrastar pontas e cantos com o dedo, e o PDF aberto em outro app.
+- A estimativa de enlace comparada com um enlace que já funciona.
+
+Ficou para uma segunda etapa: áreas salvas, CSV e PDF no melhor lugar, e referência que não seja o centro da área.
 
 ## 0.5.0
 

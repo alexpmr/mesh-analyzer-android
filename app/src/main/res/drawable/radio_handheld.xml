@@ -1,0 +1,12 @@
+<!-- Drawn for this app: a kind of radio, no maker's product. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="48dp" android:height="48dp"
+    android:viewportWidth="48" android:viewportHeight="48">
+    <path android:fillColor="#CBD5E1" android:pathData="M35,2h0a2,2 0,0 1,2 2v13a2,2 0,0 1,-2 2h-0a2,2 0,0 1,-2 -2v-13a2,2 0,0 1,2 -2z" />
+    <path android:fillColor="#64748B" android:pathData="M14,14h20a4,4 0,0 1,4 4v24a4,4 0,0 1,-4 4h-20a4,4 0,0 1,-4 -4v-24a4,4 0,0 1,4 -4z" />
+    <path android:fillColor="#0F172A" android:pathData="M15.5,18h17.0a1.5,1.5 0,0 1,1.5 1.5v13.0a1.5,1.5 0,0 1,-1.5 1.5h-17.0a1.5,1.5 0,0 1,-1.5 -1.5v-13.0a1.5,1.5 0,0 1,1.5 -1.5z" />
+    <path android:fillColor="#7DD3FC" android:pathData="M17.0,21h11.0a0.5,0.5 0,0 1,0.5 0.5v1.0a0.5,0.5 0,0 1,-0.5 0.5h-11.0a0.5,0.5 0,0 1,-0.5 -0.5v-1.0a0.5,0.5 0,0 1,0.5 -0.5z" />
+    <path android:fillColor="#7DD3FC" android:pathData="M17.0,25h14.0a0.5,0.5 0,0 1,0.5 0.5v1.0a0.5,0.5 0,0 1,-0.5 0.5h-14.0a0.5,0.5 0,0 1,-0.5 -0.5v-1.0a0.5,0.5 0,0 1,0.5 -0.5z" />
+    <path android:fillColor="#7DD3FC" android:pathData="M17.0,29h7.0a0.5,0.5 0,0 1,0.5 0.5v1.0a0.5,0.5 0,0 1,-0.5 0.5h-7.0a0.5,0.5 0,0 1,-0.5 -0.5v-1.0a0.5,0.5 0,0 1,0.5 -0.5z" />
+    <path android:fillColor="#CBD5E1" android:pathData="M16,40a2,2 0,1 0,4 0a2,2 0,1 0,-4 0zM22,40a2,2 0,1 0,4 0a2,2 0,1 0,-4 0zM28,40a2,2 0,1 0,4 0a2,2 0,1 0,-4 0z" />
+</vector>

@@ -67,7 +67,7 @@ enum class NodeColumn(@param:StringRes val label: Int, val width: Dp) {
     SHORT_NAME(R.string.fact_short, 96.dp),
     KEY(R.string.fact_key, 72.dp),
     ROLE(R.string.fact_role, 128.dp),
-    HARDWARE(R.string.fact_hardware, 136.dp),
+    HARDWARE(R.string.fact_hardware, 164.dp),
     VOLTAGE(R.string.column_voltage, 80.dp),
     PLACED(R.string.column_placed, 112.dp),
     PRESENCE(R.string.presence, 136.dp),
@@ -136,6 +136,7 @@ fun List<NodeFacts>.inOrder(column: NodeColumn, up: Boolean, from: Origin?): Lis
 }
 
 private val NAME_WIDTH = 132.dp
+private val PICTURE_SIZE = 24.dp
 
 @Composable
 fun NodesScreen(app: AnalyzerApp, picked: Set<Int>?, setPicked: (Set<Int>?) -> Unit, onSettings: () -> Unit, onMenu: (Int) -> Unit, onNode: (Int) -> Unit) {
@@ -232,11 +233,13 @@ fun NodesScreen(app: AnalyzerApp, picked: Set<Int>?, setPicked: (Set<Int>?) -> U
                         val short = if (node.num == own) stringResource(R.string.your_radio) else node.shortName ?: nodeId(node.num)
                         Text(short, maxLines = 1, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    Row(Modifier.horizontalScroll(sideways)) {
+                    Row(Modifier.horizontalScroll(sideways), verticalAlignment = Alignment.CenterVertically) {
                         for (column in shown) {
+                            val hasPicture = column == NodeColumn.HARDWARE && node.hardware != null
+                            if (hasPicture) RadioPicture(node.hardware, PICTURE_SIZE, Modifier.padding(end = 4.dp))
                             Text(
                                 column.text(LocalContext.current, node, origin) ?: "—",
-                                Modifier.width(column.width).padding(end = 8.dp),
+                                Modifier.width(if (hasPicture) column.width - PICTURE_SIZE - 4.dp else column.width).padding(end = 8.dp),
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                                 style = MaterialTheme.typography.bodySmall,

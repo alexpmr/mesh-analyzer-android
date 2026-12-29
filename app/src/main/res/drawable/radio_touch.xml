@@ -1,0 +1,10 @@
+<!-- Drawn for this app: a kind of radio, no maker's product. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="48dp" android:height="48dp"
+    android:viewportWidth="48" android:viewportHeight="48">
+    <path android:fillColor="#64748B" android:pathData="M9,7h30a4,4 0,0 1,4 4v26a4,4 0,0 1,-4 4h-30a4,4 0,0 1,-4 -4v-26a4,4 0,0 1,4 -4z" />
+    <path android:fillColor="#0F172A" android:pathData="M10.5,11h27.0a1.5,1.5 0,0 1,1.5 1.5v21.0a1.5,1.5 0,0 1,-1.5 1.5h-27.0a1.5,1.5 0,0 1,-1.5 -1.5v-21.0a1.5,1.5 0,0 1,1.5 -1.5z" />
+    <path android:fillColor="#1D4ED8" android:pathData="M13,14h9a1,1 0,0 1,1 1v6a1,1 0,0 1,-1 1h-9a1,1 0,0 1,-1 -1v-6a1,1 0,0 1,1 -1zM26,24h9a1,1 0,0 1,1 1v6a1,1 0,0 1,-1 1h-9a1,1 0,0 1,-1 -1v-6a1,1 0,0 1,1 -1z" />
+    <path android:fillColor="#0F766E" android:pathData="M26,14h9a1,1 0,0 1,1 1v6a1,1 0,0 1,-1 1h-9a1,1 0,0 1,-1 -1v-6a1,1 0,0 1,1 -1zM13,24h9a1,1 0,0 1,1 1v6a1,1 0,0 1,-1 1h-9a1,1 0,0 1,-1 -1v-6a1,1 0,0 1,1 -1z" />
+    <path android:fillColor="#CBD5E1" android:pathData="M22.5,38a1.5,1.5 0,1 0,3.0 0a1.5,1.5 0,1 0,-3.0 0z" />
+</vector>

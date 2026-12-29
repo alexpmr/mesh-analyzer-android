@@ -8,8 +8,8 @@ const val RECENT_MS = 15 * 60_000L
 
 /** Packets this much above the noise saturate the radio's SNR, which then says little about the noise. */
 private const val NOISE_MAX_SNR_DB = 5f
-private const val NOISE_MODERATE_DBM = -100f
-private const val NOISE_LOUD_DBM = -90f
+const val NOISE_MODERATE_DBM = -100f
+const val NOISE_LOUD_DBM = -90f
 
 /** How long a noise reading still stands. It needs a packet weak enough, so it comes less often than a reception. */
 private const val NOISE_RECENT_MS = 60 * 60_000L

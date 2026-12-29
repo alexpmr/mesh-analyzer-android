@@ -14,6 +14,7 @@ import com.pt2vhf.meshanalyzer.core.Sample
 import com.pt2vhf.meshanalyzer.core.Signal
 import com.pt2vhf.meshanalyzer.core.Stats
 import com.pt2vhf.meshanalyzer.core.csvLine
+import com.pt2vhf.meshanalyzer.core.noiseUnder
 import com.pt2vhf.meshanalyzer.core.stretchOf
 import com.pt2vhf.meshanalyzer.core.testPlaceOf
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -150,7 +151,7 @@ class SampleStore(context: Context, name: String = "samples.db") : SQLiteOpenHel
 
     /** Adds the readings after [afterId] to [grid] and returns the last id seen. */
     fun addTo(grid: CoverageGrid, afterId: Long): Long = readableDatabase.rawQuery(
-        "SELECT id, lat, lon, margin, heard_back, begins, time FROM sample WHERE id > ? ORDER BY id",
+        "SELECT id, lat, lon, margin, heard_back, begins, time, rssi, snr FROM sample WHERE id > ? ORDER BY id",
         arrayOf(afterId.toString()),
     ).use { c ->
         var last = afterId
@@ -158,7 +159,8 @@ class SampleStore(context: Context, name: String = "samples.db") : SQLiteOpenHel
             last = c.getLong(0)
             // Older versions also kept the places with nothing heard.
             if (c.isNull(3)) continue
-            grid.add(c.getDouble(1), c.getDouble(2), c.getFloat(3), c.getInt(4) == 1, if (c.isNull(5)) null else c.getInt(5) == 1, c.getLong(6))
+            val signal = Signal(c.getInt(7), c.getFloat(8), c.getFloat(3), null)
+            grid.add(c.getDouble(1), c.getDouble(2), signal.marginDb, c.getInt(4) == 1, if (c.isNull(5)) null else c.getInt(5) == 1, c.getLong(6), noiseUnder(signal))
         }
         last
     }

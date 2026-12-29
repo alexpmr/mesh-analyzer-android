@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
@@ -18,6 +19,7 @@ import androidx.compose.material3.Badge
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -35,6 +37,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -56,16 +59,16 @@ private const val DAY_MS = 24 * 60 * 60_000L
 private val WIDE = 600.dp
 
 /** [everyone] there is to write to, each with the conversation had, if any. */
-class Inbox(val everyone: List<Pair<Talk, Conversation?>>, val channels: Map<Int, String>, val names: Map<Int, NodeFacts>, val blocked: Set<Int>) {
-    /** Those with messages. */
-    val talks = everyone.filter { (_, had) -> had != null }
+class Inbox(val everyone: List<Pair<Talk, Conversation?>>, val channels: Map<Int, ChannelFacts>, val names: Map<Int, NodeFacts>, val blocked: Set<Int>) {
+    /** The channels of the radio, and whoever else there are messages with. */
+    val talks = everyone.filter { (talk, had) -> had != null || talk is Talk.Channel }
 
     /** Those of [some] whose name has [search]. */
     fun find(some: List<Pair<Talk, Conversation?>>, search: String): List<Pair<Talk, Conversation?>> {
         val wanted = search.trim().plain()
         return some.filter { (talk, _) ->
             when (talk) {
-                is Talk.Channel -> wanted in channels[talk.index].orEmpty().plain()
+                is Talk.Channel -> wanted in "canal ${talk.index} ${channels[talk.index]?.name.orEmpty()}".plain()
                 is Talk.Private -> names[talk.node]?.matches(wanted) ?: wanted.isEmpty()
             }
         }
@@ -73,8 +76,8 @@ class Inbox(val everyone: List<Pair<Talk, Conversation?>>, val channels: Map<Int
 }
 
 /**
- * Everyone the radio [own] can write to, as in the version for computers: the main channel, the favorites, the conversations
- * with the latest first, and then the nodes with none.
+ * Everyone the radio [own] can write to: its channels, the favorites, the conversations with the latest first, and then the
+ * nodes with none.
  */
 fun MeshStore.inbox(own: Int): Inbox {
     // Whoever was erased is still named in the conversations.
@@ -85,15 +88,14 @@ fun MeshStore.inbox(own: Int): Inbox {
     val had = conversations(own).associateBy { it.latest.talk }
     val reachable = listed.filter { it.num != own && it.num.isNode() && it.num !in blocked && canWrite(nodes[own], it) }
     val stars = reachable.filter { it.isFavorite }.map { Talk.Private(it.num) }.sortedByDescending { had[it]?.latest?.id ?: 0 }
-    val main = listOf(Talk.Channel(0)).filter { it.index in channels || it in had }
     val others = reachable.map { Talk.Private(it.num) }
-    val order: Set<Talk> = LinkedHashSet<Talk>() + main + stars + had.keys + channels.keys.map(Talk::Channel) + others
+    val order: Set<Talk> = LinkedHashSet<Talk>() + channels.keys.map(Talk::Channel) + stars + had.keys + others
     return Inbox(order.map { it to had[it] }, channels, nodes, blocked)
 }
 
-/** The conversations of the radio, with the one [asked] for open. [onOpen] gets the one tapped, [onNode] a node to see and [onMenu] one to do something with. */
+/** The conversations of the radio, with the one [asked] for open. [onOpen] gets the one tapped, [onNode] a node to see and [onMenu] one to do something with. [onChannels] goes to the settings of the radio. */
 @Composable
-fun MessagesScreen(app: AnalyzerApp, asked: Talk?, onOpen: (Talk?) -> Unit, onSettings: () -> Unit, onMenu: (Int) -> Unit, onNode: (Int) -> Unit) {
+fun MessagesScreen(app: AnalyzerApp, asked: Talk?, onOpen: (Talk?) -> Unit, onSettings: () -> Unit, onChannels: () -> Unit, onMenu: (Int) -> Unit, onNode: (Int) -> Unit) {
     val own by app.settings.ownNode.collectAsStateWithLifecycle()
     val radio = own
     if (radio == null) {
@@ -119,14 +121,14 @@ fun MessagesScreen(app: AnalyzerApp, asked: Talk?, onOpen: (Talk?) -> Unit, onSe
         }
         when {
             isWide -> Row(Modifier.fillMaxSize()) {
-                Column(Modifier.weight(0.4f)) { TalkList(app, radio, shown, open, onSettings, onMenu, ::open) }
+                Column(Modifier.weight(0.4f)) { TalkList(app, radio, shown, open, onSettings, onChannels, onMenu, ::open) }
                 VerticalDivider()
                 Column(Modifier.weight(0.6f)) {
                     if (open == null) Text(stringResource(R.string.talk_pick), Modifier.padding(24.dp)) else conversation(open)
                 }
             }
             open != null -> conversation(open)
-            else -> TalkList(app, radio, shown, null, onSettings, onMenu, ::open)
+            else -> TalkList(app, radio, shown, null, onSettings, onChannels, onMenu, ::open)
         }
     }
 }
@@ -138,6 +140,7 @@ private fun TalkList(
     inbox: Inbox,
     open: Talk?,
     onSettings: () -> Unit,
+    onChannels: () -> Unit,
     onMenu: (Int) -> Unit,
     onOpen: (Talk, Long?) -> Unit,
 ) {
@@ -167,6 +170,10 @@ private fun TalkList(
             items(inbox.find(inbox.talks, search), key = { it.first.toString() }) { (talk, had) ->
                 TalkRow(talk, had, inbox, radio, isOpen = talk == open, onMenu) { onOpen(talk, null) }
                 HorizontalDivider()
+            }
+            item {
+                Text(stringResource(R.string.channels_from_radio), Modifier.padding(top = 12.dp), style = MaterialTheme.typography.bodySmall)
+                TextButton(onClick = onChannels) { Text(stringResource(R.string.channels_of_radio)) }
             }
         }
     }
@@ -240,7 +247,10 @@ private fun TalkRow(talk: Talk, had: Conversation?, inbox: Inbox, radio: Int, is
     Column(Modifier.weight(1f)) {
         Row {
             if (node?.isFavorite == true) Text("★ ", color = Color(0xFFFACC15))
-            Text(titleOf(talk, inbox), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(titleOf(talk, inbox), Modifier.weight(1f, fill = false), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if ((talk as? Talk.Channel)?.let { inbox.channels[it.index] }?.hasOwnKey == true) {
+                Icon(painterResource(R.drawable.ic_lock), stringResource(R.string.channel_locked), Modifier.padding(start = 6.dp).size(16.dp))
+            }
         }
         val latest = had?.latest
         val text = latest?.let { if (it.isReaction) stringResource(R.string.reacted, it.text) else replyIn(it.text)?.body ?: it.text }
@@ -260,7 +270,10 @@ private fun TalkRow(talk: Talk, had: Conversation?, inbox: Inbox, radio: Int, is
 
 @Composable
 private fun titleOf(talk: Talk, inbox: Inbox) = when (talk) {
-    is Talk.Channel -> stringResource(R.string.channel_title, inbox.channels[talk.index] ?: talk.index.toString())
+    is Talk.Channel -> {
+        val name = inbox.channels[talk.index]?.name.orEmpty()
+        if (name.isEmpty()) stringResource(R.string.channel_title, talk.index) else stringResource(R.string.channel_named, talk.index, name)
+    }
     is Talk.Private -> inbox.names.titleOf(talk.node)
 }
 

@@ -2,9 +2,13 @@ package com.pt2vhf.meshanalyzer.core
 
 import kotlin.math.PI
 import kotlin.math.asin
+import kotlin.math.atan2
+import kotlin.math.ceil
 import kotlin.math.cos
+import kotlin.math.hypot
 import kotlin.math.log10
 import kotlin.math.pow
+import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.math.sqrt
 import kotlinx.serialization.SerializationException
@@ -20,8 +24,13 @@ private const val EARTH_M = 6_371_000.0
 private const val BENT_EARTH_M = EARTH_M * 4 / 3
 private const val NOISE_FIGURE_DB = 6.0
 
-/** The service that tells the heights takes up to 100 points at a time. */
-const val PATH_POINTS = 100
+/** The service that tells the heights when their pictures cannot be had takes up to this many points at a time. */
+const val HEIGHTS_AT_ONCE = 100
+private const val POINT_EVERY_M = 60
+private const val FREE_ENOUGH = 0.6
+
+/** The highest antenna worth looking at. */
+const val MAX_ANTENNA_M = 300.0
 const val MIN_PATH_M = 20.0
 const val MAX_PATH_M = 300_000.0
 
@@ -35,7 +44,15 @@ data class PathRadio(
     val spreadFactor: Int = 11,
     val gainDbi: Double = 2.0,
     val cableDb: Double = 0.5,
-)
+    /** Those of the other end. */
+    val gainBDbi: Double = gainDbi,
+    val cableBDb: Double = cableDb,
+) {
+    val noiseDbm get() = -174 + 10 * log10(bandwidthKHz * 1000) + NOISE_FIGURE_DB
+
+    /** The weakest signal that can be read. */
+    val sensitivityDbm get() = noiseDbm + snrLimit(spreadFactor)
+}
 
 enum class Sight {
     /** Six tenths of the first Fresnel zone are free all the way. */
@@ -60,6 +77,9 @@ data class PathResult(
     val signalDbm: Double,
     val snrDb: Double,
     val marginDb: Double,
+    /** What the distance alone takes from the signal, and what the ground does. */
+    val freeSpaceDb: Double,
+    val bendingDb: Double,
 )
 
 fun pathM(a: Spot, b: Spot): Double {
@@ -69,11 +89,32 @@ fun pathM(a: Spot, b: Spot): Double {
 
 private val Double.rad get() = this * PI / 180
 
-/** [PATH_POINTS] places evenly spread from [a] to [b], both included. */
-fun pathBetween(a: Spot, b: Spot): List<Spot> = List(PATH_POINTS) { i ->
-    val f = i / (PATH_POINTS - 1.0)
-    Spot(a.lat + (b.lat - a.lat) * f, a.lon + (b.lon - a.lon) * f)
+/** Places evenly spread along the shortest way from [a] to [b], both included: one every 60 m, but neither too few nor too many. */
+fun pathBetween(a: Spot, b: Spot): List<Spot> {
+    val count = (pathM(a, b) / POINT_EVERY_M).toInt().coerceIn(40, 256)
+    return List(count) { alongPath(a, b, it / (count - 1.0)) }
 }
+
+/** The place that is [part] of the way from [a] to [b]. */
+fun alongPath(a: Spot, b: Spot, part: Double): Spot {
+    val angle = pathM(a, b) / EARTH_M
+    if (angle < 1e-9) return a
+    val fromA = sin((1 - part) * angle) / sin(angle)
+    val fromB = sin(part * angle) / sin(angle)
+    val x = fromA * cos(a.lat.rad) * cos(a.lon.rad) + fromB * cos(b.lat.rad) * cos(b.lon.rad)
+    val y = fromA * cos(a.lat.rad) * sin(a.lon.rad) + fromB * cos(b.lat.rad) * sin(b.lon.rad)
+    val z = fromA * sin(a.lat.rad) + fromB * sin(b.lat.rad)
+    return Spot(atan2(z, hypot(x, y)) * 180 / PI, atan2(y, x) * 180 / PI)
+}
+
+/** Which way [b] is from [a], in degrees from the north to the east. */
+fun bearing(a: Spot, b: Spot): Double {
+    val turn = (b.lon - a.lon).rad
+    return (atan2(sin(turn) * cos(b.lat.rad), cos(a.lat.rad) * sin(b.lat.rad) - sin(a.lat.rad) * cos(b.lat.rad) * cos(turn)) * 180 / PI).mod(360.0)
+}
+
+/** Which of the 16 winds a [bearing] is nearest to, clockwise from the north. */
+fun windOf(bearing: Double) = (bearing / 22.5).roundToInt().mod(16)
 
 /** Where the heights of [path] are asked, on the site of Open-Meteo. */
 fun elevationUrl(path: List<Spot>): String = "https://api.open-meteo.com/v1/elevation?latitude=" +
@@ -99,18 +140,48 @@ fun analyzePath(distanceM: Double, ground: List<Double>, heightA: Double, height
     val wave = 299.792458 / radio.frequencyMHz
     val start = ground.first() + heightA
     val end = ground.last() + heightB
-    val profile = ground.mapIndexed { i, height ->
+    val profile = profileOf(distanceM, ground, heightA, heightB, wave)
+    val worst = profile.tightest()
+    val ends = profile.mapIndexed { i, point -> if (i == 0) start else if (i == last) end else point.groundM }
+    val freeSpace = 20 * log10(distanceM / 1000) + 20 * log10(radio.frequencyMHz) + 32.44
+    val bending = bendingLoss(profile.map { it.distanceM }, ends, wave, 0, last, deeper = true)
+    val signal = radio.powerDbm + radio.gainDbi - radio.cableDb + radio.gainBDbi - radio.cableBDb - freeSpace - bending
+    val snr = signal - radio.noiseDbm
+    val sight = if (worst.free >= FREE_ENOUGH) Sight.CLEAR else if (worst.free > 0) Sight.PARTIAL else Sight.BLOCKED
+    return PathResult(distanceM, profile, sight, worst, worst.free, signal, snr, signal - radio.sensitivityDbm, freeSpace, bending)
+}
+
+private fun profileOf(distanceM: Double, ground: List<Double>, heightA: Double, heightB: Double, wave: Double): List<ProfilePoint> {
+    val last = ground.lastIndex
+    val start = ground.first() + heightA
+    val end = ground.last() + heightB
+    return ground.mapIndexed { i, height ->
         val d1 = distanceM * i / last
         val d2 = distanceM - d1
         ProfilePoint(d1, height + d1 * d2 / (2 * BENT_EARTH_M), start + (end - start) * i / last, sqrt((wave * d1 * d2 / distanceM).coerceAtLeast(0.0)))
     }
-    val worst = profile.subList(1, last).minBy { it.free }
-    val ends = profile.mapIndexed { i, point -> if (i == 0) start else if (i == last) end else point.groundM }
-    val loss = 20 * log10(distanceM / 1000) + 20 * log10(radio.frequencyMHz) + 32.44 + bendingLoss(profile.map { it.distanceM }, ends, wave, 0, last, deeper = true)
-    val signal = radio.powerDbm + 2 * (radio.gainDbi - radio.cableDb) - loss
-    val snr = signal - (-174 + 10 * log10(radio.bandwidthKHz * 1000) + NOISE_FIGURE_DB)
-    val sight = if (worst.free >= 0.6) Sight.CLEAR else if (worst.free > 0) Sight.PARTIAL else Sight.BLOCKED
-    return PathResult(distanceM, profile, sight, worst, worst.free, signal, snr, snr - snrLimit(radio.spreadFactor))
+}
+
+private fun List<ProfilePoint>.tightest() = subList(1, lastIndex).minBy { it.free }
+
+/**
+ * How high the antenna of A must be, that of B, and both alike, to leave six tenths of the first Fresnel zone free, in steps of
+ * half a metre. The other stays as it is; null is higher than [MAX_ANTENNA_M].
+ */
+fun neededHeights(distanceM: Double, ground: List<Double>, heightA: Double, heightB: Double, frequencyMHz: Double): List<Double?> {
+    fun lowest(heights: (Double) -> Pair<Double, Double>): Double? {
+        fun isFree(height: Double) = heights(height).let { (a, b) -> profileOf(distanceM, ground, a, b, 299.792458 / frequencyMHz).tightest().free >= FREE_ENOUGH }
+        if (!isFree(MAX_ANTENNA_M)) return null
+        var low = 0.0
+        var high = MAX_ANTENNA_M
+        if (isFree(low)) return low
+        repeat(30) {
+            val middle = (low + high) / 2
+            if (isFree(middle)) high = middle else low = middle
+        }
+        return ceil(high * 2) / 2
+    }
+    return listOf(lowest { it to heightB }, lowest { heightA to it }, lowest { it to it })
 }
 
 private val ProfilePoint.free get() = (lineM - groundM) / fresnelM
