@@ -180,7 +180,7 @@ class MeshCoreRadioTest {
         }
 
         override suspend fun onNodes(nodes: List<NodeFacts>) = store.addNodes(nodes)
-        override suspend fun onChannels(names: Map<Int, String>) = store.setChannels(own, names)
+        override suspend fun onChannels(channels: Map<Int, ChannelFacts>) = store.setChannels(own, channels)
         override suspend fun onHeard(heard: Translated) {
             receptions += heard
         }
@@ -224,7 +224,7 @@ class MeshCoreRadioTest {
         assertEquals("Placa", radio.device!!.model)
         radio.readNodes()
         assertEquals(setOf("Eu", "João", "Morro"), store.nodes().map { it.longName }.toSet())
-        assertEquals(mapOf(0 to "Public"), radio.readChannels())
+        assertEquals(mapOf(0 to "Public"), radio.readChannels().mapValues { it.value.name })
         store.setChannels(own, radio.readChannels())
         fake.messages += bytes { writeByte(16).writeByte(20).writeShort(0).write(friend.key, 0, 6).writeByte(0).writeByte(0).writeIntLe(1_799_999_000).writeUtf8("oi") }
         fake.messages += bytes { writeByte(17).writeByte(20).writeShort(0).writeByte(0).writeByte(1).writeByte(0).writeIntLe(1_799_999_100).writeUtf8("Ana: bom dia") }
@@ -386,7 +386,8 @@ class MeshCoreRadioTest {
         val then = radio.readSetup(setup, groupsIn(changes)).core!!
         assertEquals("Casa" to "#praia", then.self.name to then.channels[1].name)
         assertEquals("Casa", radio.self.name)
-        assertEquals(mapOf(0 to "Public", 1 to "#praia"), store.channels(own))
+        assertEquals(mapOf(0 to "Public", 1 to "#praia"), store.channels(own).mapValues { it.value.name })
+        assertFalse("whoever knows the name has the key", store.channels(own).getValue(1).hasOwnKey)
         // The fake one refuses this, as one with other limits would.
         val power = changesIn(radio.readSetup(null, emptySet()), mapOf("core.power" to "10"))
         assertFalse(radio.writeSetup(setup.with(power), groupsIn(power)))

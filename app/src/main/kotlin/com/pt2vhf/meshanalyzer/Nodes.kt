@@ -104,7 +104,7 @@ private fun wayText(node: NodeFacts): String? {
 private class NodeDetails(val node: NodeFacts?, val links: List<SeenLink>, val names: Map<Int, NodeFacts>, val isBlocked: Boolean)
 
 @Composable
-fun NodeDialog(app: AnalyzerApp, num: Int, onShow: (lat: Double, lon: Double) -> Unit, onWrite: () -> Unit, onRoute: (FoundRoute) -> Unit, onDismiss: () -> Unit) {
+fun NodeDialog(app: AnalyzerApp, num: Int, onShow: (lat: Double, lon: Double) -> Unit, onWrite: () -> Unit, onRoute: (FoundRoute) -> Unit, onAnalyze: (LinkEnd) -> Unit, onDismiss: () -> Unit) {
     val details by remember(num) {
         app.mesh.watch {
             val all = nodes().associateBy { it.num }
@@ -118,7 +118,6 @@ fun NodeDialog(app: AnalyzerApp, num: Int, onShow: (lat: Double, lon: Double) ->
     val lon = node?.lon
     var naming by rememberSaveable(num) { mutableStateOf(false) }
     var charts by rememberSaveable(num) { mutableStateOf(false) }
-    var analyzing by rememberSaveable(num) { mutableStateOf(false) }
     var managing by rememberSaveable(num) { mutableStateOf(false) }
     var blocking by rememberSaveable(num) { mutableStateOf(false) }
     var reporting by rememberSaveable(num) { mutableStateOf(false) }
@@ -129,7 +128,6 @@ fun NodeDialog(app: AnalyzerApp, num: Int, onShow: (lat: Double, lon: Double) ->
     if (reporting) return ReportDialog(app, num, node?.title ?: nodeId(num), message = null) { reporting = false }
     if (naming) return NicknameDialog(app, num, node?.nickname) { naming = false }
     if (charts) return ChartsDialog(app, num, node?.title ?: nodeId(num)) { charts = false }
-    if (analyzing && node != null) return LinkAnalysisDialog(app, node, shown.names[own]) { analyzing = false }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = {
@@ -144,7 +142,7 @@ fun NodeDialog(app: AnalyzerApp, num: Int, onShow: (lat: Double, lon: Double) ->
                 FlowRow {
                     TextButton(onClick = { naming = true }) { Text(stringResource(if (node?.nickname == null) R.string.nickname_give else R.string.nickname_change)) }
                     TextButton(onClick = { charts = true }) { Text(stringResource(R.string.charts)) }
-                    if (num != own && lat != null) TextButton(onClick = { analyzing = true }) { Text(stringResource(R.string.link_analysis)) }
+                    node?.end?.takeIf { num != own }?.let { end -> TextButton(onClick = { onAnalyze(end) }) { Text(stringResource(R.string.link_analysis)) } }
                     if (num != own && core != null && node?.takesOrders == true) TextButton(onClick = { managing = true }) { Text(stringResource(R.string.remote)) }
                     if (num != own) {
                         TextButton(onClick = { if (shown.isBlocked) RecorderService.setBlocked(app, num, false) else blocking = true }) {
@@ -157,7 +155,12 @@ fun NodeDialog(app: AnalyzerApp, num: Int, onShow: (lat: Double, lon: Double) ->
                 Fact(R.string.column_long_name, node?.longName?.takeIf { node.nickname != null })
                 Fact(R.string.fact_id, nodeId(num))
                 Fact(R.string.fact_short, node?.shortName)
-                Fact(R.string.fact_hardware, node?.hardware?.replace('_', ' '))
+                node?.hardware?.let {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        RadioPicture(it, 56.dp)
+                        Fact(R.string.fact_hardware, it.replace('_', ' '))
+                    }
+                }
                 Fact(R.string.fact_role, node?.role?.replace('_', ' '))
                 Fact(R.string.fact_key, stringResource(R.string.yes).takeIf { node?.hasKey == true })
                 if (num != own) {
@@ -228,9 +231,13 @@ internal fun NicknameDialog(app: AnalyzerApp, num: Int, current: String?, onDone
 
 @Composable
 fun Fact(@StringRes name: Int, value: String?) {
-    if (value == null) return
+    if (value != null) Fact(stringResource(name), value)
+}
+
+@Composable
+fun Fact(name: String, value: String) {
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(stringResource(name), Modifier.weight(0.4f), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodySmall)
+        Text(name, Modifier.weight(0.4f), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodySmall)
         Text(value, Modifier.weight(0.6f), style = MaterialTheme.typography.bodyMedium)
     }
 }

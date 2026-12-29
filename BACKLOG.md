@@ -42,19 +42,29 @@ Pedida pelo mantenedor em 28/12/2026 para o teste fechado: a política do Google
 
 Falta testar com rádio real: bloquear em conversa direta, canal e sala, nas duas redes.
 
-## Depois da 0.5.0
+## 0.6.0
 
-Só registro. Itens ditados pelo mantenedor:
+Itens ditados pelo mantenedor em 28 e 29/12/2026 e pedidos em 29/12/2026 ("de acordo. Implemente e suba para o play", "sim, immplemente todo o backlog android"). No código, PR 20. O levantamento de cada item está no histórico deste arquivo, antes deste texto.
 
-- **Foto pequena do rádio junto com o modelo de cada nó** (28/12/2026: "mostrar uma foto pequena junto com o modelo do rádio dos nós", "só que menor", com uma tela do Web Flasher do Meshtastic como exemplo). Vale também para a versão do PC, registrada no `BACKLOG.md` de lá.
-  - **Onde (proposta):** 24 dp ao lado do modelo na tabela da aba Nós, 56 dp nos detalhes do nó, 32 dp no cartão que abre ao tocar em um nó no mapa. O exemplo tem cerca de 130 pontos de largura. Os marcadores do mapa continuam com o desenho da função.
-  - **Origem:** desenhos SVG do repositório `meshtastic/web-flasher`, em `public/img/devices`, e a lista `public/data/hardware-list.json`, que liga o modelo (`hwModelSlug`, o mesmo nome que o app já guarda) à figura.
-  - **Licença:** o repositório é GPL-3.0, compatível com a do app. Não há licença à parte para as figuras. Incluir o crédito e a origem no app e no repositório. O código não cede marcas: algumas figuras trazem o logotipo do fabricante, e o app só as mostra para identificar o rádio. Deixar de fora `meshtasticd_tux.svg` (rádio em Linux), que diz "All rights reserved" no próprio arquivo e traz o logotipo do Meshtastic; usar o desenho neutro.
-  - **Cobertura, medida em 28/12/2026:** 113 modelos na lista, 92 com figura. Ficam sem, entre outros, Heltec V1 e V2, T-LoRa V1 e V2, Nano G1 e Station G1. Sete modelos têm mais de uma figura, conforme a caixa ou a versão, e o nó só informa o modelo: usar a primeira. Uma figura citada na lista não existe no repositório.
-  - **Peso:** os 101 SVG somam 6,9 MB. Convertidos para WebP de 144 pontos, cerca de 0,3 MB. Levar dentro do app, sem baixar nada pela internet, para funcionar sem rede e não contar a ninguém que rádios a pessoa vê.
-  - **Modelo desconhecido ou sem figura:** um desenho neutro de rádio, com o nome do modelo ao lado, sem chutar um parecido.
-  - **MeshCore:** o anúncio de um nó diz a função, não o modelo da placa, então não há foto a mostrar para os outros nós. Só o rádio conectado informa o modelo, como texto livre. Para os demais, o desenho da função. O `flasher.meshcore.dev` (MIT) tem algumas figuras próprias, mas isso não resolve a falta do modelo.
-  - A lista envelhece: atualizar as figuras a cada versão do app, com um script no repositório.
+- **Desenho do rádio junto com o modelo**, de 24 dp na tabela de nós e 56 dp nos detalhes. São 11 desenhos próprios, um por tipo de aparelho, e um neutro para modelo desconhecido e MeshCore.
+  - **Correção de licença:** o texto anterior dizia que as figuras do `meshtastic/web-flasher` eram GPL-3.0. Não são: o `README.md` da pasta `public/img/devices` diz que elas são propriedade da Meshtastic LLC e não podem ser reproduzidas sem permissão por escrito. Nenhuma foi usada. Com essa permissão, dá para trocar pelos desenhos de cada modelo.
+- **Todos os canais do rádio em Mensagens**, mesmo vazios, com cadeado em quem tem chave própria. O MeshCore não perde mais os canais seguintes quando um não responde.
+- **Mensagem pendente depois de fechar e reabrir**: o prazo só conta com o rádio conectado, até 3 dias no total; também para a que estava saindo. A conversa diz o motivo da espera, e um aviso conta quantas ficaram ao desconectar.
+- **Mapa de calor desenhado como o de `/meshmapper`** e "Como mostrar o mapeamento": mapa de calor (padrão), pontos ou ruído de fundo.
+- **Análise de enlace como no PC**: pontos A e B livres e arrastáveis, antenas e rádio, resultado completo, altura necessária, sinal já recebido e PDF.
+- **Relevo com corte**, desligado por padrão. É pintado no celular, e o controle fica ao pé do mapa, não na lateral.
+- **Melhor lugar para um nó**, com área desenhada por toques ou a da tela.
+
+Antes de publicar: a política de privacidade no pt2vhf-site, por causa dos blocos de relevo da Amazon, e as declarações do Google Play.
+
+Falta conferir em celular e com rádio real:
+- Canais com chave própria, sem nome, e um canal MeshCore que não responde.
+- Fechar e reabrir o app com mensagem em cada estado, em canal e particular, depois de 1, 7 e 30 horas.
+- Fluidez do mapa de calor e do relevo em celular simples, com o mapa girado e no modo de seguir a direção.
+- Arrastar pontas e cantos com o dedo, e o PDF aberto em outro app.
+- A estimativa de enlace comparada com um enlace que já funciona.
+
+Ficou para uma segunda etapa: áreas salvas, CSV e PDF no melhor lugar, e referência que não seja o centro da área.
 
 ## 0.5.0
 

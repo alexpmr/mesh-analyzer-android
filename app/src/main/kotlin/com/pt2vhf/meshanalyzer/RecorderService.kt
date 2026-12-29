@@ -11,6 +11,7 @@ import android.content.pm.ServiceInfo
 import android.location.LocationManager
 import android.os.SystemClock
 import android.util.Log
+import android.widget.Toast
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
@@ -186,6 +187,7 @@ class RecorderService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val radios = radiosToUse((application as AnalyzerApp).settings)
         if (intent?.action == ACTION_STOP || radios.isEmpty()) {
+            if (intent?.action == ACTION_STOP) tellWaiting(this)
             stopSelf()
             return START_NOT_STICKY
         }
@@ -400,7 +402,7 @@ class RecorderService : Service() {
 
                 override suspend fun onFound(id: Int, neighbour: Neighbour, answer: MeshPacket) = opened.await().let { onNeighbour(id, neighbour, answer, it) }
 
-                override suspend fun onChannels(names: Map<Int, String>) = opened.await().let { withContext(Dispatchers.IO) { app.mesh.setChannels(it.ownNode, names) } }
+                override suspend fun onChannels(channels: Map<Int, ChannelFacts>) = opened.await().let { withContext(Dispatchers.IO) { app.mesh.setChannels(it.ownNode, channels) } }
             },
         )
         opened.complete(radio)
@@ -428,9 +430,9 @@ class RecorderService : Service() {
     private suspend fun followCore(app: AnalyzerApp, radio: MeshCoreRadio): Unit = coroutineScope {
         val own = radio.ownNode
         val known = radio.readNodes()
-        val names = radio.readChannels()
+        val channels = radio.readChannels()
         val changes = withContext(Dispatchers.IO) {
-            app.mesh.setChannels(own, names)
+            app.mesh.setChannels(own, channels)
             app.mesh.joinFavorites(own, known.map { it.num }.toSet(), known.filter { it.isFavorite }.map { it.num }.toSet())
         }
         app.settings.setOwnNode(own)
@@ -657,7 +659,7 @@ class RecorderService : Service() {
             combine(client.channels, client.configBundle.filterNotNull(), ::Pair).collect { (channels, config) ->
                 if (channels.isNullOrEmpty()) return@collect
                 val preset = config.configs.firstNotNullOfOrNull { it.lora }.settings().preset
-                withContext(Dispatchers.IO) { app.mesh.setChannels(config.myInfo.my_node_num, channelNames(channels, preset)) }
+                withContext(Dispatchers.IO) { app.mesh.setChannels(config.myInfo.my_node_num, channelsIn(channels, preset)) }
             }
         }
         launch { tend(app) }
@@ -707,11 +709,10 @@ class RecorderService : Service() {
                 val now = System.currentTimeMillis()
                 val radio = _mesh.value
                 withContext(Dispatchers.IO) {
-                    if (radio != null) {
-                        val away = now - app.settings.lastWith(radio.ownNode, now)
-                        if (away > AWAY_MS) app.mesh.waitLonger(radio.ownNode, away, now)
-                    }
+                    val away = if (radio == null) 0 else now - app.settings.lastWith(radio.ownNode, now)
+                    if (radio != null && away > AWAY_MS) app.mesh.waitLonger(radio.ownNode, away, now)
                     app.mesh.expire(now - ANSWER_WAIT_MS, now, radio?.ownNode)
+                    if (radio != null && away > LONG_AWAY_MS) app.mesh.bringForward(radio.ownNode, now)
                 }
                 if (radio != null && resending.isEmpty() && !isAirBusy()) {
                     withContext(Dispatchers.IO) { app.mesh.nextDue(radio.ownNode, now) }?.let { sendWaiting(app, radio, it, dueBy = now) }
@@ -870,6 +871,9 @@ class RecorderService : Service() {
         const val ANNOUNCE_MS = 10 * 60_000L
         private const val RECENT_MS = 12 * 60 * 60_000L
         private const val AWAY_MS = 2 * 60_000L
+
+        /** Long enough that a radio that comes and goes does not use up the tries of a message. */
+        private const val LONG_AWAY_MS = 15 * 60_000L
         private const val ACTION_STOP = "stop"
 
         private val _state = MutableStateFlow(RecorderState())
@@ -1107,6 +1111,19 @@ class RecorderService : Service() {
 
         fun stop(context: Context) {
             context.stopService(intent(context))
+        }
+
+        /** Tells how many messages are left for when the radio is back. */
+        fun tellWaiting(context: Context) {
+            val app = context.applicationContext as AnalyzerApp
+            val own = app.settings.ownNode.value ?: return
+            sending.launch {
+                val waiting = withContext(Dispatchers.IO) { app.mesh.countWaiting(own) }
+                if (waiting == 0) return@launch
+                withContext(Dispatchers.Main) {
+                    Toast.makeText(app, app.resources.getQuantityString(R.plurals.left_waiting, waiting, waiting), Toast.LENGTH_LONG).show()
+                }
+            }
         }
     }
 }

@@ -202,6 +202,7 @@ def main():
     photo("no")
     tap("Análise de enlace")
     tap("Consultar o relevo e analisar", 15)
+    tap("Ver o resultado")
     photo("enlace")
     tap("Fechar")
     tap("Fechar")

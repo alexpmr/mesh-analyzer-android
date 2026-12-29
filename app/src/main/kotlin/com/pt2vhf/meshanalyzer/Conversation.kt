@@ -224,6 +224,9 @@ fun ConversationScreen(
                     }
                 }
             }
+            if (messages.isEmpty() && talk is Talk.Channel) {
+                Text(stringResource(R.string.channel_empty), Modifier.align(Alignment.Center).padding(24.dp))
+            }
             if (!atEnd && latest != null && latest > readTo && readTo != 0L) {
                 Button(onClick = { scope.launch { list.animateScrollToItem(0) } }, Modifier.align(Alignment.BottomCenter).padding(8.dp)) {
                     Text(stringResource(R.string.new_messages))
@@ -231,7 +234,15 @@ fun ConversationScreen(
             }
         }
         if (sender == null) {
-            val said = stringResource(if (room == null) R.string.will_send_later else R.string.cannot_send)
+            val coverageOnly by app.settings.coverageOnly.on.collectAsStateWithLifecycle()
+            val said = stringResource(
+                when {
+                    room != null -> R.string.cannot_send
+                    coverageOnly -> R.string.will_send_coverage_only
+                    connected != null -> R.string.will_send_other_radio
+                    else -> R.string.will_send_later
+                },
+            )
             Text(said, Modifier.padding(horizontal = 16.dp, vertical = 8.dp), style = MaterialTheme.typography.bodySmall)
         }
         if (room == null || sender != null && (sender !is MeshCoreRadio || RoomEntrance(app, sender, room, access))) {

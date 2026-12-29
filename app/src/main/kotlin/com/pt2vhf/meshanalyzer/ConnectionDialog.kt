@@ -12,8 +12,10 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
@@ -39,6 +41,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pt2vhf.meshanalyzer.core.Mark
+import com.pt2vhf.meshanalyzer.core.Noise
+import com.pt2vhf.meshanalyzer.core.Quality
 import com.pt2vhf.meshanalyzer.core.Reading
 import java.text.DateFormat
 import java.util.Date
@@ -76,6 +80,7 @@ fun ConnectionDialog(
     state: RecorderState,
     coverageOnly: Boolean,
     counts: Counts,
+    look: MapLook,
     radio: Radio?,
     onStart: () -> Unit,
     onStop: () -> Unit,
@@ -114,8 +119,8 @@ fun ConnectionDialog(
             HorizontalDivider()
             Section(R.string.coverage)
             Text(stringResource(R.string.counts, counts.total, counts.queued))
-            Legend()
-            Text(stringResource(R.string.legend_text), style = MaterialTheme.typography.labelMedium)
+            Legend(look)
+            Text(stringResource(if (look == MapLook.HEAT) R.string.legend_text else look.text), style = MaterialTheme.typography.labelMedium)
             Text(stringResource(R.string.legend_public), style = MaterialTheme.typography.labelMedium)
             Text(stringResource(R.string.legend_heard), style = MaterialTheme.typography.labelMedium)
             // Three buttons do not fit side by side on a narrow phone or with large text.
@@ -243,8 +248,19 @@ private fun BatteryOption() {
 
 /** What the colours of the coverage mean, always as they are on the map. */
 @Composable
-fun Legend(modifier: Modifier = Modifier) = Row(modifier, Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+fun Legend(look: MapLook = MapLook.HEAT, modifier: Modifier = Modifier) = Row(modifier, Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+    val palette = LocalPalette.current
+    val dots = when (look) {
+        MapLook.HEAT -> emptyList()
+        MapLook.POINTS -> listOf(R.string.look_weak to Quality.WEAK, R.string.look_fair to Quality.FAIR, R.string.look_strong to Quality.STRONG).map { (name, it) -> name to palette.of(it) }
+        MapLook.NOISE -> listOf(R.string.noise_low to Noise.QUIET, R.string.noise_mid to Noise.MODERATE, R.string.noise_high to Noise.LOUD).map { (name, it) -> name to palette.of(it) }
+    }
+    for ((name, color) in dots) {
+        Box(Modifier.size(10.dp).background(color, CircleShape))
+        Text(stringResource(name), style = MaterialTheme.typography.labelMedium)
+    }
+    if (look != MapLook.HEAT) return@Row
     Text(stringResource(R.string.legend_least), style = MaterialTheme.typography.labelMedium)
-    Box(Modifier.width(72.dp).height(10.dp).background(Brush.horizontalGradient(*LocalPalette.current.heat.toTypedArray()), RoundedCornerShape(5.dp)))
+    Box(Modifier.width(72.dp).height(10.dp).background(Brush.horizontalGradient(*palette.heat.toTypedArray()), RoundedCornerShape(5.dp)))
     Text(stringResource(R.string.legend_most), style = MaterialTheme.typography.labelMedium)
 }

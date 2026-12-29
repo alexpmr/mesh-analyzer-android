@@ -20,7 +20,12 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import com.pt2vhf.meshanalyzer.core.Area
+import com.pt2vhf.meshanalyzer.core.NOISE_LOUD_DBM
+import com.pt2vhf.meshanalyzer.core.NOISE_MODERATE_DBM
+import com.pt2vhf.meshanalyzer.core.Noise
 import com.pt2vhf.meshanalyzer.core.PrivateArea
+import com.pt2vhf.meshanalyzer.core.Quality
+import com.pt2vhf.meshanalyzer.core.Spot
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.maplibre.android.camera.CameraPosition
 import org.maplibre.android.camera.CameraUpdateFactory
@@ -42,6 +47,7 @@ import org.maplibre.geojson.Feature
 import org.maplibre.geojson.FeatureCollection
 import org.maplibre.geojson.Point
 import org.maplibre.geojson.Polygon
+import kotlin.math.pow
 
 private const val LIGHT_STYLE = "https://tiles.openfreemap.org/styles/liberty"
 private const val DARK_STYLE = "https://tiles.openfreemap.org/styles/dark"
@@ -64,8 +70,12 @@ private const val SPOT_MIN_PX = 5f
 // A little over half an area at zoom 13.
 private const val PUBLIC_MIN_PX = 7f
 
-// How far a patch of heat goes, in those halves, fading. Wide enough for the readings of a trip to run into each other.
-private const val HEAT_SPREAD = 5f
+// The heat is a picture, which cannot be tapped. The points under it can, and MapLibre finds none that is fully clear.
+private const val CLEAR = 0.004f
+
+// Everyone's is fainter than this phone's own.
+private val ownHeat = Heat("coverage-heat", 1f) { 0.0005 }
+private val publicHeat = Heat("public-heat", 0.6f) { zoom -> 0.001 * 2.0.pow((13 - zoom).coerceAtLeast(0.0)) }
 private const val COVERAGE_SPOTS = "coverage-spots"
 
 /** Apart from the qualities, and visible on both maps. */
@@ -100,8 +110,8 @@ class MapCamera {
     internal var onNode: (Int) -> Unit = {}
     internal var onMark: (Int) -> Unit = {}
 
-    /** For a tap on this phone's coverage: how many passes confirmed the place, how good their signal was, and whether this radio was heard there. */
-    internal var onPlace: (passes: Int, signal: Float, heardBack: Boolean) -> Unit = { _, _, _ -> }
+    /** For a tap on this phone's coverage: how many passes confirmed the place, how good their signal was, whether this radio was heard there, and the noise. */
+    internal var onPlace: (passes: Int, signal: Float, heardBack: Boolean, noiseDbm: Float?) -> Unit = { _, _, _, _ -> }
 
     /** For a long press on a node. */
     internal var onMenu: (Int) -> Unit = {}
@@ -114,6 +124,17 @@ class MapCamera {
 
     /** The latest picture of the rain; null while it is not wanted or not known. */
     internal var radar by mutableStateOf<Radar?>(null)
+
+    /** What the open tool has over the map, and what to do when a handle of it is dragged. */
+    internal var tool by mutableStateOf<ToolPicture?>(null)
+    internal var onDrag: (index: Int, spot: Spot, isDone: Boolean) -> Unit = { _, _, _ -> }
+
+    /** Takes a tap on a place, with the node there if any, before the map does; null while no tool wants it. */
+    internal var onTool: ((spot: Spot, node: Int?) -> Unit)? = null
+
+    /** The ground as the person wants it painted, null while they do not, and whether some of it could not be had. */
+    internal var relief by mutableStateOf<ReliefLook?>(null)
+    internal var isReliefMissing by mutableStateOf(false)
 
     /** The place that [show] marks. */
     internal var picked by mutableStateOf<LatLng?>(null)
@@ -168,7 +189,7 @@ class MapCamera {
 
 /**
  * The map with the coverage spots in [geoJson], everyone's under them, [privateAreas], and the phone's position once [locate] allows it. It moves in close
- * when [hasFix] says the GPS has found the phone. [showOwn] and [showPublic] are the layers the person wants to see.
+ * when [hasFix] says the GPS has found the phone. [showOwn] and [showPublic] are the layers the person wants to see, each as [look] tells.
  */
 @Composable
 fun CoverageMap(
@@ -181,6 +202,7 @@ fun CoverageMap(
     hasFix: Boolean,
     showOwn: Boolean,
     showPublic: Boolean,
+    look: MapLook,
     looks: LinkLooks,
     modifier: Modifier = Modifier,
 ) {
@@ -212,11 +234,15 @@ fun CoverageMap(
             map.cameraPosition = CameraPosition.Builder().target(LatLng(-15.8, -47.9)).zoom(3.0).build()
             map.addOnMapClickListener { place ->
                 val node = map.queryRenderedFeatures(map.projection.toScreenLocation(place), *NODE_LAYERS).firstOrNull()
+                camera.onTool?.let { use ->
+                    use(Spot(place.latitude, place.longitude), node?.getNumberProperty(NODE_NUM)?.toInt())
+                    return@addOnMapClickListener true
+                }
                 node?.getNumberProperty(NODE_NUM)?.let { camera.onNode(it.toInt()) }
                 node?.getNumberProperty(MARK_ID)?.let { camera.onMark(it.toInt()) }
                 if (node == null) {
                     map.queryRenderedFeatures(map.projection.toScreenLocation(place), COVERAGE_SPOTS).firstOrNull()?.let { spot ->
-                        camera.onPlace(spot.getNumberProperty("passes").toInt(), spot.getNumberProperty("signal").toFloat(), spot.getBooleanProperty("heard"))
+                        camera.onPlace(spot.getNumberProperty("passes").toInt(), spot.getNumberProperty("signal").toFloat(), spot.getBooleanProperty("heard"), spot.getNumberProperty("noise")?.toFloat())
                     }
                 }
                 node != null
@@ -226,6 +252,7 @@ fun CoverageMap(
                 node?.let { camera.onMenu(it.toInt()) }
                 node != null
             }
+            dragHandles(view, map, { camera.tool?.handles.orEmpty().map { it.second } }) { index, spot, isDone -> camera.onDrag(index, spot, isDone) }
             camera.map = map
             ready = map
         }
@@ -236,8 +263,9 @@ fun CoverageMap(
         // The style being replaced can no longer be drawn on.
         loaded = null
         map.setStyle(mapStyle(dark)) { style ->
-            addCoverage(style, palette)
+            addCoverage(style)
             addMesh(style)
+            addTools(style)
             loaded = map to style
         }
     }
@@ -260,6 +288,29 @@ fun CoverageMap(
     LaunchedEffect(loaded, camera.publicGeoJson, showPublic) {
         val (_, style) = loaded ?: return@LaunchedEffect
         camera.publicGeoJson.takeIf { showPublic }.orNothing().let { style.getSourceAs<GeoJsonSource>(PUBLIC)?.setGeoJson(it) }
+    }
+    val tiles = (context.applicationContext as AnalyzerApp).terrain
+    val heights = remember { ReliefHeights() }
+    LaunchedEffect(loaded, camera.relief) {
+        val (map, style) = loaded ?: return@LaunchedEffect
+        val relief = camera.relief ?: return@LaunchedEffect Unit.also { hidePicture(style, RELIEF) }
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { showRelief(map, style, tiles, relief, heights) { camera.isReliefMissing = it } }
+    }
+    LaunchedEffect(loaded, camera.tool) {
+        val (_, style) = loaded ?: return@LaunchedEffect
+        showTool(context, style, camera.tool)
+    }
+    LaunchedEffect(loaded, look) {
+        val (_, style) = loaded ?: return@LaunchedEffect
+        showLook(style, look, palette)
+    }
+    LaunchedEffect(loaded, geoJson, showOwn, look) {
+        val (map, style) = loaded ?: return@LaunchedEffect
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { showHeat(map, style, ownHeat, geoJson.takeIf { showOwn && look == MapLook.HEAT }, palette) }
+    }
+    LaunchedEffect(loaded, camera.publicGeoJson, showPublic, look) {
+        val (map, style) = loaded ?: return@LaunchedEffect
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { showHeat(map, style, publicHeat, camera.publicGeoJson.takeIf { showPublic && look == MapLook.HEAT }, palette) }
     }
     LaunchedEffect(loaded, camera.mesh, camera.route) {
         val (_, style) = loaded ?: return@LaunchedEffect
@@ -314,36 +365,53 @@ private fun CircleLayer.asHeard(opacity: Float) =
         PropertyFactory.circleStrokeOpacity(opacity),
     )
 
-private fun addCoverage(style: Style, palette: Palette) {
-    // Each reading is a patch that fades to nothing, so that neighbours run into each other. The most intense is drawn last, and
-    // so the colour never comes from how many readings are close together.
-    val intensity = Expression.get("intensity")
-    val stops = palette.heat.map { (at, color) -> Expression.stop(at, Expression.color(color.toArgb())) }.toTypedArray()
-    fun CircleLayer.asHeat(radius: Expression, opacity: Float) = withProperties(
-        PropertyFactory.circleColor(Expression.interpolate(Expression.linear(), intensity, *stops)),
-        PropertyFactory.circleRadius(radius),
-        PropertyFactory.circleBlur(1f),
-        PropertyFactory.circleOpacity(opacity),
-        PropertyFactory.circleSortKey(intensity),
+/** What the colours of the points tell; the heat has its own pictures. */
+private fun showLook(style: Style, look: MapLook, palette: Palette) {
+    val quality = Expression.match(
+        Expression.toNumber(Expression.get("quality")),
+        Expression.color(palette.of(Quality.WEAK).toArgb()),
+        Expression.stop(Quality.FAIR.ordinal, Expression.color(palette.of(Quality.FAIR).toArgb())),
+        Expression.stop(Quality.STRONG.ordinal, Expression.color(palette.of(Quality.STRONG).toArgb())),
     )
-    // Areas of about 110 m, larger when zoomed out so that there are never too many. They are fainter than this phone's own.
-    fun publicRadius(times: Float) = Expression.interpolate(
+    val noise = Expression.step(
+        Expression.toNumber(Expression.get("noise")),
+        Expression.color(palette.of(Noise.QUIET).toArgb()),
+        Expression.stop(NOISE_MODERATE_DBM, Expression.color(palette.of(Noise.MODERATE).toArgb())),
+        Expression.stop(NOISE_LOUD_DBM, Expression.color(palette.of(Noise.LOUD).toArgb())),
+    )
+    for ((id, opacity) in listOf(PUBLIC_SPOTS to 0.55f, COVERAGE_SPOTS to 0.9f)) {
+        val layer = style.getLayerAs<CircleLayer>(id) ?: continue
+        // The best signal is drawn last, or the loudest noise.
+        layer.setProperties(
+            PropertyFactory.circleOpacity(if (look == MapLook.HEAT) CLEAR else opacity),
+            PropertyFactory.circleColor(if (look == MapLook.NOISE) noise else quality),
+            PropertyFactory.circleSortKey(Expression.toNumber(Expression.get(if (look == MapLook.NOISE) "noise" else "quality"))),
+        )
+        layer.setFilter(if (look == MapLook.NOISE) Expression.has("noise") else Expression.literal(true))
+    }
+}
+
+private fun addCoverage(style: Style) {
+    // Areas of about 110 m, larger when zoomed out so that there are never too many.
+    val publicRadius = Expression.interpolate(
         Expression.exponential(2f),
         Expression.zoom(),
-        Expression.stop(13f, PUBLIC_MIN_PX * times),
-        Expression.stop(22f, PUBLIC_MIN_PX * times * (1 shl 9)),
+        Expression.stop(13f, PUBLIC_MIN_PX),
+        Expression.stop(22f, PUBLIC_MIN_PX * (1 shl 9)),
     )
     // Grows with the map from a dot that stays visible when zoomed out.
-    fun ownRadius(times: Float) = Expression.interpolate(
+    val ownRadius = Expression.interpolate(
         Expression.exponential(2f),
         Expression.zoom(),
-        Expression.stop(12f, SPOT_MIN_PX * times),
-        Expression.stop(22f, Expression.product(Expression.get("stretch"), Expression.literal(SPOT_RADIUS_M * times * PX_PER_M_AT_22))),
+        Expression.stop(12f, SPOT_MIN_PX),
+        Expression.stop(22f, Expression.product(Expression.get("stretch"), Expression.literal(SPOT_RADIUS_M * PX_PER_M_AT_22))),
     )
     style.addSource(GeoJsonSource(PUBLIC))
     style.addSource(GeoJsonSource(COVERAGE))
-    style.addLayer(CircleLayer(PUBLIC_SPOTS, PUBLIC).asHeat(publicRadius(HEAT_SPREAD), 0.45f))
-    style.addLayer(CircleLayer(COVERAGE_SPOTS, COVERAGE).asHeat(ownRadius(HEAT_SPREAD), 0.7f))
+    style.addLayer(pictureLayer(RELIEF, 1f))
+    style.addLayer(CircleLayer(PUBLIC_SPOTS, PUBLIC).withProperties(PropertyFactory.circleRadius(publicRadius)))
+    style.addLayer(CircleLayer(COVERAGE_SPOTS, COVERAGE).withProperties(PropertyFactory.circleRadius(ownRadius)))
+    for (heat in listOf(publicHeat, ownHeat)) style.addLayer(pictureLayer(heat.id, heat.opacity))
     // Where the network heard someone's radio too, and this phone's.
     style.addLayer(CircleLayer("public-heard-spots", PUBLIC).asHeard(0.6f))
     style.addLayer(CircleLayer("heard-spots", COVERAGE).asHeard(1f))

@@ -4,6 +4,7 @@ import androidx.test.core.app.ApplicationProvider
 import com.pt2vhf.meshanalyzer.core.Check
 import com.pt2vhf.meshanalyzer.core.CoreAccess
 import com.pt2vhf.meshanalyzer.core.EVERYONE
+import com.pt2vhf.meshanalyzer.core.KEEP_AWAY_MS
 import com.pt2vhf.meshanalyzer.core.KEEP_CHANNEL_MS
 import com.pt2vhf.meshanalyzer.core.KEEP_MS
 import com.pt2vhf.meshanalyzer.core.Link
@@ -14,6 +15,7 @@ import com.pt2vhf.meshanalyzer.core.Vital
 import com.pt2vhf.meshanalyzer.core.contentsOf
 import com.pt2vhf.meshanalyzer.core.resendAfter
 import okio.ByteString
+import okio.ByteString.Companion.decodeHex
 import okio.ByteString.Companion.encodeUtf8
 import okio.ByteString.Companion.toByteString
 import org.junit.Assert.assertEquals
@@ -161,11 +163,11 @@ class MeshStoreTest {
 
     @Test
     fun `erasing leaves only the names of the channels`() {
-        store.setChannels(OWN, mapOf(0 to "LongFast"))
+        store.setChannels(OWN, mapOf(0 to ChannelFacts("LongFast")))
         hear(1)
         store.clear()
         assertEquals(emptyList<Any>(), store.nodes() + store.links(0) + store.packets(10) + store.conversations(OWN))
-        assertEquals(mapOf(0 to "LongFast"), store.channels(OWN))
+        assertEquals(mapOf(0 to ChannelFacts("LongFast")), store.channels(OWN))
     }
 
     @Test
@@ -201,7 +203,7 @@ class MeshStoreTest {
         store.setSentAgain(id, 67, Again.BY_HAND, NOW)
         store.setHanded(id, Delivery.FAILED, NOW)
         assertEquals(Delivery.WAITING, delivery(talk))
-        store.expire(NOW, NOW + KEEP_MS + 1, null)
+        store.expire(NOW, NOW + KEEP_MS + 1, OWN)
         assertEquals(Delivery.UNCONFIRMED, delivery(talk))
         store.keepsUndelivered = false
         sent(68, talk)
@@ -253,7 +255,7 @@ class MeshStoreTest {
     }
 
     @Test
-    fun `the time without the radio does not count, up to a day`() {
+    fun `the time without the radio does not count, up to some days`() {
         val talk = Talk.Channel(0)
         sent(80, talk)
         answer(OWN, 80, Routing.Error.MAX_RETRANSMIT, id = 810)
@@ -263,8 +265,37 @@ class MeshStoreTest {
         store.waitLonger(OWN, KEEP_CHANNEL_MS, later)
         store.expire(NOW, later, OWN)
         assertEquals(Delivery.WAITING, delivery(talk))
-        store.expire(NOW, NOW + KEEP_MS + 1, null)
+        store.expire(NOW, NOW + KEEP_AWAY_MS + 1, null)
         assertEquals(Delivery.UNCONFIRMED, delivery(talk))
+    }
+
+    @Test
+    fun `what was on its way when the app closed goes on when it opens again`() {
+        for (hours in listOf(1, 7, 30)) for (talk in listOf(Talk.Channel(hours), Talk.Private(BOB + hours))) for (state in listOf(Delivery.SENDING, Delivery.SENT, Delivery.WAITING)) {
+            val name = "closed$hours$state$talk.db"
+            val context = ApplicationProvider.getApplicationContext<TestApp>()
+            val id = MeshStore(context, name = name).use { before ->
+                before.addOutgoing(OWN, talk, 80, "Oi", NOW).also {
+                    if (state == Delivery.SENT) before.setHanded(it, Delivery.SENT, NOW)
+                    if (state == Delivery.WAITING) before.setHanded(it, Delivery.FAILED, NOW)
+                }
+            }
+            MeshStore(context, name = name).use { after ->
+                val away = hours * 3_600_000L
+                val now = NOW + away
+                assertEquals("$name is kept", state, after.delivery(id))
+                // The app opens before the radio connects.
+                after.expire(now - 180_000, now, null)
+                assertEquals(name, Delivery.WAITING, after.delivery(id))
+                after.waitLonger(OWN, away, now)
+                after.expire(now - 180_000, now, OWN)
+                after.bringForward(OWN, now)
+                assertEquals(name, talk, after.nextDue(OWN, now))
+                assertEquals(name, 1, after.countWaiting(OWN))
+                after.expire(now, NOW + KEEP_AWAY_MS + 1, null)
+                assertEquals("$name does not wait for ever", 0, after.countWaiting(OWN))
+            }
+        }
     }
 
     @Test
@@ -280,7 +311,7 @@ class MeshStoreTest {
         store.addUnsent(OWN, talk, "Oi", NOW)
         store.expire(NOW, NOW + 1, OWN)
         assertEquals(Delivery.WAITING, delivery(talk))
-        store.expire(NOW, NOW + KEEP_MS + 1, OWN)
+        store.expire(NOW, NOW + KEEP_AWAY_MS + 1, OWN)
         assertEquals(Delivery.FAILED, delivery(talk))
     }
 
@@ -416,6 +447,7 @@ class MeshStoreTest {
             lat REAL, lon REAL, altitude INTEGER, battery INTEGER, voltage REAL, snr REAL, hops INTEGER, mqtt INTEGER NOT NULL)""")
         old.execSQL("""CREATE TABLE message (id INTEGER PRIMARY KEY AUTOINCREMENT, radio INTEGER NOT NULL, time INTEGER NOT NULL, channel INTEGER NOT NULL,
             peer INTEGER, sender INTEGER NOT NULL, packet_id INTEGER NOT NULL, text TEXT NOT NULL, reaction INTEGER NOT NULL, delivery TEXT NOT NULL, unread INTEGER NOT NULL)""")
+        old.execSQL("CREATE TABLE channel (radio INTEGER NOT NULL, idx INTEGER NOT NULL, name TEXT NOT NULL, PRIMARY KEY (radio, idx)) WITHOUT ROWID")
         old.execSQL("CREATE TABLE packet (id INTEGER PRIMARY KEY AUTOINCREMENT, time INTEGER NOT NULL, sender INTEGER NOT NULL, packet_id INTEGER NOT NULL, raw BLOB NOT NULL)")
         old.execSQL("CREATE TABLE link (a INTEGER NOT NULL, b INTEGER NOT NULL, kind TEXT NOT NULL, snr REAL, seen INTEGER NOT NULL, times INTEGER NOT NULL, PRIMARY KEY (a, b, kind)) WITHOUT ROWID")
         old.execSQL("INSERT INTO node VALUES ($ANA, $NOW, 'Ana', 'ANA', NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, 0)")
@@ -437,11 +469,35 @@ class MeshStoreTest {
             execSQL("ALTER TABLE node DROP COLUMN gone")
             execSQL("DROP TABLE removal")
             execSQL("DROP TABLE blocked")
+            execSQL("ALTER TABLE channel DROP COLUMN own_key")
             version = 4
         }
         store.close()
         assertEquals("Oi", store.messages(OWN, Talk.Channel(0), 9).single().text)
         assertEquals(1, store.conversations(OWN).single().unread)
+    }
+
+    @Test
+    fun `the channels of the version before this one are not taken for ones with a key of their own`() {
+        store.writableDatabase.run {
+            execSQL("ALTER TABLE channel DROP COLUMN own_key")
+            execSQL("INSERT INTO channel (radio, idx, name) VALUES ($OWN, 1, 'Vizinhos')")
+            version = 6
+        }
+        store.close()
+        assertEquals(listOf("Vizinhos" to 0), store.readableDatabase.rawQuery("SELECT name, own_key FROM channel", null).use { it.moveToFirst(); listOf(it.getString(0) to it.getInt(1)) })
+    }
+
+    @Test
+    fun `the link tells what was heard of a node without repeaters`() {
+        for (id in 1..3) hear(id, ANA)
+        hear(4, BOB)
+        val direct = store.heardLink(BOB, NOW)
+        assertEquals(1, direct.count)
+        assertEquals(5f, direct.snr)
+        assertEquals(-90, direct.rssi)
+        assertEquals("older than asked", 0, store.heardLink(BOB, NOW + 1).count)
+        assertEquals("never heard", 0, store.heardLink(0x99, 0).count)
     }
 
     @Test
@@ -525,7 +581,15 @@ class MeshStoreTest {
         fun channel(index: Int, role: Channel.Role, name: String) =
             Channel.Builder().index(index).role(role).settings(ChannelSettings.Builder().name(name).build()).build()
         val channels = listOf(channel(0, Channel.Role.PRIMARY, ""), channel(1, Channel.Role.SECONDARY, "Brasília"), channel(2, Channel.Role.DISABLED, ""))
-        assertEquals(mapOf(0 to "LongFast", 1 to "Brasília"), channelNames(channels, "LONG_FAST"))
+        assertEquals(mapOf(0 to ChannelFacts("LongFast"), 1 to ChannelFacts("Brasília")), channelsIn(channels, "LONG_FAST"))
+    }
+
+    @Test
+    fun `only a key that not everyone has is a key of its own`() {
+        fun hasOwnKey(key: String) = channelsIn(
+            listOf(Channel.Builder().index(1).role(Channel.Role.SECONDARY).settings(ChannelSettings.Builder().psk(key.decodeHex()).build()).build()), null,
+        ).getValue(1).hasOwnKey
+        assertEquals(listOf(false, false, false, true), listOf("", "01", "d4f1bb3a20290759f0bcffabcf4e6901", "00112233445566778899aabbccddeeff").map(::hasOwnKey))
     }
 
     @Test
@@ -536,14 +600,16 @@ class MeshStoreTest {
     }
 
     @Test
-    fun `only who has messages is among the conversations`() {
-        store.setChannels(OWN, mapOf(0 to "LongFast", 1 to "Outro"))
+    fun `the conversations are the channels of the radio and who has messages`() {
+        store.setChannels(OWN, mapOf(0 to ChannelFacts("LongFast"), 1 to ChannelFacts("Outro", hasOwnKey = true)))
         store.addNodes(listOf(NodeFacts(ANA, NOW, "Ana"), NodeFacts(BOB, NOW, "Bob")))
         store.setFavorite(ANA, true)
-        assertTrue(store.inbox(OWN).talks.isEmpty())
+        val channels = listOf(Talk.Channel(0), Talk.Channel(1))
+        assertEquals(channels, store.inbox(OWN).talks.map { it.first })
         hear(1, from = BOB, to = OWN)
         val inbox = store.inbox(OWN)
-        assertEquals(listOf(Talk.Private(BOB)), inbox.talks.map { it.first })
+        assertEquals(channels + Talk.Private(BOB), inbox.talks.map { it.first })
+        assertEquals(listOf(false, true), inbox.channels.values.map { it.hasOwnKey })
         assertEquals(setOf(Talk.Channel(0), Talk.Channel(1), Talk.Private(ANA), Talk.Private(BOB)), inbox.everyone.map { it.first }.toSet())
         assertEquals(listOf(Talk.Channel(1)), inbox.find(inbox.everyone, "outro").map { it.first })
     }

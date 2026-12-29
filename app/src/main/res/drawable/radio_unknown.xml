@@ -1,0 +1,9 @@
+<!-- Drawn for this app: a kind of radio, no maker's product. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="48dp" android:height="48dp"
+    android:viewportWidth="48" android:viewportHeight="48">
+    <path android:fillColor="#64748B" android:pathData="M14,14h20a4,4 0,0 1,4 4v24a4,4 0,0 1,-4 4h-20a4,4 0,0 1,-4 -4v-24a4,4 0,0 1,4 -4z" />
+    <path android:fillColor="#CBD5E1" android:pathData="M35,2h0a2,2 0,0 1,2 2v10a2,2 0,0 1,-2 2h-0a2,2 0,0 1,-2 -2v-10a2,2 0,0 1,2 -2z" />
+    <path android:fillColor="#0F172A" android:pathData="M15,30a9,9 0,1 0,18 0a9,9 0,1 0,-18 0z" />
+    <path android:fillColor="#7DD3FC" android:pathData="M20,25.5h8a1,1 0,0 1,1 1v0a1,1 0,0 1,-1 1h-8a1,1 0,0 1,-1 -1v-0a1,1 0,0 1,1 -1zM19,29h10a1,1 0,0 1,1 1v0a1,1 0,0 1,-1 1h-10a1,1 0,0 1,-1 -1v-0a1,1 0,0 1,1 -1zM20,32.5h8a1,1 0,0 1,1 1v0a1,1 0,0 1,-1 1h-8a1,1 0,0 1,-1 -1v-0a1,1 0,0 1,1 -1z" />
+</vector>

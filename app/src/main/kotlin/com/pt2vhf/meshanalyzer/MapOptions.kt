@@ -70,6 +70,20 @@ private val MapNetwork.label
         MapNetwork.MESHCORE -> R.string.network_meshcore
     }
 
+private val MapLook.label
+    @StringRes get() = when (this) {
+        MapLook.HEAT -> R.string.look_heat
+        MapLook.POINTS -> R.string.look_points
+        MapLook.NOISE -> R.string.look_noise
+    }
+
+internal val MapLook.text
+    @StringRes get() = when (this) {
+        MapLook.HEAT -> R.string.look_heat_text
+        MapLook.POINTS -> R.string.look_points_text
+        MapLook.NOISE -> R.string.look_noise_text
+    }
+
 @Composable
 fun LayersDialog(settings: Settings, counts: MapCounts, onDismiss: () -> Unit) = AlertDialog(
     onDismissRequest = onDismiss,
@@ -93,6 +107,7 @@ fun LayerOptions(settings: Settings, counts: MapCounts) {
             Triple(R.string.layer_public, showPublic, null),
             Triple(R.string.layer_coverage, showCoverage, null),
             Triple(R.string.layer_radar, showRadar, null),
+            Triple(R.string.layer_relief, showRelief, null),
         )
     }
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -104,6 +119,12 @@ fun LayerOptions(settings: Settings, counts: MapCounts) {
         val name = stringResource(label)
         SwitchRow(if (count == null) name else stringResource(R.string.with_count, name, count), on, option::set)
     }
+    val look by settings.mapLook.value.collectAsStateWithLifecycle()
+    Section(R.string.look)
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        for (each in MapLook.entries) FilterChip(look == each, { settings.mapLook.set(each) }, { Text(stringResource(each.label)) })
+    }
+    Text(stringResource(look.text), style = MaterialTheme.typography.bodySmall)
     val traffic by settings.showTraffic.on.collectAsStateWithLifecycle()
     if (traffic) {
         val seconds by settings.trafficSeconds.value.collectAsStateWithLifecycle()
@@ -127,6 +148,9 @@ fun LayerOptions(settings: Settings, counts: MapCounts) {
         Text(stringResource(R.string.radar_colors), style = MaterialTheme.typography.bodySmall)
     }
     Text(stringResource(R.string.radar_text), style = MaterialTheme.typography.bodySmall)
+    val relief by settings.showRelief.on.collectAsStateWithLifecycle()
+    if (relief) ReliefOptions(settings)
+    Text(stringResource(R.string.relief_text) + " " + stringResource(R.string.terrain_notice), style = MaterialTheme.typography.bodySmall)
     val network by settings.mapNetwork.value.collectAsStateWithLifecycle()
     Section(R.string.map_network)
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

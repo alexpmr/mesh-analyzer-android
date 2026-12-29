@@ -20,7 +20,11 @@ NÓS
 • Bateria, tensão, SNR e uso do canal em gráficos de 24 horas, 7 ou 30 dias.
 • Ping e pedidos de rota, telemetria, posição e dados do nó.
 • Atividade dos repetidores, hora a hora.
-• Análise de enlace com o relevo do caminho e a zona de Fresnel.
+
+FERRAMENTAS
+• Análise de enlace entre dois pontos quaisquer: relevo do caminho, zona de Fresnel, sinal esperado e altura de antena, com PDF.
+• Melhor lugar para um nó: os pontos mais altos da área que você desenhar.
+• Relevo com corte: pinta no mapa só o terreno acima da altitude escolhida.
 
 MENSAGENS
 • Conversas por canal e particulares, com reações, busca e notificações.
@@ -38,6 +42,8 @@ PRIVACIDADE
 Nós, posições, enlaces, tráfego e mensagens ficam só no celular. O app não tem anúncios e não pede conta.
 
 Com o seu aceite, as medições de cobertura (local, hora, força do sinal e um código aleatório da instalação) vão para o mapa público em pt2vhf.com, que mostra só médias por área. As medições de um rádio MeshCore ficam só no celular. O app usa a localização enquanto o rádio está conectado, inclusive com a tela apagada, sempre com uma notificação visível. Você pode desligar o envio e criar áreas privadas onde nada é gravado.
+
+As ferramentas de relevo baixam blocos públicos guardados na Amazon, que recebe a região consultada, e só quando você as usa.
 
 O código é aberto, com licença GPL-3.0.
 

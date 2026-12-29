@@ -34,6 +34,7 @@ import com.pt2vhf.meshanalyzer.core.coreStatsOf
 import com.pt2vhf.meshanalyzer.core.coreStatus
 import com.pt2vhf.meshanalyzer.core.coreTelemetry
 import com.pt2vhf.meshanalyzer.core.facts
+import com.pt2vhf.meshanalyzer.core.isOpen
 import com.pt2vhf.meshanalyzer.core.of
 import com.pt2vhf.meshanalyzer.core.readingsIn
 import com.pt2vhf.meshanalyzer.core.roomAuthor
@@ -94,8 +95,8 @@ interface CoreListener {
     /** Someone who answered the search [id], in [answer]. */
     suspend fun onFound(id: Int, neighbour: Neighbour, answer: MeshPacket) {}
 
-    /** The names of the channels in use, after they were changed from here. */
-    suspend fun onChannels(names: Map<Int, String>) {}
+    /** The channels in use, after they were changed from here. */
+    suspend fun onChannels(channels: Map<Int, ChannelFacts>) {}
 }
 
 /** What came of asking a node to let this radio in. A wrong password is not told apart from a node out of reach: both are [Silent]. */
@@ -207,15 +208,17 @@ class MeshCoreRadio private constructor(
         return found
     }
 
-    /** The names of the channels in use. */
-    suspend fun readChannels(): Map<Int, String> {
+    /** The channels in use. */
+    suspend fun readChannels(): Map<Int, ChannelFacts> {
+        val told = device?.maxChannels
         slots = buildList {
-            for (index in 0..<(device?.maxChannels ?: USUAL_CHANNELS)) {
-                add(orNull { session.ask(CoreCommand.channel(index)) { it as? CoreFrame.Channel } } ?: break)
+            for (index in 0..<(told ?: USUAL_CHANNELS)) {
+                // Without knowing how many there are, the first one refused is past the end.
+                add(orNull { session.ask(CoreCommand.channel(index)) { it as? CoreFrame.Channel } } ?: if (told == null) break else continue)
             }
         }
         channels = slots.filter { it.name.isNotEmpty() }.associateBy { it.index }
-        return channels.mapValues { it.value.name }
+        return channels.mapValues { (_, channel) -> ChannelFacts(channel.name, !channel.isOpen) }
     }
 
     /** Takes the messages that the radio keeps for the app. Those that are not [areLive] have waited there. */
