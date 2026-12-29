@@ -72,6 +72,16 @@ Só registro. Itens ditados pelo mantenedor:
   - **Proposta:** contar o prazo só com o rádio conectado, também nas particulares, e sempre tentar ao menos uma vez ao reabrir, com um limite total de 3 dias para não sair mensagem velha demais. Descontar o tempo fechado também do que estava saindo. Ao desconectar com mensagem pendente, avisar quantas ficaram e que saem na próxima conexão. Mostrar na conversa o motivo da espera.
   - **Testes a incluir:** fechar e reabrir o banco com mensagem em cada estado, em canal e particular, depois de 1, 7 e 30 horas; e fechar o app no meio do envio, no emulador.
   - **O que o Android não permite:** iniciar sozinho, em segundo plano, um serviço que usa a localização. Depois de reiniciar o celular é preciso abrir o app.
+- **Mapa de calor como o da página de mapeamento, e escolha da forma de ver em Configurações** (29/12/2026: "mapa de calor como na página de mapeamento. Permitir alterar a forma de ver o mapeamento em configurações. padrão mapa de calor."). Leitura: a página é `www.pt2vhf.com/meshmapper`.
+  - **Como está na 0.5.1:** já há um mapa de calor, com as mesmas cores e a mesma conta de intensidade, mas pintado de outro jeito. No app (`addCoverage`, em `CoverageMap.kt`), cada leitura é um círculo de uma cor só, que fica transparente na borda, e um cobre o outro. No site (`pintaCalor`, em `assets/js/meshmapper.js`), a intensidade é pintada em cinza, em que o mais forte vence, e só depois vira cor. Por isso lá a mancha é contínua e passa do vermelho ao laranja, amarelo e verde até a borda, como em um radar.
+  - **Proposta, desenho:** fazer no app a mesma conta do site: pintar a área visível em uma imagem e pôr essa imagem no mapa (`ImageSource`), refeita quando o mapa para e quando chega leitura nova. A camada `HeatmapLayer` pronta do MapLibre não serve, porque soma pontos vizinhos: ficaria vermelho onde há muitas leituras juntas, e não onde a cobertura é melhor.
+  - **Proposta, escolha:** em Configurações, "Como mostrar o mapeamento", com o mesmo ajuste repetido no botão de camadas do mapa:
+    1. **Mapa de calor** (padrão).
+    2. **Pontos:** um ponto por leitura, com a cor pela qualidade do sinal: verde forte, amarelo médio, vermelho fraco. Aqui o vermelho é o contrário do mapa de calor, e a legenda precisa dizer isso.
+    3. **Ruído de fundo (estimativa)**, que a página já oferece em "Cor do mapa". Opcional: o mantenedor não pediu.
+  - Vale para a cobertura deste celular e a de todos. Do mapa público só chega a faixa de 1 a 4 e o sinal de cada área, então nele um ponto é uma área.
+  - A legenda, o texto ao tocar em um lugar e as cores para daltônicos acompanham a escolha. Pontos brancos (a rede ouviu o rádio) ficam nas duas formas. "Nada ouvido" continua fora, como decidido em 27/12/2026.
+  - **A conferir ao fazer:** fluidez em celular real com muitas leituras, com o mapa girado e no modo de seguir a direção.
 
 ## 0.5.0
 
