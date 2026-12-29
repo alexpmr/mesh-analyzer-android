@@ -82,6 +82,31 @@ Só registro. Itens ditados pelo mantenedor:
   - Vale para a cobertura deste celular e a de todos. Do mapa público só chega a faixa de 1 a 4 e o sinal de cada área, então nele um ponto é uma área.
   - A legenda, o texto ao tocar em um lugar e as cores para daltônicos acompanham a escolha. Pontos brancos (a rede ouviu o rádio) ficam nas duas formas. "Nada ouvido" continua fora, como decidido em 27/12/2026.
   - **A conferir ao fazer:** fluidez em celular real com muitas leituras, com o mapa girado e no modo de seguir a direção.
+- **Análise de enlace como na versão PC** (29/12/2026: "Análise de enlace como na versão pc").
+  - **Já existe na 0.5.1** (`LinkAnalysis.kt`, `Terrain.kt`): perfil do terreno com a curvatura da Terra, linha de visada e zona de Fresnel, sinal estimado, SNR, margem, conclusão e pior ponto, com a mesma conta de difração do PC (Deygout). Só parte do celular ou do próprio rádio e vai até um nó. Só a altura das duas antenas pode ser mudada.
+  - **Falta, no PC em Ferramentas > Analisar enlace entre 2 pontos** (`survey.py` e `ui.html`):
+    1. Escolher os pontos A e B: qualquer nó, um toque no mapa ou coordenadas digitadas, com os pontos arrastáveis e a conta refeita ao soltar.
+    2. A linha no mapa com a cor do resultado e o pior obstáculo marcado nela.
+    3. Mudar frequência, potência, ganho e perda de cabo de cada antena e a predefinição LoRa, com lista de aparelhos que já preenche potência e ganho.
+    4. Resultado completo: azimute nos dois sentidos, altitude nas pontas, perda no espaço livre, perda por obstrução, sensibilidade, folga e parte livre da zona de Fresnel, com a faixa de 60% no gráfico.
+    5. A altura de antena que libera 60% da zona de Fresnel, em A, em B ou nas duas.
+    6. SNR e RSSI medianos já recebidos do outro nó em 30 dias, quando uma ponta é o próprio rádio.
+    7. Exportar em PDF e copiar as coordenadas.
+  - **Origem do relevo:** o app pede 100 altitudes ao Open-Meteo a cada análise. O PC usa os blocos Terrarium (AWS Open Data), com cerca de 30 a 40 m por ponto, guardados para uso sem internet, e deixa o Open-Meteo de reserva. Também corrige altitudes impossíveis (`despike`). Fazer igual, com os mesmos blocos do item seguinte.
+  - Manter a abertura pelo nó, já com A e B preenchidos.
+- **Relevo com corte, como na versão PC** (29/12/2026: "Corte de relevo como na versão PC"). Leitura: a camada "Relevo com corte" do mapa do PC, não o perfil da análise de enlace, que o app já tem.
+  - **No PC** (`getTerrainClass`, em `ui.html`): pinta no mapa só o terreno acima da altitude escolhida em um controle deslizante, de 0 a 3000 m em passos de 50 m, mais escuro perto do corte e mais claro no alto. A altitude máxima do controle (100 a 9000 m), a opacidade (65%) e a cor (#41905b) podem ser mudadas e ficam guardadas.
+  - **No app:** não existe.
+  - **Proposta:** "Relevo com corte" no botão de camadas, com o controle de corte na lateral do mapa enquanto estiver ligado, e máximo, opacidade e cor nas opções da camada. Desligado por padrão, como o radar, porque baixa dados e cobre o mapa.
+  - **Desenho:** a versão do MapLibre em uso (13.8.1) já tem a camada de cor por altitude (`ColorReliefLayer`, com `RasterDemSource`), que deve fazer o corte sem pintar bloco por bloco. Conferir o desenho e a leitura dos blocos Terrarium; se não servir, pintar os blocos no celular, como o PC faz. Mudar o corte não pode baixar os blocos de novo.
+- **Melhor lugar para instalar um nó, como na versão PC** (29/12/2026: "melhor lugar para instalar nó como na versão pc").
+  - **No PC** (Ferramentas > Melhor ponto para instalar nó; `best_points`, em `survey.py`): a pessoa desenha uma área no mapa, de 3 a 100 vértices e até 5.000 km². O PC examina cerca de 2.500 lugares dentro dela, refina em volta de cada topo e numera topos de morros diferentes, do mais alto para o mais baixo, de 1 a 50 (10 por padrão). Marca os que ficam na borda, onde o terreno pode continuar subindo para fora da área.
+  - Para cada ponto: altitude, desnível, distância e direção até uma referência (centro da área, ponto do mapa ou nó), coordenadas para copiar e análise de enlace até a referência ou um nó. Áreas salvas com nome, CSV e PDF.
+  - **No app:** não existe.
+  - **Proposta:** a mesma busca, com desenho por toques no mapa: tocar cria um vértice, botões "Desfazer" e "Concluir", e vértices que podem ser arrastados. Atalho "Usar a área da tela" para não precisar desenhar. Resultado numerado no mapa e em lista, com "Analisar enlace" e "Abrir no app de mapas" em cada ponto. Áreas salvas, CSV e PDF numa segunda etapa.
+  - **Limite a dizer na tela:** "melhor" quer dizer mais alto, sem prédios e árvores, e o app não sabe se há acesso, energia ou permissão no lugar.
+- **Onde abrir e em que ordem fazer:** um menu "Ferramentas" no mapa, como no PC, com análise de enlace, melhor lugar e relevo com corte. Os três usam os mesmos blocos de relevo. Fazer primeiro os blocos, depois o relevo com corte, a análise de enlace e o melhor lugar, que depende dela.
+- **Para os três itens de relevo:** baixar blocos conta ao servidor da Amazon a área vista e o endereço de internet do celular. Avisar no app, atualizar a política de privacidade e as declarações do Google Play antes do envio, e limitar o espaço guardado no celular.
 
 ## 0.5.0
 
