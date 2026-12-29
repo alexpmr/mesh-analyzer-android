@@ -469,7 +469,7 @@ private fun MainScreen(
                 var hidden by rememberSaveable { mutableStateOf<Phase?>(null) }
                 LaunchedEffect(recorder.phase) { if (recorder.phase != hidden) hidden = null }
                 if (tools.isOpen) ToolPanel(app, tools, camera, { camera.show(it.lat, it.lon) }, { analyzeFrom(it) }, Modifier.align(Alignment.BottomCenter).padding(12.dp))
-                camera.route?.takeIf { !tools.isOpen && !recorder.needsPerson || recorder.phase == hidden }?.let {
+                camera.route?.takeIf { !tools.isOpen && (!recorder.needsPerson || recorder.phase == hidden) }?.let {
                     RouteNote(it, routeNames, { camera.route = null }, Modifier.align(Alignment.BottomCenter).padding(12.dp))
                 }
                 discovery?.takeIf { !tools.isOpen && camera.route == null && (!recorder.needsPerson || recorder.phase == hidden) }?.let { search ->

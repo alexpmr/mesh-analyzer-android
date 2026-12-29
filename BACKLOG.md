@@ -42,7 +42,7 @@ Pedida pelo mantenedor em 28/12/2026 para o teste fechado: a política do Google
 
 Falta testar com rádio real: bloquear em conversa direta, canal e sala, nas duas redes.
 
-## Depois da 0.5.0
+## 0.6.0
 
 Itens ditados pelo mantenedor em 28 e 29/12/2026 e pedidos em 29/12/2026 ("de acordo. Implemente e suba para o play", "sim, immplemente todo o backlog android"). No código, PR 20. O levantamento de cada item está no histórico deste arquivo, antes deste texto.
 

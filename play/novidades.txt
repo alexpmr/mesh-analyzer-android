@@ -1,4 +1,6 @@
-Bloqueie um nó: o que ele escreve deixa de aparecer, em particular e nos canais.
-Denuncie um nó ou uma mensagem por e-mail, com o texto já preparado.
-Regras de uso das mensagens, para ler e aceitar antes de escrever.
+Novo menu Ferramentas no mapa: análise de enlace entre dois pontos, com PDF; melhor lugar para um nó; e relevo acima da altitude escolhida.
+Mapa de calor igual ao do site, ou pontos e ruído de fundo.
+Mensagens mostra todos os canais do rádio.
+Mensagem pendente continua depois de fechar e reabrir o app.
+Desenho do tipo de rádio na lista de nós.
 Ainda sem teste com rádios de verdade: conte o que encontrar.

@@ -133,12 +133,12 @@ data class Message(
 /** The latest message of a conversation, and how many were not seen yet. */
 data class Conversation(val latest: Message, val unread: Int)
 
-/** [isBlocked] is one with what a blocked node wrote, which is not to be shown. */
 /** The middle SNR and RSSI of [count] packets heard straight from a node. */
 data class HeardLink(val count: Int, val snr: Float, val rssi: Int)
 
 private const val MAX_HEARD = 5_000
 
+/** [isBlocked] is one with what a blocked node wrote, which is not to be shown. */
 data class HeardPacket(val id: Long, val time: Long, val packet: MeshPacket, val isBlocked: Boolean = false)
 
 /** [seenAt] is when it was last known to work. */
